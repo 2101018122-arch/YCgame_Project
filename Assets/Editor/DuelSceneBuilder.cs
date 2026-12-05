@@ -760,9 +760,10 @@ namespace Duel.EditorTools
             // 过滤掉手腕/手指/面部曲线：主角手里绑着剑，手腕动了剑就变形
             AnimationClip idleClip = FilteredClip("Assets/Models/Anims/WarriorIdle_Fencer.fbx", "PlayerIdle", false);
             AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL");
+            AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR");
 
             animator.avatar = LoadAvatar("Assets/Models/Character/Player_Fencer_Hands.fbx");
-            animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip);
+            animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip);
             // ★ 开启根运动：待机动画里脚会横向移动，身体必须跟着走，否则脚在地上打滑。
             //   Animator 挂在缩放后的模型上，根位移按本地空间换算（实测 3 秒约 0.1m，正常）。
             animator.applyRootMotion = true;
@@ -774,11 +775,13 @@ namespace Duel.EditorTools
             rig.baseYaw = 45f;                                // 构建器给模型设的基准朝向
             rig.idleState = "Idle";
             rig.hitStateL = "HitL";
-            rig.stateNames = new string[] { "Idle", "HitL" };
+            rig.hitStateR = "HitR";
+            rig.stateNames = new string[] { "Idle", "HitL", "HitR" };
             rig.stateLengths = new float[]
             {
                 idleClip != null ? idleClip.length : 11.25f,
-                hitLClip != null ? hitLClip.length : 1.0f
+                hitLClip != null ? hitLClip.length : 1.05f,
+                hitRClip != null ? hitRClip.length : 1.05f
             };
             rig.enabled = true;                               // 保险：组件被禁用会导致更新不跑
         }
@@ -825,8 +828,8 @@ namespace Duel.EditorTools
             }
         }
 
-        /// <summary>创建主角的 AnimatorController：Idle + HitL（攻击动作待制作人给）。</summary>
-        static RuntimeAnimatorController EnsurePlayerController(AnimationClip idle, AnimationClip hitL)
+        /// <summary>创建主角的 AnimatorController：Idle + HitL + HitR（攻击动作待制作人给）。</summary>
+        static RuntimeAnimatorController EnsurePlayerController(AnimationClip idle, AnimationClip hitL, AnimationClip hitR)
         {
             const string controllerPath = "Assets/Animators/Player_Fencer.controller";
             if (!AssetDatabase.IsValidFolder("Assets/Animators"))
@@ -843,6 +846,7 @@ namespace Duel.EditorTools
 
             AddState(stateMachine, "Idle", idle, new Vector3(300f, 120f, 0f));
             AddState(stateMachine, "HitL", hitL, new Vector3(300f, 240f, 0f));
+            AddState(stateMachine, "HitR", hitR, new Vector3(300f, 340f, 0f));
 
             if (stateMachine.states.Length > 0)
                 stateMachine.defaultState = stateMachine.states[0].state;
