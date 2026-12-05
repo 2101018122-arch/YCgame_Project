@@ -748,51 +748,20 @@ namespace Duel.EditorTools
             // 材质（贴图单独给的文件，FBX 里没有）
             ApplyPlayerMaterial(instance);
 
-            // ★ Animator 挂到 Player 根节点（不是模型）：
-            //   根运动的转体/位移作用在 Player 上，镜头（Player 的子节点）才会跟着真的转。
+            // ★ 主角暂不播放任何动画（等制作人给最终动作）。
+            //   这里只清掉可能残留的 Animator / 控制器，模型停在默认姿势当占位符。
+            //   动画相关的生成代码（EnsurePlayerController / FilteredClip / BakeRootPositionOnly）
+            //   都保留着，将来接回来时把下面这几行改回去即可。
             Animator onModel = instance.GetComponent<Animator>();
             if (onModel != null) Object.DestroyImmediate(onModel);
 
-            Animator animator = playerRoot.GetComponent<Animator>();
-            if (animator == null) animator = playerRoot.gameObject.AddComponent<Animator>();
-            animator.avatar = LoadAvatar("Assets/Models/Character/Player_Fencer_Hands.fbx");
-
-            // ★ 顺序很重要：先准备好（过滤过的）动画片段资产，再建控制器并挂 motion，
-            //   否则控制器存盘时引用的片段还没落地，motion 会变成 null。
-            //   先把根位移烘焙掉，只让旋转参与根运动（否则模型缩放会把位移放大几千倍）。
-            BakeRootPositionOnly("Assets/Models/Anims/PlayerIdle_Fencer.fbx");
-            BakeRootPositionOnly("Assets/Models/Anims/PlayerSlashL_Fencer.fbx");
-            BakeRootPositionOnly("Assets/Models/Anims/PlayerSlashR_Fencer.fbx");
-
-            // 待机用 ClampForever + 代码手动重播（WrapMode.Loop 在运行期新建的片段上
-            // 会在第一次循环后姿态卡死，normalizedTime 却继续走）
-            AnimationClip idleClip = FilteredClip("Assets/Models/Anims/PlayerIdle_Fencer.fbx", "PlayerIdle", false);
-            if (idleClip == null) idleClip = LoadFirstClip("Assets/Models/Anims/IdleAction.fbx");
-
-            AnimationClip slashLClip = FilteredClip("Assets/Models/Anims/PlayerSlashL_Fencer.fbx", "PlayerSlashL");
-            if (slashLClip == null) slashLClip = FilteredClip("Assets/Models/Anims/SlashLeftB.fbx", "SlashLeftB_NoFingers");
-
-            AnimationClip slashRClip = FilteredClip("Assets/Models/Anims/PlayerSlashR_Fencer.fbx", "PlayerSlashR");
-            if (slashRClip == null) slashRClip = FilteredClip("Assets/Models/Anims/SlashRightTrim.fbx", "SlashRightTrim_NoFingers");
-
-            animator.runtimeAnimatorController = EnsurePlayerController(idleClip, slashLClip, slashRClip);
-            // ★ 开启根运动：挥砍动画里自带转体/跨步，关掉的话转身会被丢弃、看着像"人没动"
-            animator.applyRootMotion = true;
-            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            Animator onRoot = playerRoot.GetComponent<Animator>();
+            if (onRoot != null) Object.DestroyImmediate(onRoot);
 
             PlayerAnimRig rig = item_AddAnimRig(playerRoot.gameObject);
-            rig.animator = animator;
             rig.modelRoot = instance.transform;   // 朝向修正作用在模型根上
-            rig.enabled = true;                   // 保险：组件被禁用会导致 Start 不跑、动画不播
-
-            // 片段名都是 mixamo.com，运行时没法按名查时长，这里直接写表
-            rig.stateNames = new string[] { rig.idleState, rig.attackStateL, rig.attackStateR };
-            rig.stateLengths = new float[]
-            {
-                idleClip != null ? idleClip.length : 3.3f,
-                slashLClip != null ? slashLClip.length : 2.4f,
-                slashRClip != null ? slashRClip.length : 3.17f
-            };
+            rig.baseYaw = 45f;                    // 构建器给模型设的基准朝向
+            rig.enabled = true;                   // 保险：组件被禁用会导致更新不跑
         }
 
         static PlayerAnimRig item_AddAnimRig(GameObject player)
