@@ -988,6 +988,12 @@ namespace Duel.EditorTools
             if (propertyName == "Left Hand Down-Up" || propertyName == "Left Hand In-Out") return true;
             if (propertyName == "Right Hand Down-Up" || propertyName == "Right Hand In-Out") return true;
 
+            // ★ 前臂"扭转"和"伸缩"也必须剔除：
+            //   某些动作（女战士左砍）前臂扭转能到 2.49，手和剑会被拧变形；
+            //   伸缩会改变前臂长度，直接把手的网格拉长。
+            if (propertyName.Contains("Forearm Twist")) return true;
+            if (propertyName.Contains("Forearm Stretch")) return true;
+
             // 手腕的位移/旋转曲线（有些片源会带）
             if (propertyName.StartsWith("LeftHandQ") || propertyName.StartsWith("LeftHandT")) return true;
             if (propertyName.StartsWith("RightHandQ") || propertyName.StartsWith("RightHandT")) return true;
