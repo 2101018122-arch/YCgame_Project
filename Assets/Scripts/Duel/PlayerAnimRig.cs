@@ -28,6 +28,10 @@ namespace Duel
         public string attackStateL = "SlashL";
         public string attackStateR = "SlashR";
 
+        [Tooltip("左防御 / 右防御")]
+        public string guardStateL = "GuardL";
+        public string guardStateR = "GuardR";
+
         [Header("片段时长表（由构建器写入，片段名都是 mixamo.com 无法按名查）")]
         public string[] stateNames = new string[0];
         public float[] stateLengths = new float[0];
@@ -116,13 +120,16 @@ namespace Duel
             actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
         }
 
-        /// <summary>出牌动作：按方向播对应挥砍，播完自动回待机。</summary>
+        /// <summary>出牌动作：攻击播挥砍、格挡播防御，播完自动回待机。</summary>
         public void PlayAction(CardKind kind, char dir)
         {
             if (animator == null) return;
-            if (kind == CardKind.Dodge) return;   // 闪避暂时不做动作
 
-            string state = (dir == 'L') ? attackStateL : attackStateR;
+            string state;
+            if (kind == CardKind.Guard) state = (dir == 'L') ? guardStateL : guardStateR;
+            else if (kind == CardKind.Dodge) return;   // 闪避暂时不做动作
+            else state = (dir == 'L') ? attackStateL : attackStateR;
+
             if (string.IsNullOrEmpty(state)) return;
 
             // ★ 每次出招都从原点、零朝向重新开始：
