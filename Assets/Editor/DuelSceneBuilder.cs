@@ -977,10 +977,18 @@ namespace Duel.EditorTools
         {
             if (string.IsNullOrEmpty(propertyName)) return false;
 
-            // 手指（Hand.Index/Middle/Ring/Little/Thumb）**保留**：
-            // 冻结手指会让手张成爪状握不住剑。剑是绑在手骨上的，手指弯曲不影响剑。
+            // ★ 制作人要求：**小臂到指尖整条链全部屏蔽**（2026-12-05）
+            //   手指不弯 → 手保持绑定姿势；小臂不弯不扭 → 剑绝不会变形。
+            //   代价：肘部不再弯曲，挥砍靠肩部带动。
 
-            // ★ 手腕：Left/Right Hand Down-Up / In-Out（Humanoid 的腕部肌肉）
+            // 手指（5 根 × 3 节 × 张合）
+            if (propertyName.Contains("Hand.Index")
+                || propertyName.Contains("Hand.Middle")
+                || propertyName.Contains("Hand.Ring")
+                || propertyName.Contains("Hand.Little")
+                || propertyName.Contains("Hand.Thumb")) return true;
+
+            // 手腕
             if (propertyName == "Left Hand Down-Up" || propertyName == "Left Hand In-Out") return true;
             if (propertyName == "Right Hand Down-Up" || propertyName == "Right Hand In-Out") return true;
 
