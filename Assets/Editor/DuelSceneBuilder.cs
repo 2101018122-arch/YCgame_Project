@@ -748,20 +748,30 @@ namespace Duel.EditorTools
             // 材质（贴图单独给的文件，FBX 里没有）
             ApplyPlayerMaterial(instance);
 
-            // ★ 主角暂不播放任何动画（等制作人给最终动作）。
-            //   这里只清掉可能残留的 Animator / 控制器，模型停在默认姿势当占位符。
-            //   动画相关的生成代码（EnsurePlayerController / FilteredClip / BakeRootPositionOnly）
-            //   都保留着，将来接回来时把下面这几行改回去即可。
-            Animator onModel = instance.GetComponent<Animator>();
-            if (onModel != null) Object.DestroyImmediate(onModel);
-
+            // ★ 主角目前只有待机动画（女战士待机.fbx，11.25s）。
+            //   Animator 挂在模型上、关掉根运动：动画不会推动角色位移，
+            //   镜头（Player 的子节点）也不会被带着乱跑。
             Animator onRoot = playerRoot.GetComponent<Animator>();
             if (onRoot != null) Object.DestroyImmediate(onRoot);
 
+            Animator animator = instance.GetComponent<Animator>();
+            if (animator == null) animator = instance.AddComponent<Animator>();
+
+            // 过滤掉手腕/手指/面部曲线：主角手里绑着剑，手腕动了剑就变形
+            AnimationClip idleClip = FilteredClip("Assets/Models/Anims/WarriorIdle_Fencer.fbx", "PlayerIdle", false);
+
+            animator.avatar = LoadAvatar("Assets/Models/Character/Player_Fencer_Hands.fbx");
+            animator.runtimeAnimatorController = EnsurePlayerController(idleClip);
+            animator.applyRootMotion = false;                 // 待机原地播，不要根运动
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
             PlayerAnimRig rig = item_AddAnimRig(playerRoot.gameObject);
-            rig.modelRoot = instance.transform;   // 朝向修正作用在模型根上
-            rig.baseYaw = 45f;                    // 构建器给模型设的基准朝向
-            rig.enabled = true;                   // 保险：组件被禁用会导致更新不跑
+            rig.animator = animator;
+            rig.modelRoot = instance.transform;               // 朝向修正作用在模型根上
+            rig.baseYaw = 45f;                                // 构建器给模型设的基准朝向
+            rig.idleState = "Idle";
+            rig.idleLength = idleClip != null ? idleClip.length : 11.25f;
+            rig.enabled = true;                               // 保险：组件被禁用会导致更新不跑
         }
 
         static PlayerAnimRig item_AddAnimRig(GameObject player)
@@ -806,8 +816,8 @@ namespace Duel.EditorTools
             }
         }
 
-        /// <summary>创建主角的 AnimatorController：Idle / SlashL / SlashR（片段由调用方准备好）。</summary>
-        static RuntimeAnimatorController EnsurePlayerController(AnimationClip idle, AnimationClip slashL, AnimationClip slashR)
+        /// <summary>创建主角的 AnimatorController：目前只有 Idle（攻击待制作人给动作）。</summary>
+        static RuntimeAnimatorController EnsurePlayerController(AnimationClip idle)
         {
             const string controllerPath = "Assets/Animators/Player_Fencer.controller";
             if (!AssetDatabase.IsValidFolder("Assets/Animators"))
@@ -823,8 +833,6 @@ namespace Duel.EditorTools
             var stateMachine = controller.layers[0].stateMachine;
 
             AddState(stateMachine, "Idle", idle, new Vector3(300f, 120f, 0f));
-            AddState(stateMachine, "SlashL", slashL, new Vector3(300f, 240f, 0f));
-            AddState(stateMachine, "SlashR", slashR, new Vector3(300f, 340f, 0f));
 
             if (stateMachine.states.Length > 0)
                 stateMachine.defaultState = stateMachine.states[0].state;
