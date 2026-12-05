@@ -158,9 +158,10 @@ namespace Duel.EditorTools
             key.intensity = 0.72f;
             key.shadows = LightShadows.Soft;
 
-            PointLight("Light_EnemyWarm", new Vector3(0f, 2.2f, 1.6f), new Color(1f, 0.88f, 0.76f), 4.2f, 10f);
-            PointLight("Light_Rim", new Vector3(0f, 2.6f, 4.3f), new Color(0.45f, 0.6f, 1f), 2.4f, 12f);
-            PointLight("Light_Player", new Vector3(0f, 1.4f, -2.2f), new Color(0.55f, 0.62f, 0.85f), 1.1f, 8f);
+            // 地面换成雪地后反光强得多，补光灯强度整体压低，否则地面中心会一片死白
+            PointLight("Light_EnemyWarm", new Vector3(0f, 2.2f, 1.6f), new Color(1f, 0.88f, 0.76f), 1.5f, 9f);
+            PointLight("Light_Rim", new Vector3(0f, 2.6f, 4.3f), new Color(0.45f, 0.6f, 1f), 1.1f, 11f);
+            PointLight("Light_Player", new Vector3(0f, 1.4f, -2.2f), new Color(0.55f, 0.62f, 0.85f), 0.7f, 8f);
         }
 
         static void PointLight(string name, Vector3 position, Color color, float intensity, float range)
@@ -179,9 +180,14 @@ namespace Duel.EditorTools
         {
             GameObject arena = new GameObject("Arena");
 
-            Cylinder(arena.transform, "Floor_Base", new Vector3(0f, -0.22f, 0f), new Vector3(20f, 0.22f, 20f), stoneDark);
-            Cylinder(arena.transform, "Floor_Inner", new Vector3(0f, -0.21f, 0f), new Vector3(16f, 0.22f, 16f), stoneLight);
-            Cylinder(arena.transform, "Platform", new Vector3(0f, -0.20f, 0f), new Vector3(9f, 0.22f, 9f), stoneLight);
+            // 地面：制作人给的雪地鹅卵石贴图（贴图缺失时自动退回纯色石材）
+            Material snowFloor = EnsureSnowFloorMaterial();
+            Cylinder(arena.transform, "Floor_Base", new Vector3(0f, -0.22f, 0f), new Vector3(20f, 0.22f, 20f),
+                snowFloor != null ? snowFloor : stoneDark);
+            Cylinder(arena.transform, "Floor_Inner", new Vector3(0f, -0.21f, 0f), new Vector3(16f, 0.22f, 16f),
+                snowFloor != null ? snowFloor : stoneLight);
+            Cylinder(arena.transform, "Platform", new Vector3(0f, -0.20f, 0f), new Vector3(9f, 0.22f, 9f),
+                snowFloor != null ? snowFloor : stoneLight);
 
             // 地面碰撞体：Cylinder() 会删掉 primitive 自带的 Collider，
             // 这里单独补一个不可见的 BoxCollider 当作物理地板（顶面 y ≈ 0.02）。
@@ -191,13 +197,8 @@ namespace Duel.EditorTools
             BoxCollider floorBox = floorPhysics.AddComponent<BoxCollider>();
             floorBox.size = new Vector3(24f, 8f, 24f);
 
-            // 同心环
-            for (int i = 0; i < 3; i++)
-            {
-                float radius = 3.2f + i * 2.4f;
-                Cylinder(arena.transform, "Ring_" + i, new Vector3(0f, 0.030f, 0f),
-                    new Vector3(radius * 2f, 0.01f, radius * 2f), i == 1 ? armorEdge : stoneDark);
-            }
+            // 同心环已移除：原来是三个"实心圆盘"，会整片盖住雪地地面。
+            // 需要环形装饰时应改用 LineRenderer / 环形网格，不能再用 Cylinder 填充圆。
 
             // 立柱（只留玩家这一侧；远处那半边删掉，视野更干净）
             int count = 12;
@@ -1393,6 +1394,52 @@ namespace Duel.EditorTools
             }
 
             material.color = color;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>
+        /// 地面雪地鹅卵石材质：albedo + 法线 + AO，平铺 6×6。
+        /// 贴图在 Assets/Textures/Floor/（制作人提供的 2048² PBR 套图）。
+        /// </summary>
+        static Material EnsureSnowFloorMaterial()
+        {
+            const string path = "Assets/Materials/Duel/FloorSnow.mat";
+            var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/Floor/snowcoveredpath_albedo.png");
+            var normal = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/Floor/snowcoveredpath_normal-ogl.png");
+            var ao = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/Floor/snowcoveredpath_ao.png");
+
+            if (albedo == null) return null;   // 贴图没导入就保持原材质
+
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Standard"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            material.shader = Shader.Find("Standard");
+            material.color = new Color(0.86f, 0.87f, 0.90f);   // 雪太亮，压一点点，避免中心过曝
+            material.mainTexture = albedo;
+            material.mainTextureScale = new Vector2(10f, 10f);   // 圆盘 UV 铺 10 次，石子更细
+            material.mainTextureOffset = Vector2.zero;
+
+            material.SetFloat("_Glossiness", 0f);   // 雪面几乎完全漫反射
+            material.SetFloat("_Metallic", 0f);
+
+            if (normal != null)
+            {
+                material.SetTexture("_BumpMap", normal);
+                material.SetFloat("_BumpScale", 1f);
+                material.EnableKeyword("_NORMALMAP");
+            }
+            if (ao != null)
+            {
+                material.SetTexture("_OcclusionMap", ao);
+                material.SetFloat("_OcclusionStrength", 1f);
+                material.EnableKeyword("_OCCLUSIONMAP");
+            }
+
             EditorUtility.SetDirty(material);
             return material;
         }
