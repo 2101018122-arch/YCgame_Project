@@ -769,8 +769,8 @@ namespace Duel.EditorTools
 
             // 过滤掉手腕/手指/面部曲线：主角手里绑着剑，手腕动了剑就变形
             AnimationClip idleClip = FilteredClip("Assets/Models/Anims/WarriorIdle_Fencer.fbx", "PlayerIdle", false);
-            AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL");
-            AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR");
+            AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL", false, true);
+            AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR", false, true);
             // 左斩优先用新的「女剑士转体左斩」（转体更猛、表现力更强），没有再退回旧版
             AnimationClip slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Spin.fbx", "PlayerSlashL");
             if (slashLClip == null) slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Fencer.fbx", "PlayerSlashL_Old");
@@ -1015,6 +1015,15 @@ namespace Duel.EditorTools
         /// <summary>loop = true 时片段会循环播放（待机必须循环，攻击不能循环）。</summary>
         static AnimationClip FilteredClip(string fbxPath, string assetName, bool loop)
         {
+            return FilteredClip(fbxPath, assetName, loop, false);
+        }
+
+        /// <summary>
+        /// stripRootMoveXZ = true 时把根位移的 X/Z 曲线整条丢掉（角色在原地做动作，不会往后走）。
+        /// 受击动画自带"换脚后退一步"，就是这段根位移造成的，必须去掉。
+        /// </summary>
+        static AnimationClip FilteredClip(string fbxPath, string assetName, bool loop, bool stripRootMoveXZ)
+        {
             AnimationClip source = LoadFirstClip(fbxPath);
             if (source == null) return null;
 
@@ -1030,6 +1039,9 @@ namespace Duel.EditorTools
             foreach (var binding in AnimationUtility.GetCurveBindings(source))
             {
                 if (IsHandOrFaceMuscle(binding.propertyName)) { dropped++; continue; }
+                // 去掉根位移的横向分量：角色留在原地，不会退步
+                if (stripRootMoveXZ && (binding.propertyName == "RootT.x" || binding.propertyName == "RootT.z"))
+                { dropped++; continue; }
                 var curve = AnimationUtility.GetEditorCurve(source, binding);
                 if (curve != null) { AnimationUtility.SetEditorCurve(clip, binding, curve); kept++; }
             }
