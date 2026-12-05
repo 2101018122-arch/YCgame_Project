@@ -36,14 +36,20 @@ namespace Duel
         public string[] chestBoneNames = new string[] { "Spine2", "Spine1", "Chest", "Spine" };
 
         [Header("受击镜头偏转（被打时镜头甩一下再慢慢回正）")]
-        [Tooltip("名义基准朝向（度）：制作人按 45 描述，实际效果是 基准→峰值 的差值")]
+        [Tooltip("名义基准朝向（度）：制作人按 45 描述")]
         public float hitYawBase = 45f;
-        [Tooltip("受击瞬间要甩到的角度（度）")]
+        [Tooltip("名义峰值（度）：制作人按 48 描述")]
         public float hitYawPeak = 48f;
+        [Tooltip("强度倍率：(48-45)×4 = 实际甩 12 度。3 度肉眼几乎看不出来，所以默认放大")]
+        public float hitYawStrength = 4f;
         [Tooltip("甩过去用多久（秒）")]
         public float hitYawAttackTime = 0.5f;
         [Tooltip("回正用多久（秒）")]
         public float hitYawReturnTime = 1.5f;
+
+        [Header("受击镜头推挤")]
+        [Tooltip("被打时相机往侧面顶出去的距离（米），0 = 关闭")]
+        public float hitPushDistance = 0.06f;
 
         [Header("第三人称俯视")]
         [Tooltip("相机在主角头顶上方多高")]
@@ -70,6 +76,7 @@ namespace Duel
         float hitYawTime = -1f;
         float hitYawSign = 1f;
         float currentHitYaw;
+        float currentHitPush;
 
         void Start()
         {
@@ -84,26 +91,31 @@ namespace Duel
             hitYawSign = (dir == 'L') ? 1f : -1f;
         }
 
-        /// <summary>当前的受击偏转角（度）。0.5s 甩到峰值，再用 1.5s 缓回。</summary>
+        /// <summary>当前的受击偏转角（度）。attack 时间内甩到峰值，再用 return 时间缓回。</summary>
         float EvaluateHitYaw(float dt)
         {
-            if (hitYawTime < 0f) { currentHitYaw = 0f; return 0f; }
+            if (hitYawTime < 0f) { currentHitYaw = 0f; currentHitPush = 0f; return 0f; }
 
             hitYawTime += dt;
             float total = hitYawAttackTime + hitYawReturnTime;
-            if (hitYawTime >= total) { hitYawTime = -1f; currentHitYaw = 0f; return 0f; }
+            if (hitYawTime >= total)
+            {
+                hitYawTime = -1f;
+                currentHitYaw = 0f;
+                currentHitPush = 0f;
+                return 0f;
+            }
 
-            float delta = hitYawPeak - hitYawBase;   // 45 → 48 就是 3 度
+            // (48-45)=3 度乘强度倍率，默认 4 倍 = 12 度，肉眼才看得出来
+            float delta = (hitYawPeak - hitYawBase) * hitYawStrength;
+            float k;
             if (hitYawTime <= hitYawAttackTime)
-            {
-                float k = Mathf.SmoothStep(0f, 1f, hitYawTime / Mathf.Max(0.01f, hitYawAttackTime));
-                currentHitYaw = delta * k * hitYawSign;
-            }
+                k = Mathf.SmoothStep(0f, 1f, hitYawTime / Mathf.Max(0.01f, hitYawAttackTime));
             else
-            {
-                float k = (hitYawTime - hitYawAttackTime) / Mathf.Max(0.01f, hitYawReturnTime);
-                currentHitYaw = delta * (1f - Mathf.SmoothStep(0f, 1f, k)) * hitYawSign;
-            }
+                k = 1f - Mathf.SmoothStep(0f, 1f, (hitYawTime - hitYawAttackTime) / Mathf.Max(0.01f, hitYawReturnTime));
+
+            currentHitYaw = delta * k * hitYawSign;
+            currentHitPush = hitPushDistance * k;      // 同时往侧面顶一下
             return currentHitYaw;
         }
 
@@ -208,6 +220,10 @@ namespace Duel
 
                 if (game != null)
                     position += Random.insideUnitSphere * (game.ShakeAmount * 0.0016f);
+
+                // 受击推挤：往被打的反方向顶出去（左被打 → 往右顶）
+                if (Mathf.Abs(currentHitPush) > 0.0001f)
+                    position += basis.right * (currentHitPush * hitYawSign);
 
                 cameraTransform.position = position;
 
