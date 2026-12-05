@@ -107,6 +107,10 @@ namespace Duel.EditorTools
                 headCamera.game = game;
                 game.headCamera = headCamera;
                 game.externalCameraControl = true;
+                // 判定瞬间的顿帧（打击感）：0.1 秒完全静止
+                game.enableHitStop = true;
+                game.hitStopSeconds = 0.1f;
+                game.hitStopScale = 0f;
             }
 
             EditorSceneManager.MarkSceneDirty(scene);

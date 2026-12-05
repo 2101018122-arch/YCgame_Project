@@ -23,6 +23,14 @@ namespace Duel
         [Tooltip("相机位置由 PlayerHeadCamera 接管时勾上，避免两边同时写位置")]
         public bool externalCameraControl;
 
+        [Header("顿帧（打击感）")]
+        [Tooltip("总开关：每次判定瞬间让整个游戏停滞一下。构建器会把它打开")]
+        public bool enableHitStop;
+        [Tooltip("停滞时长（秒）")]
+        public float hitStopSeconds = 0.1f;
+        [Tooltip("停滞时的时间缩放，0 = 完全静止")]
+        [Range(0f, 1f)] public float hitStopScale = 0f;
+
         // ---------------- 只读状态（视图每帧读取） ----------------
         public RunPhase Phase { get; private set; }
         public EnemyState State { get; private set; }
@@ -69,6 +77,8 @@ namespace Duel
         bool dodgedThisWindup;
         float staggerMs;
         float hitstopEndUnscaled;
+        bool hitStopActive;
+        float scaleBeforeHitStop = 1f;
         float bannerUntilUnscaled;
         bool flashShown;
         int sequence;
@@ -88,6 +98,13 @@ namespace Duel
         {
             float dtReal = Time.deltaTime;
             bool frozen = Time.unscaledTime < hitstopEndUnscaled;
+
+            // 顿帧结束：把时间缩放还回去
+            if (!frozen && hitStopActive)
+            {
+                hitStopActive = false;
+                Time.timeScale = scaleBeforeHitStop;
+            }
 
             if (!frozen)
             {
@@ -132,6 +149,25 @@ namespace Duel
         }
 
         // ---------------- 敌人状态机 ----------------
+        /// <summary>
+        /// 顿帧：判定命中的瞬间把整个游戏（含动画/特效）停滞一下，砸出打击感。
+        /// 用 unscaledTime 计时，所以时间缩放为 0 时也能正常结束。
+        /// 连续触发时取"更晚的结束时间"，避免互相覆盖。
+        /// </summary>
+        void HitStop(float seconds)
+        {
+            if (!enableHitStop || seconds <= 0f) return;
+
+            if (!hitStopActive)
+            {
+                // 记住原来的时间缩放（比如慢动作 0.35），结束后恢复
+                scaleBeforeHitStop = Time.timeScale > 0.01f ? Time.timeScale : 1f;
+                hitStopActive = true;
+            }
+            Time.timeScale = hitStopScale;
+            hitstopEndUnscaled = Mathf.Max(hitstopEndUnscaled, Time.unscaledTime + seconds);
+        }
+
         float TargetScale()
         {
             if (Phase != RunPhase.Fight) return 1f;
@@ -214,6 +250,7 @@ namespace Duel
         void ResolveHit()
         {
             HurtPlayer(DuelData.EnemyPower, AttackDir);   // 被砍中：扣血 + 硬直 + 受击动画
+            HitStop(hitStopSeconds);                       // 挨打也要卡一下，打击感
             State = EnemyState.Recover;
             StateT = 0f;
             Answered = false;
@@ -449,7 +486,8 @@ namespace Duel
 
             WhiteFlash = Mathf.Max(WhiteFlash, 0.16f);
             ShakeAmount = Mathf.Max(ShakeAmount, 9f);
-            hitstopEndUnscaled = Time.unscaledTime + DuelData.HitstopMs / 1000f;
+            // 出牌应对判定的瞬间：整个游戏停滞 0.1 秒
+            HitStop(hitStopSeconds);
 
             if (stagger > StatsBestStagger) StatsBestStagger = stagger;
             if (stagger > 0) Banner("僵直 " + stagger + "ms");
@@ -533,6 +571,8 @@ namespace Duel
             GameTime = 0f;
             stunUntilGameMs = -1f;
             hitstopEndUnscaled = -1f;
+            hitStopActive = false;
+            Time.timeScale = 1f;   // 重开时确保时间没被顿帧卡住
             hitAtGameMs = 0f;
             GameScale = 1f;
             WhiteFlash = 0f;
