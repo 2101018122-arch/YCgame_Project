@@ -771,7 +771,9 @@ namespace Duel.EditorTools
             AnimationClip idleClip = FilteredClip("Assets/Models/Anims/WarriorIdle_Fencer.fbx", "PlayerIdle", false);
             AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL");
             AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR");
-            AnimationClip slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Fencer.fbx", "PlayerSlashL");
+            // 左斩优先用新的「女剑士转体左斩」（转体更猛、表现力更强），没有再退回旧版
+            AnimationClip slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Spin.fbx", "PlayerSlashL");
+            if (slashLClip == null) slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Fencer.fbx", "PlayerSlashL_Old");
             AnimationClip slashRClip = FilteredClip("Assets/Models/Anims/WarriorSlashR_Fencer.fbx", "PlayerSlashR");
 
             animator.avatar = LoadAvatar("Assets/Models/Character/Player_Fencer_Hands.fbx");
