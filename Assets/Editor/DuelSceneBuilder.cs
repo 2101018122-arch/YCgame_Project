@@ -198,12 +198,16 @@ namespace Duel.EditorTools
                     new Vector3(radius * 2f, 0.01f, radius * 2f), i == 1 ? armorEdge : stoneDark);
             }
 
-            // 立柱
+            // 立柱（只留玩家这一侧；远处那半边删掉，视野更干净）
             int count = 12;
             for (int i = 0; i < count; i++)
             {
                 float angle = i * Mathf.PI * 2f / count;
-                Vector3 position = new Vector3(Mathf.Sin(angle) * 11.5f, 3.4f, Mathf.Cos(angle) * 11.5f);
+                float cos = Mathf.Cos(angle);
+                // cos > 0 就是 +Z 方向（敌人所在的那半边），跳过
+                if (cos > 0.05f) continue;
+
+                Vector3 position = new Vector3(Mathf.Sin(angle) * 11.5f, 3.4f, cos * 11.5f);
 
                 GameObject column = Cube(arena.transform, "Column_" + i, position,
                     new Vector3(0.95f, 6.8f, 0.95f), pillar);
