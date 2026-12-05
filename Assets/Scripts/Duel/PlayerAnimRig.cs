@@ -43,6 +43,8 @@ namespace Duel
         public float maxDrift = 0.25f;
         [Tooltip("拉回速度（米/秒）")]
         public float driftReturnSpeed = 0.4f;
+        [Tooltip("待机时把动作累积的转体缓慢拉回基准（度/秒），0 = 不拉回")]
+        public float returnYawSpeed = 90f;
 
         Vector3 homeLocalPosition;
         string currentState;
@@ -152,6 +154,20 @@ namespace Duel
                 p.z = Mathf.MoveTowards(p.z, homeLocalPosition.z + target.y, driftReturnSpeed * Time.deltaTime);
                 p.y = homeLocalPosition.y;
                 modelRoot.localPosition = p;
+            }
+
+            // 待机时把动作累积的转体缓慢拉回基准朝向
+            // （出招中不干预，挥砍的转体就是真的转）
+            if (returnYawSpeed > 0f && animator != null && currentState == idleState)
+            {
+                Transform model = animator.transform;
+                Vector3 e = model.localEulerAngles;
+                float yawOffset = Mathf.DeltaAngle(0f, e.y);
+                if (Mathf.Abs(yawOffset) > 0.3f)
+                {
+                    float step = Mathf.Min(Mathf.Abs(yawOffset), returnYawSpeed * Time.deltaTime);
+                    model.localRotation = Quaternion.Euler(e.x, e.y - Mathf.Sign(yawOffset) * step, e.z);
+                }
             }
         }
     }

@@ -733,7 +733,6 @@ namespace Duel.EditorTools
 
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             instance.name = "PlayerBody";
-            instance.transform.SetParent(playerRoot, false);
 
             // 原始 Head 骨骼在 Y=11365.6，缩放到 1.52m 让头顶正好落在摄像机高度；
             // 网格脚底在原始 Y=-1203.8，缩放后需要抬高约 0.161m 才贴地。
@@ -741,10 +740,17 @@ namespace Duel.EditorTools
             const float targetHeadY = 1.52f;
             float baseScale = targetHeadY / rawHeadY;
 
+            // ★ 朝向放在外面一层 wrapper 上，模型自身的旋转交给根运动：
+            //   这样挥砍动画里的转体（旋身斩）才能真正作用到模型上，
+            //   而制作人定的 45° 基准朝向不会和根运动打架。
+            GameObject yawNode = new GameObject("PlayerBodyYaw");
+            yawNode.transform.SetParent(playerRoot, false);
+            yawNode.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+
+            instance.transform.SetParent(yawNode.transform, false);
             instance.transform.localScale = Vector3.one * baseScale;
             instance.transform.localPosition = new Vector3(0f, 0.161f, 0f);
-            // 制作人确认：动画的正确朝向需要模型本身转 45°
-            instance.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+            instance.transform.localRotation = Quaternion.identity;
 
             // 材质（贴图单独给的文件，FBX 里没有）
             ApplyPlayerMaterial(instance);
@@ -776,7 +782,7 @@ namespace Duel.EditorTools
 
             PlayerAnimRig rig = item_AddAnimRig(playerRoot.gameObject);
             rig.animator = animator;
-            rig.modelRoot = instance.transform;               // 朝向修正作用在模型根上
+            rig.modelRoot = yawNode.transform;                 // 朝向修正作用在 wrapper 上
             rig.baseYaw = 45f;                                // 构建器给模型设的基准朝向
             rig.idleState = "Idle";
             rig.hitStateL = "HitL";
