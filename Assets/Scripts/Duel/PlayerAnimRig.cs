@@ -39,14 +39,17 @@ namespace Duel
         public float baseYaw = 45f;
 
         [Header("根运动限位")]
-        [Tooltip("待机动画会让身体跟着脚横移（根运动）；离家超过这个距离就往回拉")]
+        [Tooltip("动画根运动会让身体挪开；离原位超过这个距离就开始往回拉")]
         public float maxDrift = 0.25f;
-        [Tooltip("拉回速度（米/秒）")]
+        [Tooltip("轻微超距时的拉回速度（米/秒）")]
         public float driftReturnSpeed = 0.4f;
+        [Tooltip("被推远（超过 2 倍 maxDrift）时的快速拉回速度（米/秒）")]
+        public float hardReturnSpeed = 3f;
         [Tooltip("待机时把动作累积的转体缓慢拉回基准（度/秒），0 = 不拉回")]
         public float returnYawSpeed = 90f;
 
         Vector3 homeLocalPosition;
+        Vector3 bodyHomeLocalPosition;
         string currentState;
         float actionEndTime;
         float idleRestartTime;
@@ -57,6 +60,7 @@ namespace Duel
             if (animator == null) animator = GetComponentInChildren<Animator>();
 
             if (modelRoot != null) homeLocalPosition = modelRoot.localPosition;
+            if (animator != null) bodyHomeLocalPosition = animator.transform.localPosition;
 
             // 控制器/avatar 是编辑期挂的，不 Rebind 的话 Animator.Play 无效
             if (animator != null)
@@ -66,6 +70,20 @@ namespace Duel
             }
 
             PlayIdle(true);
+        }
+
+        /// <summary>当前是否在播攻击（攻击动作不允许被受击打断）。</summary>
+        bool IsAttacking()
+        {
+            if (currentState == idleState || string.IsNullOrEmpty(currentState)) return false;
+            return currentState == attackStateL || currentState == attackStateR;
+        }
+
+        /// <summary>当前是否在播受击。</summary>
+        bool IsHitState()
+        {
+            if (string.IsNullOrEmpty(currentState)) return false;
+            return currentState == hitStateL || currentState == hitStateR;
         }
 
         /// <summary>回到待机并开始循环。</summary>
@@ -80,10 +98,12 @@ namespace Duel
             idleRestartTime = Time.time + Mathf.Max(0.1f, GetClipLength(idleState));
         }
 
-        /// <summary>主角被击中：按受击方向播对应动画，播完自动回待机。</summary>
+        /// <summary>主角被击中：按受击方向播对应动画，播完自动回待机。
+        /// 攻击动作播到一半时**不打断**（旋身斩被打断会让角色停在旋转中途、甚至跑离原位）。</summary>
         public void PlayHit(char dir)
         {
             if (animator == null) return;
+            if (IsAttacking()) return;   // 出招中不打断，伤害照常结算
 
             string state = (dir == 'L') ? hitStateL : hitStateR;
             if (string.IsNullOrEmpty(state)) return;
@@ -144,29 +164,52 @@ namespace Duel
             // 朝向修正（根运动只驱动位移，不驱动这里的 yaw）
             modelRoot.localRotation = Quaternion.Euler(0f, baseYaw + DevCheats.PlayerModelYaw, 0f);
 
-            // 离家太远就往回拉：动画的根运动会让人一点点挪走
-            Vector3 p = modelRoot.localPosition;
-            Vector2 flat = new Vector2(p.x - homeLocalPosition.x, p.z - homeLocalPosition.z);
-            if (flat.magnitude > maxDrift)
+            Transform body = animator != null ? animator.transform : null;
+            if (body == null) return;
+
+            // ★ 位置限位要作用在"根运动真正驱动的节点"上（Animator 所在的那个），
+            //   否则限位形同虚设——被打几下就会被推出战场。
+            Vector3 p = body.localPosition;
+            Vector2 flat = new Vector2(p.x - bodyHomeLocalPosition.x, p.z - bodyHomeLocalPosition.z);
+            float dist = flat.magnitude;
+            bool changed = false;
+
+            // ★ 受击动画自带"换脚后退一步"，不钉住的话每挨一刀就往后退，越打越远
+            if (IsHitState())
+            {
+                p.x = bodyHomeLocalPosition.x;
+                p.z = bodyHomeLocalPosition.z;
+                changed = true;
+            }
+            else if (dist > maxDrift)
             {
                 Vector2 target = flat.normalized * maxDrift;
-                p.x = Mathf.MoveTowards(p.x, homeLocalPosition.x + target.x, driftReturnSpeed * Time.deltaTime);
-                p.z = Mathf.MoveTowards(p.z, homeLocalPosition.z + target.y, driftReturnSpeed * Time.deltaTime);
-                p.y = homeLocalPosition.y;
-                modelRoot.localPosition = p;
+                // 超得越多拉得越快：只是待机摇晃就慢慢拉，被推远了就快速拽回来
+                float speed = dist > maxDrift * 2f ? hardReturnSpeed : driftReturnSpeed;
+                p.x = Mathf.MoveTowards(p.x, bodyHomeLocalPosition.x + target.x, speed * Time.deltaTime);
+                p.z = Mathf.MoveTowards(p.z, bodyHomeLocalPosition.z + target.y, speed * Time.deltaTime);
+                changed = true;
             }
+
+            // Y 轴也慢慢回正：根运动会让身体一点点下沉或上浮（久了会陷进地里）
+            if (Mathf.Abs(p.y - bodyHomeLocalPosition.y) > 0.002f)
+            {
+                p.y = Mathf.MoveTowards(p.y, bodyHomeLocalPosition.y, driftReturnSpeed * Time.deltaTime);
+                changed = true;
+            }
+
+            if (changed) body.localPosition = p;
 
             // 待机时把动作累积的转体缓慢拉回基准朝向
             // （出招中不干预，挥砍的转体就是真的转）
-            if (returnYawSpeed > 0f && animator != null && currentState == idleState)
+            if (returnYawSpeed > 0f && currentState == idleState)
             {
-                Transform model = animator.transform;
-                Vector3 e = model.localEulerAngles;
+                Vector3 e = body.localEulerAngles;
                 float yawOffset = Mathf.DeltaAngle(0f, e.y);
                 if (Mathf.Abs(yawOffset) > 0.3f)
                 {
                     float step = Mathf.Min(Mathf.Abs(yawOffset), returnYawSpeed * Time.deltaTime);
-                    model.localRotation = Quaternion.Euler(e.x, e.y - Mathf.Sign(yawOffset) * step, e.z);
+                    body.localRotation = Quaternion.Euler(e.x, e.y - Mathf.Sign(yawOffset) * step, e.z);
                 }
             }
         }
