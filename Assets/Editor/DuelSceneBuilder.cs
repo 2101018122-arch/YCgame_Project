@@ -749,6 +749,9 @@ namespace Duel.EditorTools
             // 材质（贴图单独给的文件，FBX 里没有）
             ApplyPlayerMaterial(instance);
 
+            // 手和剑刚体化：只保留手骨单根绑定，避免手臂一动剑就弯
+            MakeHandsRigid(instance);
+
             // ★ 主角目前只有待机动画（女战士待机.fbx，11.25s）。
             //   Animator 挂在模型上、关掉根运动：动画不会推动角色位移，
             //   镜头（Player 的子节点）也不会被带着乱跑。
@@ -788,6 +791,71 @@ namespace Duel.EditorTools
                 slashLClip != null ? slashLClip.length : 1.2f
             };
             rig.enabled = true;                               // 保险：组件被禁用会导致更新不跑
+        }
+
+        /// <summary>
+        /// 把"手骨主导"的顶点改成 100% 绑到手骨上。
+        ///
+        /// 为什么需要：剑是长条刚体，但蒙皮权重被自动算法分摊到手/手指/前臂多个骨骼上，
+        /// 只要手臂一旋转，剑身就会被拉弯（T-pose 正常，一动就弯）。
+        /// 把所有手部主导的顶点锁死到单根手骨后，剑和拳头变回刚体，怎么挥都不会形变。
+        /// </summary>
+        static void MakeHandsRigid(GameObject instance)
+        {
+            var smr = instance.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (smr == null || smr.sharedMesh == null) return;
+
+            var bones = smr.bones;
+            int handL = -1, handR = -1;
+            for (int i = 0; i < bones.Length; i++)
+            {
+                if (bones[i] == null) continue;
+                if (handL < 0 && bones[i].name.EndsWith("LeftHand")) handL = i;
+                if (handR < 0 && bones[i].name.EndsWith("RightHand")) handR = i;
+            }
+            if (handL < 0 && handR < 0) return;
+
+            // 复制一份网格，别改 FBX 里的原始资产
+            Mesh mesh = Object.Instantiate(smr.sharedMesh);
+            mesh.name = smr.sharedMesh.name + "_RigidHands";
+
+            var weights = mesh.boneWeights;
+            int changed = 0;
+            for (int v = 0; v < weights.Length; v++)
+            {
+                var w = weights[v];
+                int dominant = w.boneIndex0;
+                float max = w.weight0;
+                if (w.weight1 > max) { max = w.weight1; dominant = w.boneIndex1; }
+                if (w.weight2 > max) { max = w.weight2; dominant = w.boneIndex2; }
+                if (dominant < 0 || dominant >= bones.Length || bones[dominant] == null) continue;
+
+                string n = bones[dominant].name;
+                int target = -1;
+                if (n.StartsWith("LeftHand")) target = handL;
+                else if (n.StartsWith("RightHand")) target = handR;
+                if (target < 0) continue;
+
+                weights[v] = new BoneWeight
+                {
+                    boneIndex0 = target, weight0 = 1f,
+                    boneIndex1 = 0, weight1 = 0f,
+                    boneIndex2 = 0, weight2 = 0f,
+                    boneIndex3 = 0, weight3 = 0f
+                };
+                changed++;
+            }
+
+            mesh.boneWeights = weights;
+
+            // 存成独立资产（运行期才不会丢）
+            const string meshPath = "Assets/Models/Character/Player_Fencer_RigidHands.asset";
+            if (AssetDatabase.LoadAssetAtPath<Mesh>(meshPath) != null) AssetDatabase.DeleteAsset(meshPath);
+            AssetDatabase.CreateAsset(mesh, meshPath);
+            AssetDatabase.SaveAssets();
+
+            smr.sharedMesh = mesh;
+            Debug.Log("[DuelSceneBuilder] 手部刚体化：" + changed + " 个顶点锁到手骨（剑不再变形）");
         }
 
         static PlayerAnimRig item_AddAnimRig(GameObject player)
