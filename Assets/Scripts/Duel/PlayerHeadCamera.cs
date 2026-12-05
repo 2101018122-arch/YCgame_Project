@@ -43,9 +43,9 @@ namespace Duel
         [Tooltip("强度倍率：(48-45)×4 = 实际甩 12 度。3 度肉眼几乎看不出来，所以默认放大")]
         public float hitYawStrength = 4f;
         [Tooltip("甩过去用多久（秒）")]
-        public float hitYawAttackTime = 0.5f;
+        public float hitYawAttackTime = 0.25f;
         [Tooltip("回正用多久（秒）")]
-        public float hitYawReturnTime = 1.5f;
+        public float hitYawReturnTime = 0.75f;
 
         [Header("受击镜头推挤")]
         [Tooltip("被打时相机往侧面顶出去的距离（米），0 = 关闭")]
