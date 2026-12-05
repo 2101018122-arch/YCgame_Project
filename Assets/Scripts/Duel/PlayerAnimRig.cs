@@ -49,7 +49,8 @@ namespace Duel
         public float returnYawSpeed = 90f;
 
         Vector3 homeLocalPosition;
-        Vector3 bodyHomeLocalPosition;
+        [Tooltip("模型原点位置（构建器写入；不要靠 Start 抓，那时可能已被动画改过）")]
+        public Vector3 bodyHomeLocalPosition;
         string currentState;
         float actionEndTime;
         float idleRestartTime;
@@ -60,7 +61,9 @@ namespace Duel
             if (animator == null) animator = GetComponentInChildren<Animator>();
 
             if (modelRoot != null) homeLocalPosition = modelRoot.localPosition;
-            if (animator != null) bodyHomeLocalPosition = animator.transform.localPosition;
+            // 构建器已写入 exact 原位；没写（全零）时才退回当前值
+            if (bodyHomeLocalPosition == Vector3.zero && animator != null)
+                bodyHomeLocalPosition = animator.transform.localPosition;
 
             // 控制器/avatar 是编辑期挂的，不 Rebind 的话 Animator.Play 无效
             if (animator != null)
@@ -122,9 +125,22 @@ namespace Duel
             string state = (dir == 'L') ? attackStateL : attackStateR;
             if (string.IsNullOrEmpty(state)) return;
 
+            // ★ 每次出招都从原点、零朝向重新开始：
+            //   上一刀没播完时的根运动残留会被带进新动作，连打几张牌人就"乱串"。
+            ResetBodyToHome();
+
             animator.Play(state, 0, 0f);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
+        }
+
+        /// <summary>把被根运动推走/转歪的身体瞬间拉回原位（出招前调用）。</summary>
+        void ResetBodyToHome()
+        {
+            if (animator == null) return;
+            Transform body = animator.transform;
+            body.localPosition = bodyHomeLocalPosition;
+            body.localRotation = Quaternion.identity;
         }
 
         float GetClipLength(string stateName)
