@@ -176,51 +176,132 @@ namespace Duel.EditorTools
             light.shadows = LightShadows.None;
         }
 
+        // 雪地长街参数
+        const float RoadTileSize = 8f;      // 每块正方形地砖边长（米）
+        const int RoadTileCount = 12;       // 向 +Z 延伸多少块（12 × 8 = 96m）
+        const float HexPillarSpacing = 5f;  // 立柱前后间距
+        const float HexPillarOffsetX = 4f;  // 立柱横向位置（±4m，两排相距 8m）
+        const float HexPillarHeight = 10f;  // 立柱高度
+
         static void BuildArena()
         {
             GameObject arena = new GameObject("Arena");
 
             // 地面：制作人给的雪地鹅卵石贴图（贴图缺失时自动退回纯色石材）
             Material snowFloor = EnsureSnowFloorMaterial();
-            Cylinder(arena.transform, "Floor_Base", new Vector3(0f, -0.22f, 0f), new Vector3(20f, 0.22f, 20f),
-                snowFloor != null ? snowFloor : stoneDark);
-            Cylinder(arena.transform, "Floor_Inner", new Vector3(0f, -0.21f, 0f), new Vector3(16f, 0.22f, 16f),
-                snowFloor != null ? snowFloor : stoneLight);
-            Cylinder(arena.transform, "Platform", new Vector3(0f, -0.20f, 0f), new Vector3(9f, 0.22f, 9f),
-                snowFloor != null ? snowFloor : stoneLight);
+            Material floorMat = snowFloor != null ? snowFloor : stoneDark;
 
-            // 地面碰撞体：Cylinder() 会删掉 primitive 自带的 Collider，
-            // 这里单独补一个不可见的 BoxCollider 当作物理地板（顶面 y ≈ 0.02）。
+            // ★ 正方形地砖，朝主角正前方（+Z）一块接一块铺过去；玩家背后也垫一块
+            for (int i = -1; i < RoadTileCount; i++)
+            {
+                float z = (i + 0.5f) * RoadTileSize;
+                Cube(arena.transform, "Road_" + (i + 1), new Vector3(0f, -0.2f, z),
+                    new Vector3(RoadTileSize, 0.4f, RoadTileSize), floorMat);
+            }
+
+            float roadLength = RoadTileCount * RoadTileSize;
+
+            // 地面碰撞体：覆盖整条路（顶面 y ≈ 0）
             GameObject floorPhysics = new GameObject("Floor_Physics");
             floorPhysics.transform.SetParent(arena.transform, false);
-            floorPhysics.transform.localPosition = new Vector3(0f, -4.0f, 0f);
+            floorPhysics.transform.localPosition = new Vector3(0f, -4.0f, (roadLength - RoadTileSize) * 0.5f);
             BoxCollider floorBox = floorPhysics.AddComponent<BoxCollider>();
-            floorBox.size = new Vector3(24f, 8f, 24f);
+            floorBox.size = new Vector3(24f, 8f, roadLength + 40f);
 
-            // 同心环已移除：原来是三个"实心圆盘"，会整片盖住雪地地面。
-            // 需要环形装饰时应改用 LineRenderer / 环形网格，不能再用 Cylinder 填充圆。
-
-            // 立柱（只留玩家这一侧；远处那半边删掉，视野更干净）
-            int count = 12;
-            for (int i = 0; i < count; i++)
+            // ★ 六角形立柱：横向 ±4m，每 5m 一对，10m 高，一直排到路的尽头
+            Mesh hexMesh = BuildHexPrism(0.5f, HexPillarHeight);
+            Material pillarMat = EnsurePillarMaterial() ?? pillar;
+            int pillarCount = Mathf.Max(1, Mathf.FloorToInt((roadLength - HexPillarSpacing) / HexPillarSpacing) + 1);
+            for (int i = 0; i < pillarCount; i++)
             {
-                float angle = i * Mathf.PI * 2f / count;
-                float cos = Mathf.Cos(angle);
-                // cos > 0 就是 +Z 方向（敌人所在的那半边），跳过
-                if (cos > 0.05f) continue;
-
-                Vector3 position = new Vector3(Mathf.Sin(angle) * 11.5f, 3.4f, cos * 11.5f);
-
-                GameObject column = Cube(arena.transform, "Column_" + i, position,
-                    new Vector3(0.95f, 6.8f, 0.95f), pillar);
-                column.transform.rotation = Quaternion.Euler(0f, -angle * Mathf.Rad2Deg, 0f);
-
-                Cube(column.transform, "Strip", new Vector3(0f, 0f, 0.5f),
-                    new Vector3(0.16f, 5.4f, 0.06f), visor);
+                float z = i * HexPillarSpacing;
+                HexPillar(arena.transform, "Hex_L" + i, new Vector3(-HexPillarOffsetX, HexPillarHeight * 0.5f, z), hexMesh, pillarMat);
+                HexPillar(arena.transform, "Hex_R" + i, new Vector3(HexPillarOffsetX, HexPillarHeight * 0.5f, z), hexMesh, pillarMat);
             }
 
             // 地面中心标记
             Cylinder(arena.transform, "CenterMark", new Vector3(0f, 0.030f, 0f), new Vector3(1.2f, 0.01f, 1.2f), visor);
+        }
+
+        /// <summary>生成一个六角棱柱网格（半径 radius、总高 height，以中心为原点）。</summary>
+        static Mesh BuildHexPrism(float radius, float height)
+        {
+            const int sides = 6;
+            float half = height * 0.5f;
+            var vertices = new System.Collections.Generic.List<Vector3>();
+            var triangles = new System.Collections.Generic.List<int>();
+            var uvs = new System.Collections.Generic.List<Vector2>();
+
+            // 侧面：每个面一个四边形（两三角形），顶点不共享 → 法线是平的，棱角分明
+            for (int i = 0; i < sides; i++)
+            {
+                float a0 = (i * Mathf.PI * 2f) / sides;
+                float a1 = ((i + 1) * Mathf.PI * 2f) / sides;
+                Vector3 p0 = new Vector3(Mathf.Cos(a0) * radius, -half, Mathf.Sin(a0) * radius);
+                Vector3 p1 = new Vector3(Mathf.Cos(a1) * radius, -half, Mathf.Sin(a1) * radius);
+                Vector3 p2 = new Vector3(p1.x, half, p1.z);
+                Vector3 p3 = new Vector3(p0.x, half, p0.z);
+
+                int v = vertices.Count;
+                vertices.Add(p0); vertices.Add(p1); vertices.Add(p2); vertices.Add(p3);
+                // 六面横向展开到 0~1，纵向 0~1（材质里再平铺）
+                float u0 = (float)i / sides;
+                float u1 = (float)(i + 1) / sides;
+                uvs.Add(new Vector2(u0, 0f)); uvs.Add(new Vector2(u1, 0f));
+                uvs.Add(new Vector2(u1, 1f)); uvs.Add(new Vector2(u0, 1f));
+
+                triangles.Add(v); triangles.Add(v + 2); triangles.Add(v + 1);
+                triangles.Add(v); triangles.Add(v + 3); triangles.Add(v + 2);
+            }
+
+            // 顶/底盖
+            for (int cap = 0; cap < 2; cap++)
+            {
+                float y = cap == 0 ? -half : half;
+                Vector3 center = new Vector3(0f, y, 0f);
+                int cIndex = vertices.Count;
+                vertices.Add(center);
+                uvs.Add(new Vector2(0.5f, 0.5f));
+                int ringStart = vertices.Count;
+                for (int i = 0; i < sides; i++)
+                {
+                    float a = (i * Mathf.PI * 2f) / sides;
+                    vertices.Add(new Vector3(Mathf.Cos(a) * radius, y, Mathf.Sin(a) * radius));
+                    uvs.Add(new Vector2(Mathf.Cos(a) * 0.5f + 0.5f, Mathf.Sin(a) * 0.5f + 0.5f));
+                }
+                for (int i = 0; i < sides; i++)
+                {
+                    int n = (i + 1) % sides;
+                    triangles.Add(cIndex);
+                    if (cap == 0) { triangles.Add(ringStart + n); triangles.Add(ringStart + i); }
+                    else { triangles.Add(ringStart + i); triangles.Add(ringStart + n); }
+                }
+            }
+
+            var mesh = new Mesh();
+            mesh.name = "HexPrism";
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.SetUVs(0, uvs);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+
+            string assetPath = "Assets/Meshes/HexPrism_" + radius.ToString("F2") + "x" + height.ToString("F0") + ".asset";
+            EnsureFolder("Assets/Meshes");
+            if (AssetDatabase.LoadAssetAtPath<Mesh>(assetPath) != null) AssetDatabase.DeleteAsset(assetPath);
+            AssetDatabase.CreateAsset(mesh, assetPath);
+            AssetDatabase.SaveAssets();
+            return AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
+        }
+
+        static GameObject HexPillar(Transform parent, string name, Vector3 localPosition, Mesh mesh, Material material)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = material;
+            return go;
         }
 
         // ---------------- 敌人 ----------------
@@ -1366,7 +1447,7 @@ namespace Duel.EditorTools
 
             stoneDark = EnsureMaterial("ArenaStoneDark", new Color(0.105f, 0.13f, 0.19f), 0.15f, 0f);
             stoneLight = EnsureMaterial("ArenaStoneLight", new Color(0.15f, 0.18f, 0.26f), 0.12f, 0f);
-            pillar = EnsureMaterial("ArenaPillar", new Color(0.09f, 0.11f, 0.16f), 0.2f, 0.2f);
+            pillar = EnsureMaterial("ArenaPillar", new Color(0.30f, 0.32f, 0.37f), 0.12f, 0f);   // 雪地场景里太暗会变纯黑剪影
             armor = EnsureMaterial("EnemyArmor", new Color(0.10f, 0.13f, 0.20f), 0.35f, 0.3f);
             armorEdge = EnsureMaterial("EnemyEdge", new Color(0.24f, 0.32f, 0.48f), 0.5f, 0.55f);
             blade = EnsureMaterial("Blade", new Color(0.72f, 0.82f, 0.95f), 0.8f, 0.85f);
@@ -1425,6 +1506,48 @@ namespace Duel.EditorTools
             material.mainTextureOffset = Vector2.zero;
 
             material.SetFloat("_Glossiness", 0f);   // 雪面几乎完全漫反射
+            material.SetFloat("_Metallic", 0f);
+
+            if (normal != null)
+            {
+                material.SetTexture("_BumpMap", normal);
+                material.SetFloat("_BumpScale", 1f);
+                material.EnableKeyword("_NORMALMAP");
+            }
+            if (ao != null)
+            {
+                material.SetTexture("_OcclusionMap", ao);
+                material.SetFloat("_OcclusionStrength", 1f);
+                material.EnableKeyword("_OCCLUSIONMAP");
+            }
+
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>六角立柱材质：青色斑块风化墙漆水泥（albedo + 法线 + AO）。</summary>
+        static Material EnsurePillarMaterial()
+        {
+            const string path = "Assets/Materials/Duel/PillarCement.mat";
+            var albedo = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/Pillar/wornpaintedcement-albedo.png");
+            var normal = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/Pillar/wornpaintedcement-norrmal.png");
+            var ao = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/Pillar/wornpaintedcement-ao.png");
+            if (albedo == null) return null;
+
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Standard"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            material.shader = Shader.Find("Standard");
+            // 场景基调偏暗，贴图整体压暗一点，青色斑块才不刺眼
+            material.color = new Color(0.55f, 0.58f, 0.62f);
+            material.mainTexture = albedo;
+            material.mainTextureScale = new Vector2(2f, 3f);   // 每根柱子纵向铺 3 次
+            material.mainTextureOffset = Vector2.zero;
+            material.SetFloat("_Glossiness", 0.18f);           // 风化漆面基本无光
             material.SetFloat("_Metallic", 0f);
 
             if (normal != null)
