@@ -861,10 +861,13 @@ namespace Duel.EditorTools
             if (slashRClip == null) slashRClip = FilteredClip("Assets/Models/Anims/WarriorSlashR_Fencer.fbx", "PlayerSlashR_Old");
             AnimationClip guardLClip = FilteredClip("Assets/Models/Anims/WarriorGuardL_Fencer.fbx", "PlayerGuardL");
             AnimationClip guardRClip = FilteredClip("Assets/Models/Anims/WarriorGuardR_Fencer.fbx", "PlayerGuardR");
+            AnimationClip guardHitLClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitL_Fencer.fbx", "PlayerGuardHitL");
+            AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitR_Fencer.fbx", "PlayerGuardHitR");
             AnimationClip deathClip = FilteredClip("Assets/Models/Anims/WarriorDeath_Fencer.fbx", "PlayerDeath");
 
             animator.avatar = LoadAvatar("Assets/Models/Character/Player_Fencer_Hands.fbx");
-            animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip, guardLClip, guardRClip, deathClip);
+            animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip,
+                guardLClip, guardRClip, guardHitLClip, guardHitRClip, deathClip);
             // ★ 开启根运动：待机动画里脚会横向移动，身体必须跟着走，否则脚在地上打滑。
             //   Animator 挂在缩放后的模型上，根位移按本地空间换算（实测 3 秒约 0.1m，正常）。
             animator.applyRootMotion = true;
@@ -882,8 +885,10 @@ namespace Duel.EditorTools
             rig.attackStateR = "SlashR";
             rig.guardStateL = "GuardL";
             rig.guardStateR = "GuardR";
+            rig.guardHitStateL = "GuardHitL";
+            rig.guardHitStateR = "GuardHitR";
             rig.deathState = "Death";
-            rig.stateNames = new string[] { "Idle", "HitL", "HitR", "SlashL", "SlashR", "GuardL", "GuardR", "Death" };
+            rig.stateNames = new string[] { "Idle", "HitL", "HitR", "SlashL", "SlashR", "GuardL", "GuardR", "GuardHitL", "GuardHitR", "Death" };
             rig.stateLengths = new float[]
             {
                 idleClip != null ? idleClip.length : 11.25f,
@@ -893,6 +898,8 @@ namespace Duel.EditorTools
                 slashRClip != null ? slashRClip.length : 1.58f,
                 guardLClip != null ? guardLClip.length : 1.83f,
                 guardRClip != null ? guardRClip.length : 1.83f,
+                guardHitLClip != null ? guardHitLClip.length : 1.33f,
+                guardHitRClip != null ? guardHitRClip.length : 1.33f,
                 deathClip != null ? deathClip.length : 3.9f
             };
             rig.enabled = true;                               // 保险：组件被禁用会导致更新不跑
@@ -1005,9 +1012,10 @@ namespace Duel.EditorTools
             }
         }
 
-        /// <summary>创建主角的 AnimatorController：Idle + HitL/HitR + SlashL/SlashR + GuardL/GuardR + Death。</summary>
+        /// <summary>创建主角的 AnimatorController（Idle/Hit/Slash/Guard/GuardHit/Death）。</summary>
         static RuntimeAnimatorController EnsurePlayerController(AnimationClip idle, AnimationClip hitL, AnimationClip hitR,
-            AnimationClip slashL, AnimationClip slashR, AnimationClip guardL, AnimationClip guardR, AnimationClip death)
+            AnimationClip slashL, AnimationClip slashR, AnimationClip guardL, AnimationClip guardR,
+            AnimationClip guardHitL, AnimationClip guardHitR, AnimationClip death)
         {
             const string controllerPath = "Assets/Animators/Player_Fencer.controller";
             if (!AssetDatabase.IsValidFolder("Assets/Animators"))
@@ -1029,6 +1037,8 @@ namespace Duel.EditorTools
             AddState(stateMachine, "SlashR", slashR, new Vector3(300f, 540f, 0f));
             AddState(stateMachine, "GuardL", guardL, new Vector3(540f, 440f, 0f));
             AddState(stateMachine, "GuardR", guardR, new Vector3(540f, 540f, 0f));
+            AddState(stateMachine, "GuardHitL", guardHitL, new Vector3(780f, 440f, 0f));
+            AddState(stateMachine, "GuardHitR", guardHitR, new Vector3(780f, 540f, 0f));
             AddState(stateMachine, "Death", death, new Vector3(540f, 120f, 0f));
 
             if (stateMachine.states.Length > 0)

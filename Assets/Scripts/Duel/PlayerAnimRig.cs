@@ -32,6 +32,10 @@ namespace Duel
         public string guardStateL = "GuardL";
         public string guardStateR = "GuardR";
 
+        [Tooltip("防御受击（挡下攻击时的反应）")]
+        public string guardHitStateL = "GuardHitL";
+        public string guardHitStateR = "GuardHitR";
+
         [Tooltip("死亡（输掉时播放，播完停住不再切状态）")]
         public string deathState = "Death";
 
@@ -119,6 +123,22 @@ namespace Duel
             if (IsAttacking()) return;   // 出招中不打断，伤害照常结算
 
             string state = (dir == 'L') ? hitStateL : hitStateR;
+            if (string.IsNullOrEmpty(state)) return;
+            animator.Play(state, 0, 0f);
+            currentState = state;
+            actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
+        }
+
+        /// <summary>
+        /// 防御受击：格挡成功（挡下这一刀）时播的"被砸到架势里"的反应。
+        /// 破防 / 没防住走 PlayHit（普通受击），这里只负责"防住了"。</summary>
+        public void PlayGuardImpact(char dir)
+        {
+            if (animator == null) return;
+            if (dead) return;
+
+            string state = (dir == 'L') ? guardHitStateL : guardHitStateR;
+            if (string.IsNullOrEmpty(state)) state = (dir == 'L') ? guardStateL : guardStateR;
             if (string.IsNullOrEmpty(state)) return;
 
             animator.Play(state, 0, 0f);

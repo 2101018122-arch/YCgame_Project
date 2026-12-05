@@ -432,13 +432,19 @@ namespace Duel
                 {
                     // 完美格挡：敌人受击（伤害 0），玩家不掉血
                     DamageEnemy(0, true, dir);
+                    // 防住了：播格挡受击反应（被砍在刀上，身体一震）
+                    if (armsRig != null) armsRig.PlayGuardImpact(dir);
                 }
                 else if (guardBlocked < 0)
                 {
-                    // 破防：玩家吃超出 2 倍防御的部分，并硬直
+                    // 破防：玩家吃超出 2 倍防御的部分，并硬直 → 播普通受击
                     HurtPlayer(-guardBlocked, dir);
                 }
-                // 硬挡：谁都不掉血
+                else
+                {
+                    // 硬挡：谁都不掉血，但姿势要顶一下
+                    if (armsRig != null) armsRig.PlayGuardImpact(dir);
+                }
             }
 
             WhiteFlash = Mathf.Max(WhiteFlash, 0.16f);
