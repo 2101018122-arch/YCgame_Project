@@ -298,7 +298,8 @@ namespace Duel
             for (int i = shifts.Count - 1; i >= 0; i--)
             {
                 SlotShift s = shifts[i];
-                s.T += Time.deltaTime;
+                // 手牌用不受时间缩放影响的计时：打击顿帧时手牌不该卡住
+                s.T += Time.unscaledDeltaTime;
 
                 float k = Mathf.Clamp01(s.T / Mathf.Max(0.01f, promoteDuration));
                 float e = Mathf.SmoothStep(0f, 1f, k);
@@ -321,7 +322,8 @@ namespace Duel
 
         void Update()
         {
-            idleTime += Time.deltaTime;
+            // 手牌呼吸/上顶都用 unscaled：打击顿帧（timeScale=0）时手牌不该僵住
+            idleTime += Time.unscaledDeltaTime;
 
             UpdateShifts();
 
