@@ -211,7 +211,7 @@ namespace Duel
 
         void ResolveHit()
         {
-            HurtPlayer(DuelData.EnemyPower);   // 被砍中：扣血 + 硬直
+            HurtPlayer(DuelData.EnemyPower, AttackDir);   // 被砍中：扣血 + 硬直 + 受击动画
             State = EnemyState.Recover;
             StateT = 0f;
             Answered = false;
@@ -416,13 +416,13 @@ namespace Duel
                 else
                 {
                     // 被压制：玩家吃差额，敌人不受击
-                    HurtPlayer(-clashDiff);
+                    HurtPlayer(-clashDiff, dir);
                 }
             }
             else if (kind == "trade")
             {
                 DamageEnemy(card.Damage, true, dir);
-                HurtPlayer(DuelData.EnemyPower);
+                HurtPlayer(DuelData.EnemyPower, dir);
             }
             else if (kind == "guard")
             {
@@ -434,7 +434,7 @@ namespace Duel
                 else if (guardBlocked < 0)
                 {
                     // 破防：玩家吃超出 2 倍防御的部分，并硬直
-                    HurtPlayer(-guardBlocked);
+                    HurtPlayer(-guardBlocked, dir);
                 }
                 // 硬挡：谁都不掉血
             }
@@ -448,12 +448,14 @@ namespace Duel
         }
 
         // ---------------- 伤害 ----------------
-        /// <summary>玩家挨打：扣血 + 进入硬直（硬直期间不能出牌）。</summary>
-        void HurtPlayer(int dmg)
+        /// <summary>玩家挨打：扣血 + 进入硬直（硬直期间不能出牌）+ 播受击动画。</summary>
+        void HurtPlayer(int dmg, char dir)
         {
             if (dmg <= 0) return;
             DamagePlayer(dmg);
             stunUntilGameMs = GameTime + DuelData.PlayerHitStunMs;
+            // 被砍中的那一边播对应受击动作（目前只有左受击）
+            if (armsRig != null) armsRig.PlayHit(dir);
         }
 
         void DamagePlayer(int dmg)
