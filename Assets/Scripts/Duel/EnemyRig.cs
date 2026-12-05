@@ -78,7 +78,7 @@ namespace Duel
         public float[] stateLengths = new float[0];
 
         [Header("命中时刻（占动画长度的比例，实测剑尖最近玩家的那一刻）")]
-        [Range(0f, 1f)] public float attackContactFractionL = 0.396f;
+        [Range(0f, 1f)] public float attackContactFractionL = 0.400f;
         [Range(0f, 1f)] public float attackContactFractionR = 0.316f;
 
         [Header("朝向修正（可在 Play 模式里实时拖）")]

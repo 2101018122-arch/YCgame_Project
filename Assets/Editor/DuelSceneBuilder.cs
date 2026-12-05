@@ -342,8 +342,9 @@ namespace Duel.EditorTools
             if (avatar != null) animator.avatar = avatar;
 
             AnimationClip idleClip = LoadClip("Assets/Models/Anims/IdleAction.fbx");
-            // 左劈砍优先用新给的「敌人左劈砍.fbx」（SlashLeftB），没有再退回旧的
-            AnimationClip slashClip = LoadClip("Assets/Models/Anims/SlashLeftB.fbx");
+            // 左劈砍优先用制作人最新的「敌人左攻击.fbx」
+            AnimationClip slashClip = LoadClip("Assets/Models/Anims/EnemySlashL_Fast.fbx");
+            if (slashClip == null) slashClip = LoadClip("Assets/Models/Anims/SlashLeftB.fbx");
             if (slashClip == null) slashClip = LoadClip("Assets/Models/Anims/SlashLeft.fbx");
             // 右攻击：制作人重新裁剪过的「右斩」优先
             AnimationClip slashRightClip = LoadClip("Assets/Models/Anims/SlashRightTrim.fbx");

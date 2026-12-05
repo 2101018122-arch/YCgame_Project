@@ -40,8 +40,8 @@ namespace Duel
         public float hitYawBase = 45f;
         [Tooltip("名义峰值（度）：制作人按 48 描述")]
         public float hitYawPeak = 48f;
-        [Tooltip("强度倍率：(48-45)×4 = 实际甩 12 度。3 度肉眼几乎看不出来，所以默认放大")]
-        public float hitYawStrength = 4f;
+        [Tooltip("强度倍率：(48-45)×2.667 = 实际甩 8 度")]
+        public float hitYawStrength = 2.667f;
         [Tooltip("甩过去用多久（秒）")]
         public float hitYawAttackTime = 0.25f;
         [Tooltip("回正用多久（秒）")]
