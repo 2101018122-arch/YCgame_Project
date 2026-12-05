@@ -77,6 +77,10 @@ namespace Duel
         public string[] stateNames = new string[0];
         public float[] stateLengths = new float[0];
 
+        [Header("命中时刻（占动画长度的比例，实测剑尖最近玩家的那一刻）")]
+        [Range(0f, 1f)] public float attackContactFractionL = 0.396f;
+        [Range(0f, 1f)] public float attackContactFractionR = 0.316f;
+
         [Header("朝向修正（可在 Play 模式里实时拖）")]
         [Tooltip("模型外层容器（EnemyHolder），朝向写在它上面")]
         public Transform modelHolder;
@@ -411,6 +415,26 @@ namespace Duel
             if (string.IsNullOrEmpty(state)) return 0f;
 
             return GetClipLength(state);
+        }
+
+        /// <summary>
+        /// 这一刀"真正砍到"的时刻（秒，从动画开始算）。
+        ///
+        /// 数值是这样测出来的：把进攻片段逐帧采样，算剑尖（用前臂延长线近似）
+        /// 到玩家胸骨的距离，取最近的那一帧。
+        ///   SlashL 2.40s → 0.95s（占 39.6%）
+        ///   SlashR 3.17s → 1.00s（占 31.6%）
+        /// 伤害应该在这一刻结算，而不是等整段动画播完（那样会晚 1 秒多）。
+        /// </summary>
+        public float GetAttackContactTime(char dir)
+        {
+            float length = GetAttackClipLength(dir);
+            if (length <= 0.01f) return 0f;
+
+            float fraction = dir == 'L' ? attackContactFractionL : attackContactFractionR;
+            if (fraction <= 0.001f) return length;   // 没配就退回整段
+
+            return length * Mathf.Clamp01(fraction);
         }
 
         float GetClipLength(string stateName)

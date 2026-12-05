@@ -194,10 +194,11 @@ namespace Duel
             AttackDir = DuelData.EnemyStep(sequence);
             sequence++;
 
-            // 判定窗口 = 敌人这次进攻动画的长度（整段动画都是窗口）。
+            // 判定时刻 = 这一刀"真正砍到"的时间点（实测剑尖最接近玩家躯干的那一帧），
+            // 而不是整段动画播完——那样伤害和特效会晚 1 秒多。
             // 没有对应动画时退回默认 800ms。
-            float clipSeconds = enemyRig != null ? enemyRig.GetAttackClipLength(AttackDir) : 0f;
-            WindupMs = clipSeconds > 0.05f ? clipSeconds * 1000f : DuelData.EnemyWindupMs;
+            float contactSeconds = enemyRig != null ? enemyRig.GetAttackContactTime(AttackDir) : 0f;
+            WindupMs = contactSeconds > 0.05f ? contactSeconds * 1000f : DuelData.EnemyWindupMs;
 
             State = EnemyState.Windup;
             StateT = 0f;
