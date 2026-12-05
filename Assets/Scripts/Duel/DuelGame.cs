@@ -13,6 +13,7 @@ namespace Duel
         [Header("视图引用（由场景构建器赋值）")]
         public EnemyRig enemyRig;
         public PlayerAnimRig armsRig;   // 全身模型的动画驱动（Humanoid 重定向敌人动画）
+        public PlayerHeadCamera headCamera;   // 受击时镜头甩动
         public CardHandView cardHand;
         public DuelHud hud;
         public DuelFx fx;
@@ -449,14 +450,16 @@ namespace Duel
         }
 
         // ---------------- 伤害 ----------------
-        /// <summary>玩家挨打：扣血 + 进入硬直（硬直期间不能出牌）+ 播受击动画。</summary>
+        /// <summary>玩家挨打：扣血 + 进入硬直（硬直期间不能出牌）+ 播受击动画 + 镜头甩一下。</summary>
         void HurtPlayer(int dmg, char dir)
         {
             if (dmg <= 0) return;
             DamagePlayer(dmg);
             stunUntilGameMs = GameTime + DuelData.PlayerHitStunMs;
-            // 被砍中的那一边播对应受击动作（目前只有左受击）
+            // 被砍中的那一边播对应受击动作
             if (armsRig != null) armsRig.PlayHit(dir);
+            // 镜头跟着甩一下再回正
+            if (headCamera != null) headCamera.OnPlayerHit(dir);
         }
 
         void DamagePlayer(int dmg)

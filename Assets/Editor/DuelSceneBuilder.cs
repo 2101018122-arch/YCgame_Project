@@ -105,6 +105,7 @@ namespace Duel.EditorTools
             if (headCamera != null)
             {
                 headCamera.game = game;
+                game.headCamera = headCamera;
                 game.externalCameraControl = true;
             }
 

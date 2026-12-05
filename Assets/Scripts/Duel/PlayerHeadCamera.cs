@@ -35,6 +35,16 @@ namespace Duel
         [Tooltip("胸口骨骼名字（按顺序找，取第一个存在的；骨骼带 mixamorig: 前缀也能匹配）")]
         public string[] chestBoneNames = new string[] { "Spine2", "Spine1", "Chest", "Spine" };
 
+        [Header("受击镜头偏转（被打时镜头甩一下再慢慢回正）")]
+        [Tooltip("名义基准朝向（度）：制作人按 45 描述，实际效果是 基准→峰值 的差值")]
+        public float hitYawBase = 45f;
+        [Tooltip("受击瞬间要甩到的角度（度）")]
+        public float hitYawPeak = 48f;
+        [Tooltip("甩过去用多久（秒）")]
+        public float hitYawAttackTime = 0.5f;
+        [Tooltip("回正用多久（秒）")]
+        public float hitYawReturnTime = 1.5f;
+
         [Header("第三人称俯视")]
         [Tooltip("相机在主角头顶上方多高")]
         public float topDownHeight = 3.6f;
@@ -56,9 +66,45 @@ namespace Duel
         Transform chestBone;
         bool chestSearched;
 
+        // 受击镜头偏转的运行状态
+        float hitYawTime = -1f;
+        float hitYawSign = 1f;
+        float currentHitYaw;
+
         void Start()
         {
             ApplyHeadHidden();
+        }
+
+        /// <summary>主角被某一侧击中：镜头按方向甩一下，随后慢慢回正。</summary>
+        public void OnPlayerHit(char dir)
+        {
+            hitYawTime = 0f;
+            // 左边被打 → 往右甩（正角度）；右边被打 → 往左甩
+            hitYawSign = (dir == 'L') ? 1f : -1f;
+        }
+
+        /// <summary>当前的受击偏转角（度）。0.5s 甩到峰值，再用 1.5s 缓回。</summary>
+        float EvaluateHitYaw(float dt)
+        {
+            if (hitYawTime < 0f) { currentHitYaw = 0f; return 0f; }
+
+            hitYawTime += dt;
+            float total = hitYawAttackTime + hitYawReturnTime;
+            if (hitYawTime >= total) { hitYawTime = -1f; currentHitYaw = 0f; return 0f; }
+
+            float delta = hitYawPeak - hitYawBase;   // 45 → 48 就是 3 度
+            if (hitYawTime <= hitYawAttackTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, hitYawTime / Mathf.Max(0.01f, hitYawAttackTime));
+                currentHitYaw = delta * k * hitYawSign;
+            }
+            else
+            {
+                float k = (hitYawTime - hitYawAttackTime) / Mathf.Max(0.01f, hitYawReturnTime);
+                currentHitYaw = delta * (1f - Mathf.SmoothStep(0f, 1f, k)) * hitYawSign;
+            }
+            return currentHitYaw;
         }
 
         /// <summary>找敌人的胸口骨骼（找不到就退回"敌人位置 + 高度"）。</summary>
@@ -114,6 +160,7 @@ namespace Duel
             if (cameraTransform == null) return;
 
             Transform basis = bodyRoot != null ? bodyRoot : transform;
+            float hitYaw = EvaluateHitYaw(Time.deltaTime);
 
             // ---- 敌人视角：站在敌人头部，回头看主角 ----
             if (DevCheats.EnemyCamera)
@@ -172,6 +219,9 @@ namespace Duel
                         Quaternion look = Quaternion.LookRotation(dir.normalized, Vector3.up);
                         // 局内可调的俯仰微调（正数 = 抬头）
                         look *= Quaternion.Euler(-DevCheats.CameraPitch, 0f, 0f);
+                        // 受击偏转：绕世界 Y 轴甩一下（正角度 = 画面往左转）
+                        if (Mathf.Abs(hitYaw) > 0.0001f)
+                            look = Quaternion.AngleAxis(hitYaw, Vector3.up) * look;
                         cameraTransform.rotation = look;
                     }
                 }
