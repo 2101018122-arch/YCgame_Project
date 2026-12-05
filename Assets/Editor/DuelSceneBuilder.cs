@@ -762,7 +762,9 @@ namespace Duel.EditorTools
 
             animator.avatar = LoadAvatar("Assets/Models/Character/Player_Fencer_Hands.fbx");
             animator.runtimeAnimatorController = EnsurePlayerController(idleClip);
-            animator.applyRootMotion = false;                 // 待机原地播，不要根运动
+            // ★ 开启根运动：待机动画里脚会横向移动，身体必须跟着走，否则脚在地上打滑。
+            //   Animator 挂在缩放后的模型上，根位移按本地空间换算（实测 3 秒约 0.1m，正常）。
+            animator.applyRootMotion = true;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
             PlayerAnimRig rig = item_AddAnimRig(playerRoot.gameObject);

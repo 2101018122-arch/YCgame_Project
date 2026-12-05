@@ -30,12 +30,21 @@ namespace Duel
         [Tooltip("构建器给模型设的基准朝向（度）")]
         public float baseYaw = 45f;
 
+        [Header("根运动限位")]
+        [Tooltip("待机动画会让身体跟着脚横移（根运动）；离家超过这个距离就往回拉，避免长循环越跑越远")]
+        public float maxDrift = 0.25f;
+        [Tooltip("拉回速度（米/秒）")]
+        public float driftReturnSpeed = 0.4f;
+
+        Vector3 homeLocalPosition;
         float idleRestartTime;
 
         void Start()
         {
             if (animator == null) animator = GetComponent<Animator>();
             if (animator == null) animator = GetComponentInChildren<Animator>();
+
+            if (modelRoot != null) homeLocalPosition = modelRoot.localPosition;
 
             // 控制器/avatar 是编辑期挂的，不 Rebind 的话 Animator.Play 无效
             if (animator != null)
@@ -77,7 +86,21 @@ namespace Duel
         void LateUpdate()
         {
             if (modelRoot == null) return;
+
+            // 朝向修正（根运动只驱动位移，不驱动这里的 yaw）
             modelRoot.localRotation = Quaternion.Euler(0f, baseYaw + DevCheats.PlayerModelYaw, 0f);
+
+            // 离家太远就往回拉：待机动画的根运动会让人一点点挪走
+            Vector3 p = modelRoot.localPosition;
+            Vector2 flat = new Vector2(p.x - homeLocalPosition.x, p.z - homeLocalPosition.z);
+            if (flat.magnitude > maxDrift)
+            {
+                Vector2 target = flat.normalized * maxDrift;
+                p.x = Mathf.MoveTowards(p.x, homeLocalPosition.x + target.x, driftReturnSpeed * Time.deltaTime);
+                p.z = Mathf.MoveTowards(p.z, homeLocalPosition.z + target.y, driftReturnSpeed * Time.deltaTime);
+                p.y = homeLocalPosition.y;   // 贴地高度保持不变
+                modelRoot.localPosition = p;
+            }
         }
     }
 }
