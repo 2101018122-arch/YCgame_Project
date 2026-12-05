@@ -24,6 +24,9 @@ namespace Duel
         public string hitStateL = "HitL";
         [Tooltip("右受击（动作还没给，留空就忽略）")]
         public string hitStateR = "";
+        [Tooltip("左砍（动作还没给右砍，右边留空就忽略）")]
+        public string attackStateL = "SlashL";
+        public string attackStateR = "";
 
         [Header("片段时长表（由构建器写入，片段名都是 mixamo.com 无法按名查）")]
         public string[] stateNames = new string[0];
@@ -88,9 +91,18 @@ namespace Duel
             actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
         }
 
-        /// <summary>出牌动作（占位：攻击动画待制作人提供，暂不播放）。</summary>
+        /// <summary>出牌动作：按方向播对应挥砍，播完自动回待机。</summary>
         public void PlayAction(CardKind kind, char dir)
         {
+            if (animator == null) return;
+            if (kind == CardKind.Dodge) return;   // 闪避暂时不做动作
+
+            string state = (dir == 'L') ? attackStateL : attackStateR;
+            if (string.IsNullOrEmpty(state)) return;
+
+            animator.Play(state, 0, 0f);
+            currentState = state;
+            actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
         }
 
         float GetClipLength(string stateName)
