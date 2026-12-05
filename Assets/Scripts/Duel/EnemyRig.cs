@@ -1,0 +1,517 @@
+using UnityEngine;
+
+namespace Duel
+{
+    /// <summary>
+    /// 敌人（王城守卫）的表现层。
+    /// 动作全部由 Animator 播放动画驱动；程序化的抬手/挥砍/受击姿势已删除。
+    /// 保留的字段：占位几何体的骨骼引用（仅用于武器特效定位）与受击变灰的渲染器列表。
+    /// </summary>
+    public sealed class EnemyRig : MonoBehaviour
+    {
+        public DuelGame game;
+
+        [Header("骨架")]
+        public Transform torso;
+        public Transform head;
+        public Transform shoulderScreenLeft;   // 本地 +x，画面上出现在左侧
+        public Transform shoulderScreenRight;  // 本地 -x
+        public Transform weaponLeft;
+        public Transform weaponRight;
+        public Transform tipLeft;
+        public Transform tipRight;
+
+        [Header("渲染")]
+        public Renderer[] bodyRenderers;
+        public Renderer[] weaponRenderers;
+        public Color weaponIdleColor = new Color(0.36f, 0.5f, 0.72f);
+        public Color weaponHotColor = new Color(1f, 0.85f, 0.55f);
+
+        [Header("正式敌人（带 Animator 的角色）")]
+        public Animator modelAnimator;
+        public string idleState = "Idle";
+        public string attackStateL = "BoxingL";
+        public string attackStateR = "BoxingR";
+        public string deathState = "Death";
+        public string hitStateLeft = "";
+        public string hitStateRight = "";
+
+        [Tooltip("受击用哪一层（0 = 基础层，全身 + Root Motion，脚跟着动）")]
+        public int hitLayer = 0;
+        [Tooltip("劈砍用哪一层（0 = 基础层，配合 Root Motion 让角色真的转身）")]
+        public int attackLayer = 0;
+        [Tooltip("旋身攻击时锁住水平位置：只让动画转，不让它把人推走")]
+        public bool lockPositionWhileAttacking = true;
+
+        [Tooltip("攻击时锁住整体旋转：动画照常播，但角色不会转走")]
+        public bool lockRotationWhileAttacking = true;
+
+        [Tooltip("上半身遮罩层（已停用，置 0）")]
+        public int maskedLayer = 0;
+
+        [Tooltip("剑身上的发光特效（左右劈砍期间打开）")]
+        public SwordGlow swordGlow;
+
+        [Tooltip("动作结束后回到待机时的淡入时间")]
+        public float actionBlendTime = 0.12f;
+
+        [Header("过渡平滑")]
+        [Tooltip("被打断后归位（位置/旋转/容器角度）的插值时间")]
+        public float homeBlendTime = 0.12f;
+        [Tooltip("切到受击的淡入时间（要快）")]
+        public float blendToHit = 0.06f;
+        [Tooltip("回到待机的淡入时间（要缓）")]
+        public float blendToIdle = 0.2f;
+        [Tooltip("从待机开始攻击的淡入时间")]
+        public float blendToAttack = 0.12f;
+        [Tooltip("容器角度追随目标的速度（度/秒）")]
+        public float yawFollowSpeed = 900f;
+
+        [Header("敌人闪避（待机窗口被打时触发，动画留空则只判定不播放）")]
+        [Tooltip("敌人向左侧闪避时播放的动画状态名")]
+        public string dodgeStateLeft = "";
+        [Tooltip("敌人向右侧闪避时播放的动画状态名")]
+        public string dodgeStateRight = "";
+
+        [Header("状态时长（构建器写入：状态名 → 片段秒数）")]
+        public string[] stateNames = new string[0];
+        public float[] stateLengths = new float[0];
+
+        [Header("朝向修正（可在 Play 模式里实时拖）")]
+        [Tooltip("模型外层容器（EnemyHolder），朝向写在它上面")]
+        public Transform modelHolder;
+        [Tooltip("待机时的基础朝向")]
+        public float baseYaw = 180f;
+        [Tooltip("播放左劈砍时额外加的角度")]
+        [Range(-180f, 180f)] public float attackYawOffsetL = 0f;
+        [Tooltip("播放右劈砍时额外加的角度")]
+        [Range(-180f, 180f)] public float attackYawOffsetR = 0f;
+
+        [Tooltip("攻击动画里「抬手段」占整段的比例：这一段被拉长到整个判定窗口")]
+        [Range(0.1f, 0.9f)] public float windupClipFraction = 0.35f;
+
+        [Tooltip("命中瞬间挥砍段的播放倍速")]
+        public float strikeSpeed = 1.6f;
+
+        [Tooltip("抬手窗口内进攻动画的播放倍速（1 = 原速播完）")]
+        public float windupAttackSpeed = 1f;
+
+        string currentModelState;
+        string pendingAttackState;
+        float actionEndTime;
+        float activeYawOffset;
+        float displayYawOffset;
+        bool lockPositionNow;
+        bool lockRotationNow;
+        bool zeroModelYawOnNextFrame;
+
+        // 归位插值
+        bool homeBlending;
+        float homeBlendT;
+        Vector3 homeStartPos;
+        Quaternion homeStartRot;
+
+        // 容器原位（闪避/归位后回到这里）
+        Vector3 holderHomePos;
+        bool deathPlayed;
+        Vector3 modelHomeLocalPos;
+        Quaternion modelHomeLocalRot;
+        bool modelHomeSaved;
+
+        float staggerPose, hitFlash, weaponHeat;
+        MaterialPropertyBlock mpb;
+        Color[] baseColors;
+
+        void Awake()
+        {
+            mpb = new MaterialPropertyBlock();
+
+            // 运行时记录模型的初始变换（编辑器里存的值不会带进 Play 模式）
+            modelHomeSaved = false;
+            SaveModelHome();
+
+            if (modelHolder != null) holderHomePos = modelHolder.localPosition;
+
+            int count = bodyRenderers != null ? bodyRenderers.Length : 0;
+            baseColors = new Color[count];
+            for (int i = 0; i < count; i++)
+            {
+                if (bodyRenderers[i] != null && bodyRenderers[i].sharedMaterial != null)
+                {
+                    baseColors[i] = bodyRenderers[i].sharedMaterial.color;
+                }
+            }
+        }
+
+        public void OnWindupStart(char dir)
+        {
+            pendingAttackState = dir == 'L' ? attackStateL : attackStateR;
+            weaponHeat = 1f;
+
+            // 箭头一出现就开始播进攻动画（不再等命中瞬间）
+            if (modelAnimator == null || string.IsNullOrEmpty(pendingAttackState)) return;
+
+            float length = GetClipLength(pendingAttackState);
+            float speed = Mathf.Max(0.1f, windupAttackSpeed);
+            if (length <= 0.01f) return;
+
+            // 开新动作前先把模型摆正，并暂时关掉 Root Motion（避免上一段残留）
+            activeYawOffset = dir == 'L' ? attackYawOffsetL : attackYawOffsetR;
+            lockRotationNow = lockRotationWhileAttacking;
+            lockPositionNow = lockPositionWhileAttacking;
+            RestoreModelHome();
+            modelAnimator.speed = speed;
+            modelAnimator.applyRootMotion = true;
+            if (hitLayer > 0) modelAnimator.SetLayerWeight(hitLayer, 0f);
+            if (maskedLayer > 0 && maskedLayer < modelAnimator.layerCount) modelAnimator.SetLayerWeight(maskedLayer, 0f);
+            zeroModelYawOnNextFrame = false;
+            // 开始新动作：清掉归位插值，避免和锁定逻辑打架
+            homeBlending = false;
+            modelAnimator.CrossFadeInFixedTime(pendingAttackState, blendToAttack, attackLayer, 0f);
+
+            currentModelState = pendingAttackState;
+            actionEndTime = Time.time + length / speed;
+
+            // 劈砍开始：剑身亮起来
+            if (swordGlow != null) swordGlow.SetGlowing(true);
+
+            // 立刻刷新容器朝向，避免晚一帧造成的"起手角度跳变"
+            ApplyFacing();
+        }
+
+        public void OnSlash(char dir)
+        {
+            // 进攻动画在抬手开始时就播了，命中瞬间不再重启，否则会跳回第一帧。
+            // 程序化的挥砍姿势已删除，这里留空。
+        }
+
+        /// <summary>敌人成功闪避：只负责播对应的闪避动画，位移/演出全交给动画本身。</summary>
+        public void OnEnemyDodge(char dir)
+        {
+            string state = dir == 'L' ? dodgeStateLeft : dodgeStateRight;
+            if (modelAnimator != null && !string.IsNullOrEmpty(state))
+            {
+                float length = GetClipLength(state);
+                if (length > 0.01f)
+                {
+                    // 闪避动画是原地的：开 Root Motion 让姿势正常，但锁住位置不让人真的挪走
+                    modelAnimator.applyRootMotion = true;
+                    lockPositionNow = true;
+                    lockRotationNow = false;
+                    modelAnimator.CrossFadeInFixedTime(state, blendToHit, attackLayer, 0f);
+                    currentModelState = state;
+                    actionEndTime = Time.time + length;
+                }
+            }
+        }
+
+        public void OnParried(int staggerMs)
+        {
+            staggerPose = staggerMs > 0 ? 1f : 0.55f;
+            weaponHeat = 0f;
+
+            if (modelAnimator != null && staggerMs > 0)
+            {
+                // 被接住：立刻归位并回待机，不留 Root Motion 残留
+                ResetToHome();
+            }
+        }
+
+        public void OnHit(bool crit, char dir)
+        {
+            hitFlash = crit ? 1f : 0.7f;
+
+            if (modelAnimator == null) return;
+
+            // 直接对应：玩家按左 → 播左受击（制作人确认要这个映射）
+            string state = dir == 'L' ? hitStateLeft : hitStateRight;
+            if (string.IsNullOrEmpty(state)) return;
+
+            float length = GetClipLength(state);
+            if (length <= 0.01f) return;
+
+            // 打断上一段动作：立刻归位，再播受击
+            ResetToHome();
+
+            modelAnimator.speed = 1f;
+            // 受击也开 Root Motion：被打退的脚步由动画驱动
+            modelAnimator.applyRootMotion = true;
+            if (hitLayer > 0) modelAnimator.SetLayerWeight(hitLayer, 1f);
+            modelAnimator.CrossFadeInFixedTime(state, blendToHit, hitLayer, 0f);
+            currentModelState = state;
+            actionEndTime = Time.time + Mathf.Max(0.15f, length) + 0.02f;
+        }
+
+        public void ResetPose()
+        {
+            staggerPose = hitFlash = weaponHeat = 0f;
+            deathPlayed = false;
+
+            if (modelAnimator != null)
+            {
+                modelAnimator.speed = 1f;
+                PlayModelState(idleState, false);
+            }
+        }
+
+        public Vector3 WeaponTipWorld(char dir)
+        {
+            Transform tip = dir == 'L' ? tipLeft : tipRight;
+            if (tip != null) return tip.position;
+
+            Transform shoulder = dir == 'L' ? shoulderScreenLeft : shoulderScreenRight;
+            return shoulder != null ? shoulder.position : transform.position + Vector3.up * 1.4f;
+        }
+
+        void Update()
+        {
+            float dt = Time.deltaTime;
+            if (game == null) return;
+
+            // 程序化的抬手/挥砍姿势已删除，动作全部由动画驱动
+            staggerPose = Mathf.MoveTowards(staggerPose, 0f, dt * 1.1f);
+            hitFlash = Mathf.MoveTowards(hitFlash, 0f, dt * 4f);
+            weaponHeat = Mathf.MoveTowards(weaponHeat, 0f, dt * 1.2f);
+
+            UpdateModelAnimator();
+            ApplyFacing();
+            ApplyTint();
+        }
+
+        /// <summary>切动作层权重：受击走遮罩层，劈砍走全身层，另一个必须关掉否则会互相覆盖。</summary>
+        void SetActionLayerWeights(int layerA, bool activeA, int layerB, bool activeB)
+        {
+            if (modelAnimator == null) return;
+            if (layerA >= 0 && layerA < modelAnimator.layerCount) modelAnimator.SetLayerWeight(layerA, activeA ? 1f : 0f);
+            if (layerB >= 0 && layerB < modelAnimator.layerCount) modelAnimator.SetLayerWeight(layerB, activeB ? 1f : 0f);
+        }
+
+        /// <summary>
+        /// 任何动作被打断时调用：关掉 Root Motion，把模型平滑地摆回原位，再切回待机姿势。
+        /// 归位不再是瞬切，而是 homeBlendTime 秒的插值，避免"咔"的一下跳变。
+        /// </summary>
+        public void ResetToHome()
+        {
+            if (modelAnimator == null) return;
+
+            modelAnimator.applyRootMotion = false;
+
+            // 记录当前状态，交给 LateUpdate 做插值归位
+            homeStartPos = modelAnimator.transform.localPosition;
+            homeStartRot = modelAnimator.transform.localRotation;
+            homeBlending = modelHomeSaved;
+            homeBlendT = 0f;
+
+            activeYawOffset = 0f;
+            lockPositionNow = false;
+            lockRotationNow = false;
+            zeroModelYawOnNextFrame = false;
+            if (swordGlow != null) swordGlow.SetGlowing(false);
+            if (maskedLayer > 0 && maskedLayer < modelAnimator.layerCount) modelAnimator.SetLayerWeight(maskedLayer, 0f);
+
+            if (!string.IsNullOrEmpty(idleState))
+            {
+                // 用淡入而不是硬切，从受击/挥砍回到待机更顺
+                modelAnimator.CrossFadeInFixedTime(idleState, blendToIdle, 0, 0f);
+                currentModelState = idleState;
+            }
+        }
+
+        /// <summary>Root Motion 会推动模型自身，这里记住初始位置/朝向，动作结束回位。</summary>
+        public void SaveModelHome()
+        {
+            if (modelAnimator == null || modelHomeSaved) return;
+            modelHomeLocalPos = modelAnimator.transform.localPosition;
+            modelHomeLocalRot = modelAnimator.transform.localRotation;
+            modelHomeSaved = true;
+        }
+
+        void RestoreModelHome()
+        {
+            if (modelAnimator == null || !modelHomeSaved) return;
+            modelAnimator.transform.localPosition = modelHomeLocalPos;
+            modelAnimator.transform.localRotation = modelHomeLocalRot;
+        }
+
+        /// <summary>当前动作的朝向补偿角（跟着动作生命周期走，动作结束就归零）。</summary>
+        void ApplyFacing()
+        {
+            if (modelHolder == null) return;
+
+            modelHolder.localPosition = holderHomePos;
+
+            // 角度也做追随，避免归位/起手时容器瞬间转向
+            displayYawOffset = Mathf.MoveTowards(displayYawOffset, activeYawOffset, yawFollowSpeed * Time.deltaTime);
+            modelHolder.localRotation = Quaternion.Euler(0f, baseYaw + displayYawOffset, 0f);
+        }
+
+        void UpdateModelAnimator()
+        {
+            if (modelAnimator == null || game == null) return;
+
+            if (game.Phase == RunPhase.Win)
+            {
+                if (!deathPlayed)
+                {
+                    deathPlayed = true;
+                    // 死亡也开 Root Motion：倒地的转身/位移由动画驱动
+                    modelAnimator.applyRootMotion = true;
+                    PlayModelState(deathState, false);
+                }
+                return;
+            }
+
+            // 重新开局后要把死亡状态清掉
+            if (deathPlayed)
+            {
+                deathPlayed = false;
+                modelAnimator.applyRootMotion = false;
+                RestoreModelHome();
+                PlayModelState(idleState, false);
+                currentModelState = idleState;
+                return;
+            }
+
+            // 动作播完就一定要回到待机，不能等游戏状态变 Idle：
+            // 否则动画会继续循环，Root Motion 每循环一次就再叠一份旋转/位移（会越转越偏）。
+            if (currentModelState != idleState && !string.IsNullOrEmpty(currentModelState))
+            {
+                if (Time.time >= actionEndTime)
+                {
+                    // 动作自然播完：同样要完整归位（含朝向补偿角），否则待机还是歪的
+                    ResetToHome();
+                    currentModelState = idleState;
+                }
+            }
+        }
+
+        void PlayModelState(string stateName, bool syncToWindup)
+        {
+            if (modelAnimator == null || string.IsNullOrEmpty(stateName)) return;
+
+            float length = GetClipLength(stateName);
+            if (syncToWindup && game != null && length > 0.01f)
+            {
+                float window = Mathf.Max(0.05f, game.WindupMs / 1000f);
+                modelAnimator.speed = Mathf.Clamp(length / window, 0.2f, 3f);
+            }
+            else
+            {
+                modelAnimator.speed = 1f;
+            }
+
+            modelAnimator.Play(stateName, 0, 0f);
+            currentModelState = stateName;
+        }
+
+        /// <summary>该方向的进攻动画有多长（秒）；没有对应片段时返回 0。</summary>
+        public float GetAttackClipLength(char dir)
+        {
+            string state = dir == 'L' ? attackStateL : attackStateR;
+            if (string.IsNullOrEmpty(state)) return 0f;
+
+            return GetClipLength(state);
+        }
+
+        float GetClipLength(string stateName)
+        {
+            // 状态名和片段名不一定一样（我们用的是 Idle/SlashL/HitR 这种短名），
+            // 所以优先查构建器写进来的映射表。
+            if (stateNames != null && stateLengths != null)
+            {
+                int count = Mathf.Min(stateNames.Length, stateLengths.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    if (stateNames[i] == stateName) return stateLengths[i];
+                }
+            }
+
+            if (modelAnimator == null || modelAnimator.runtimeAnimatorController == null) return 0f;
+
+            AnimationClip[] clips = modelAnimator.runtimeAnimatorController.animationClips;
+            for (int i = 0; i < clips.Length; i++)
+            {
+                if (clips[i] != null && clips[i].name == stateName) return clips[i].length;
+            }
+
+            return 0f;
+        }
+
+        void LateUpdate()
+        {
+            // 攻击首帧：Root Motion 会把片段自带的初始根旋转一次性叠到模型上，
+            // 表现为"一开播 Y 轴突然离开 0"。这里把它抹平，后续旋转照常累积。
+            if (zeroModelYawOnNextFrame && modelAnimator != null)
+            {
+                float y = modelAnimator.transform.localEulerAngles.y;
+                if (y > 180f) y -= 360f;
+                if (Mathf.Abs(y) > 0.01f)
+                {
+                    modelAnimator.transform.localRotation = Quaternion.identity;
+                    zeroModelYawOnNextFrame = false;
+                }
+            }
+
+            // 打断后的平滑归位：位置和旋转在 homeBlendTime 内插值回初始值，
+            // 比原来瞬切少了一次"咔"的跳变。
+            if (homeBlending && modelAnimator != null && modelHomeSaved)
+            {
+                homeBlendT += Time.deltaTime / Mathf.Max(0.01f, homeBlendTime);
+                float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(homeBlendT));
+                modelAnimator.transform.localPosition = Vector3.Lerp(homeStartPos, modelHomeLocalPos, t);
+                modelAnimator.transform.localRotation = Quaternion.Slerp(homeStartRot, modelHomeLocalRot, t);
+                if (homeBlendT >= 1f) homeBlending = false;
+            }
+            else
+            {
+                // 旋身攻击：动作照常播（根旋转负责整体转身），但把整体旋转和位移都锁住，
+                // 表现就是"人在原地做完整的挥砍动作，不会转走"。
+                if (lockRotationNow && modelAnimator != null && modelHomeSaved)
+                {
+                    modelAnimator.transform.localRotation = modelHomeLocalRot;
+                }
+                if (lockPositionNow && modelAnimator != null && modelHomeSaved)
+                {
+                    modelAnimator.transform.localPosition = modelHomeLocalPos;
+                }
+            }
+        }
+
+        void ApplyTint()
+        {
+            if (bodyRenderers == null) return;
+
+            // 防御式：万一 Awake 的执行顺序被打断，这里补齐
+            if (mpb == null) mpb = new MaterialPropertyBlock();
+
+            float gray = staggerPose * 0.75f;
+            for (int i = 0; i < bodyRenderers.Length; i++)
+            {
+                Renderer r = bodyRenderers[i];
+                if (r == null) continue;
+
+                Color baseColor = (baseColors != null && i < baseColors.Length) ? baseColors[i] : Color.white;
+                Color grayed = Color.Lerp(baseColor, new Color(0.36f, 0.38f, 0.42f), gray);
+                Color final = Color.Lerp(grayed, Color.white, hitFlash * 0.85f);
+
+                r.GetPropertyBlock(mpb);
+                mpb.SetColor("_Color", final);
+                r.SetPropertyBlock(mpb);
+            }
+
+            if (weaponRenderers != null)
+            {
+                Color weaponColor = Color.Lerp(weaponIdleColor, weaponHotColor, weaponHeat);
+                for (int i = 0; i < weaponRenderers.Length; i++)
+                {
+                    Renderer r = weaponRenderers[i];
+                    if (r == null) continue;
+                    r.GetPropertyBlock(mpb);
+                    mpb.SetColor("_Color", weaponColor);
+                    mpb.SetColor("_EmissionColor", weaponColor * (0.6f + weaponHeat * 2.4f));
+                    r.SetPropertyBlock(mpb);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,48 @@
+# ===== Unity 工程标准忽略 =====
+# Unity 自动生成，不需要版本管理
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# IDE / 工程文件（Unity 会自动重新生成）
+.vs/
+.idea/
+.vscode/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Unity 崩溃报告
+sysinfo.txt
+crashlytics-build.properties
+
+# 打包产物
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# 我这边生成的临时截图/解压目录
+/Temp/
+/_import_*/

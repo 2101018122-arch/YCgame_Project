@@ -1,0 +1,1352 @@
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace Duel.EditorTools
+{
+    /// <summary>
+    /// 生成 3D 竖切场景：竞技场 + 第一人称手臂 + 王城守卫占位骨架 + 3D 实体牌 + HUD。
+    /// 菜单：Tools/Duel/Build 3D Vertical Slice
+    /// 所有几何体都是占位，等制作人提供的 FBX 到位后逐个替换。
+    /// </summary>
+    public static class DuelSceneBuilder
+    {
+        /// <summary>
+        /// 敌人模型的朝向（本地 Y 轴角度）。父节点 Enemy_Guard 已经转了 180°。
+        /// 制作人确认：所有动画原生就多转 45°，所以统一用 45° 补掉。
+        /// 待机 / 左砍 / 受击 / 死亡 都由这个值决定。
+        /// </summary>
+        const float EnemyFacingYaw = 45f;
+
+        /// <summary>敌人在父节点下的水平偏移。
+        /// 注意：父节点 Enemy_Guard 旋转了 180°，local X 会被翻转成 world -X。
+        /// 制作人要求敌人世界坐标 X = -0.216，所以这里填 +0.216。</summary>
+        const float EnemyHolderX = 0.216f;
+        const float EnemyHolderZ = 0.461f;
+
+        /// <summary>模型在容器内部的额外偏移/朝向（制作人手调确认的值）。</summary>
+        const float EnemyModelLocalX = -0.5f;
+        const float EnemyModelYaw = 0.15f;
+
+        /// <summary>
+        /// 劈砍动画自带的朝向补偿角。
+        /// 右攻击是旋身斩，容器 Y 需要落在 -60°（制作人确认过），
+        /// 待机 baseYaw = 38.06，所以补偿 = -60 - 38.06 = -98.06°。
+        /// 动画被打断时 EnemyRig.ResetToHome() 会把角度和位置一起归零。
+        /// </summary>
+        /// <summary>
+        /// 劈砍动画自带的朝向补偿角。
+        /// 制作人要求：所有动作（含右砍）容器 Y 统一保持 45°，不再单独做减法。
+        /// </summary>
+        const float AttackYawOffsetL = 0f;
+        const float AttackYawOffsetR = 0f;
+
+        const string ScenePath = "Assets/Scenes/Duel_Arena.unity";
+        const string MaterialFolder = "Assets/Materials/Duel";
+
+        static Material stoneDark;
+        static Material stoneLight;
+        static Material pillar;
+        static Material armor;
+        static Material armorEdge;
+        static Material blade;
+        static Material visor;
+        static Material skin;
+        static Material sleeve;
+        static Material arrowLeft;
+        static Material arrowRight;
+
+        [MenuItem("Tools/Duel/Build 3D Vertical Slice", priority = 0)]
+        public static void Build()
+        {
+            var active = EditorSceneManager.GetActiveScene();
+            if (active.isDirty && !string.IsNullOrEmpty(active.path))
+            {
+                EditorSceneManager.SaveScene(active);
+            }
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            CreateMaterials();
+            ConfigureEnvironment();
+
+            Camera camera = BuildCamera();
+            Transform playerRoot = BuildPlayerRoot(camera.transform);
+            BuildLighting();
+            BuildArena();
+
+            EnemyRig enemyRig = BuildEnemy();
+            // 主角：全身蒙皮模型 + 动画（不再用占位几何体手臂）
+            PlayerAnimRig armsRig = playerRoot.GetComponent<PlayerAnimRig>();
+            DuelHud hud = BuildHud();
+            CardHandView cards = BuildCardHand(camera.transform);
+            DuelFx fx = BuildFx(camera.transform);
+            DuelAudio audio = BuildAudio();
+
+            DuelGame game = BuildGameSystem(enemyRig, armsRig, hud, cards, fx, camera.transform);
+
+            enemyRig.game = game;
+            armsRig.game = game;
+            hud.game = game;
+            cards.game = game;
+            fx.game = game;
+            audio.game = game;
+            game.audio = audio;
+
+            AttackIndicator indicator = Object.FindObjectOfType<AttackIndicator>();
+            if (indicator != null)
+            {
+                indicator.game = game;
+                indicator.lookTarget = camera.transform;
+            }
+
+            // 相机位置改由头部骨骼接管，震屏也交给它
+            PlayerHeadCamera headCamera = Object.FindObjectOfType<PlayerHeadCamera>();
+            if (headCamera != null)
+            {
+                headCamera.game = game;
+                game.externalCameraControl = true;
+            }
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            AssetDatabase.Refresh();
+
+            Debug.Log("[DuelSceneBuilder] 3D 竖切场景已生成：" + ScenePath +
+                      "（A 向左 / D 向右 / R 重开；1 敌人 + 斩击/格挡/闪避）");
+        }
+
+        // ---------------- 环境 ----------------
+        static void ConfigureEnvironment()
+        {
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.16f, 0.19f, 0.27f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.043f, 0.05f, 0.08f);
+            RenderSettings.fogStartDistance = 12f;
+            RenderSettings.fogEndDistance = 46f;
+        }
+
+        static Camera BuildCamera()
+        {
+            GameObject go = new GameObject("Main Camera");
+            go.tag = "MainCamera";
+            go.transform.position = new Vector3(0f, 1.62f, 0f);
+
+            Camera camera = go.AddComponent<Camera>();
+            camera.fieldOfView = 70f;
+            camera.nearClipPlane = 0.03f;
+            camera.farClipPlane = 240f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.04f, 0.05f, 0.08f);
+            camera.allowHDR = true;
+            camera.allowMSAA = true;
+
+            go.AddComponent<AudioListener>();
+            return camera;
+        }
+
+        static void BuildLighting()
+        {
+            GameObject keyObject = new GameObject("Light_Key");
+            keyObject.transform.rotation = Quaternion.Euler(48f, -28f, 0f);
+            Light key = keyObject.AddComponent<Light>();
+            key.type = LightType.Directional;
+            key.color = new Color(0.62f, 0.72f, 0.95f);
+            key.intensity = 0.72f;
+            key.shadows = LightShadows.Soft;
+
+            PointLight("Light_EnemyWarm", new Vector3(0f, 2.2f, 1.6f), new Color(1f, 0.88f, 0.76f), 4.2f, 10f);
+            PointLight("Light_Rim", new Vector3(0f, 2.6f, 4.3f), new Color(0.45f, 0.6f, 1f), 2.4f, 12f);
+            PointLight("Light_Player", new Vector3(0f, 1.4f, -2.2f), new Color(0.55f, 0.62f, 0.85f), 1.1f, 8f);
+        }
+
+        static void PointLight(string name, Vector3 position, Color color, float intensity, float range)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.position = position;
+            Light light = go.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = color;
+            light.intensity = intensity;
+            light.range = range;
+            light.shadows = LightShadows.None;
+        }
+
+        static void BuildArena()
+        {
+            GameObject arena = new GameObject("Arena");
+
+            Cylinder(arena.transform, "Floor_Base", new Vector3(0f, -0.22f, 0f), new Vector3(20f, 0.22f, 20f), stoneDark);
+            Cylinder(arena.transform, "Floor_Inner", new Vector3(0f, -0.21f, 0f), new Vector3(16f, 0.22f, 16f), stoneLight);
+            Cylinder(arena.transform, "Platform", new Vector3(0f, -0.20f, 0f), new Vector3(9f, 0.22f, 9f), stoneLight);
+
+            // 地面碰撞体：Cylinder() 会删掉 primitive 自带的 Collider，
+            // 这里单独补一个不可见的 BoxCollider 当作物理地板（顶面 y ≈ 0.02）。
+            GameObject floorPhysics = new GameObject("Floor_Physics");
+            floorPhysics.transform.SetParent(arena.transform, false);
+            floorPhysics.transform.localPosition = new Vector3(0f, -4.0f, 0f);
+            BoxCollider floorBox = floorPhysics.AddComponent<BoxCollider>();
+            floorBox.size = new Vector3(24f, 8f, 24f);
+
+            // 同心环
+            for (int i = 0; i < 3; i++)
+            {
+                float radius = 3.2f + i * 2.4f;
+                Cylinder(arena.transform, "Ring_" + i, new Vector3(0f, 0.030f, 0f),
+                    new Vector3(radius * 2f, 0.01f, radius * 2f), i == 1 ? armorEdge : stoneDark);
+            }
+
+            // 立柱
+            int count = 12;
+            for (int i = 0; i < count; i++)
+            {
+                float angle = i * Mathf.PI * 2f / count;
+                Vector3 position = new Vector3(Mathf.Sin(angle) * 11.5f, 3.4f, Mathf.Cos(angle) * 11.5f);
+
+                GameObject column = Cube(arena.transform, "Column_" + i, position,
+                    new Vector3(0.95f, 6.8f, 0.95f), pillar);
+                column.transform.rotation = Quaternion.Euler(0f, -angle * Mathf.Rad2Deg, 0f);
+
+                Cube(column.transform, "Strip", new Vector3(0f, 0f, 0.5f),
+                    new Vector3(0.16f, 5.4f, 0.06f), visor);
+            }
+
+            // 地面中心标记
+            Cylinder(arena.transform, "CenterMark", new Vector3(0f, 0.030f, 0f), new Vector3(1.2f, 0.01f, 1.2f), visor);
+        }
+
+        // ---------------- 敌人 ----------------
+        static EnemyRig BuildEnemy()
+        {
+            GameObject root = new GameObject("Enemy_Guard");
+            root.transform.position = new Vector3(0f, 0.02f, 2.55f);
+            root.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+
+            EnemyRig rig = root.AddComponent<EnemyRig>();
+
+            // 腿
+            Capsule(root.transform, "Leg_L", new Vector3(0.24f, 0.52f, 0f), new Vector3(0.34f, 0.52f, 0.34f), armor);
+            Capsule(root.transform, "Leg_R", new Vector3(-0.24f, 0.52f, 0f), new Vector3(0.34f, 0.52f, 0.34f), armor);
+
+            GameObject body = new GameObject("Body");
+            body.transform.SetParent(root.transform, false);
+
+            Cube(body.transform, "Pelvis", new Vector3(0f, 0.92f, 0f), new Vector3(0.58f, 0.34f, 0.46f), armor);
+            Cube(body.transform, "Torso", new Vector3(0f, 1.36f, 0f), new Vector3(0.78f, 0.92f, 0.48f), armor);
+            Cube(body.transform, "Belt", new Vector3(0f, 0.98f, 0f), new Vector3(0.62f, 0.1f, 0.5f), armorEdge);
+
+            GameObject head = new GameObject("Head");
+            head.transform.SetParent(body.transform, false);
+            head.transform.localPosition = new Vector3(0f, 1.98f, 0f);
+            Sphere(head.transform, "Skull", Vector3.zero, new Vector3(0.42f, 0.44f, 0.42f), armor);
+            Cube(head.transform, "Visor", new Vector3(0f, 0.01f, 0.19f), new Vector3(0.3f, 0.06f, 0.05f), visor);
+
+            Sphere(body.transform, "Pauldron_L", new Vector3(0.45f, 1.74f, 0f), new Vector3(0.3f, 0.26f, 0.3f), armorEdge);
+            Sphere(body.transform, "Pauldron_R", new Vector3(-0.45f, 1.74f, 0f), new Vector3(0.3f, 0.26f, 0.3f), armorEdge);
+
+            Transform armLeft = BuildArm(body.transform, "Arm_ScreenLeft", 1f);
+            Transform armRight = BuildArm(body.transform, "Arm_ScreenRight", -1f);
+
+            rig.torso = body.transform;
+            rig.head = head.transform;
+            rig.shoulderScreenLeft = armLeft;
+            rig.shoulderScreenRight = armRight;
+            rig.weaponLeft = armLeft.Find("Elbow/Weapon");
+            rig.weaponRight = armRight.Find("Elbow/Weapon");
+            rig.tipLeft = rig.weaponLeft.Find("Tip");
+            rig.tipRight = rig.weaponRight.Find("Tip");
+
+            rig.bodyRenderers = root.GetComponentsInChildren<Renderer>();
+            rig.weaponRenderers = new Renderer[0];
+            var weaponMeshes = new System.Collections.Generic.List<Renderer>();
+            weaponMeshes.AddRange(rig.weaponLeft.GetComponentsInChildren<Renderer>());
+            weaponMeshes.AddRange(rig.weaponRight.GetComponentsInChildren<Renderer>());
+            rig.weaponRenderers = weaponMeshes.ToArray();
+
+            AttachEnemyModel(root.transform, rig);
+
+            return rig;
+        }
+
+        /// <summary>敌人换成「待机动作」里自带的女角色，并接上待机 + 左劈砍两段动画。</summary>
+        static void AttachEnemyModel(Transform enemyRoot, EnemyRig rig)
+        {
+            const string modelPath = "Assets/Models/Anims/IdleAction.fbx";
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+            if (prefab == null)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 找不到敌人模型：" + modelPath + "，保留占位几何体。");
+                return;
+            }
+
+            // FBX 里内嵌了 diffuse / normal / specular 三张贴图，但导入时没生成材质。
+            // 打开「导入材质」，Unity 会自动提取贴图并建材质。
+            EnsureTexturedImport("Assets/Models/Anims/IdleAction.fbx");
+            EnsureTexturedImport("Assets/Models/Anims/SlashLeft.fbx");
+            EnsureTexturedImport("Assets/Models/Anims/SlashRight.fbx");
+            EnsureTexturedImport("Assets/Models/Anims/HitLeft.fbx");
+            EnsureTexturedImport("Assets/Models/Anims/HitRight.fbx");
+
+            // 关闭占位几何体
+            foreach (string partName in new[] { "Body", "Leg_L", "Leg_R" })
+            {
+                Transform part = enemyRoot.Find(partName);
+                if (part != null) part.gameObject.SetActive(false);
+            }
+
+            GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            instance.name = "Enemy_Character";
+
+            // 角色外面套一层 Holder：Animator 会覆盖模型自身根节点的旋转，
+            // 朝向必须写在外层，否则一进 Play 就转回去。
+            GameObject holder = new GameObject("myHolderder");
+            holder.transform.SetParent(enemyRoot, false);
+
+            // 原始角色高 2.10、脚底 min.y = -0.17；缩到 1.80m 并贴地
+            const float baseScale = 1.80f / 2.10f;
+            holder.transform.localScale = Vector3.one * baseScale;
+            holder.transform.localPosition = new Vector3(EnemyHolderX, 0.17f * baseScale, EnemyHolderZ);
+            holder.transform.localRotation = Quaternion.Euler(0f, EnemyFacingYaw, 0f);
+
+            instance.transform.SetParent(holder.transform, false);
+            // 制作人手调的值：模型在容器内再往 -X 挪 0.5、微转 0.15°
+            instance.transform.localPosition = new Vector3(EnemyModelLocalX, 0f, 0f);
+            instance.transform.localRotation = Quaternion.Euler(0f, EnemyModelYaw, 0f);
+            instance.transform.localScale = Vector3.one;
+
+            // 只要蒙皮身体，别把 FBX 里附带的其他网格一起显示
+            foreach (Renderer r in instance.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!(r is SkinnedMeshRenderer)) r.enabled = false;
+            }
+
+            ApplyExtractedTextures(instance, "Assets/Models/Anims/IdleAction.fbx");
+
+            Animator animator = instance.GetComponent<Animator>();
+            if (animator == null) animator = instance.AddComponent<Animator>();
+
+            // 直接用这个角色自带的 Humanoid Avatar
+            Avatar avatar = null;
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(modelPath))
+            {
+                Avatar candidate = o as Avatar;
+                if (candidate != null && candidate.isHuman) { avatar = candidate; break; }
+            }
+            if (avatar != null) animator.avatar = avatar;
+
+            AnimationClip idleClip = LoadClip("Assets/Models/Anims/IdleAction.fbx");
+            // 左劈砍优先用新给的「敌人左劈砍.fbx」（SlashLeftB），没有再退回旧的
+            AnimationClip slashClip = LoadClip("Assets/Models/Anims/SlashLeftB.fbx");
+            if (slashClip == null) slashClip = LoadClip("Assets/Models/Anims/SlashLeft.fbx");
+            // 右攻击：制作人重新裁剪过的「右斩」优先
+            AnimationClip slashRightClip = LoadClip("Assets/Models/Anims/SlashRightTrim.fbx");
+            if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRight360B.fbx");
+            if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRight360.fbx");
+            if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRightC.fbx");
+            AnimationClip hitRightClip = LoadClip("Assets/Models/Anims/HitRight.fbx");
+            AnimationClip hitLeftClip = LoadClip("Assets/Models/Anims/HitLeft.fbx");
+            AnimationClip deathClip = LoadClip("Assets/Models/Anims/EnemyDeath.fbx");
+            AnimationClip dodgeLeftClip = LoadClip("Assets/Models/Anims/EnemyDodgeL.fbx");
+            AnimationClip dodgeRightClip = LoadClip("Assets/Models/Anims/EnemyDodgeR.fbx");
+            animator.runtimeAnimatorController = BuildEnemyController(
+                idleClip, slashClip, slashRightClip, hitLeftClip, hitRightClip, deathClip,
+                dodgeLeftClip, dodgeRightClip);
+            animator.applyRootMotion = false;   // 平时关掉；劈砍时由 EnemyRig 临时打开，避免待机漂移
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+            rig.modelAnimator = animator;
+            rig.SaveModelHome();
+            rig.modelHolder = holder.transform;
+            rig.baseYaw = EnemyFacingYaw;
+            rig.attackYawOffsetL = AttackYawOffsetL;
+            rig.attackYawOffsetR = AttackYawOffsetR;
+            rig.idleState = "Idle";
+            // 左劈砍接上；右劈砍仍暂时关闭
+            rig.attackStateL = slashClip != null ? "SlashL" : string.Empty;
+            rig.attackStateR = slashRightClip != null ? "SlashR" : string.Empty;
+            rig.hitLayer = 0;      // 受击也在基础层（全身 + Root Motion）
+            rig.attackLayer = 0;   // 基础层 + Root Motion（角色真的转身）
+            rig.maskedLayer = 0;   // 不再使用上半身遮罩层
+            rig.lockRotationWhileAttacking = false;   // 左右劈砍都允许旋转（动作才自然）
+            rig.hitStateLeft = hitLeftClip != null ? "HitL" : string.Empty;
+            rig.hitStateRight = hitRightClip != null ? "HitR" : string.Empty;
+            rig.dodgeStateLeft = dodgeLeftClip != null ? "DodgeL" : string.Empty;
+            rig.dodgeStateRight = dodgeRightClip != null ? "DodgeR" : string.Empty;
+            rig.deathState = deathClip != null ? "Death" : string.Empty;
+            rig.strikeSpeed = 1.6f;
+            // 原速播放：动画长度就是判定窗口长度（DuelGame 会读这个片段的时长）
+            rig.windupAttackSpeed = 1f;
+
+            // 状态名 → 片段时长，交给 EnemyRig 用来对齐窗口/受击时长
+            rig.stateNames = new[] { "Idle", "SlashL", "SlashR", "HitL", "HitR", "Death", "DodgeL", "DodgeR" };
+            rig.stateLengths = new[]
+            {
+                idleClip != null ? idleClip.length : 0f,
+                slashClip != null ? slashClip.length : 0f,
+                slashRightClip != null ? slashRightClip.length : 0f,
+                hitLeftClip != null ? hitLeftClip.length : 0f,
+                hitRightClip != null ? hitRightClip.length : 0f,
+                deathClip != null ? deathClip.length : 0f,
+                dodgeLeftClip != null ? dodgeLeftClip.length : 0f,
+                dodgeRightClip != null ? dodgeRightClip.length : 0f
+            };
+            rig.bodyRenderers = enemyRoot.GetComponentsInChildren<Renderer>(true);
+
+            BuildAttackIndicator(enemyRoot);
+            BuildSwordGlow(instance, rig);
+        }
+
+        /// <summary>取 FBX 里的主片段（跳过 __preview__）。</summary>
+        static AnimationClip LoadClip(string path)
+        {
+            AnimationClip fallback = null;
+
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(path))
+            {
+                AnimationClip clip = o as AnimationClip;
+                if (clip == null) continue;
+                if (clip.name.StartsWith("__preview__")) continue;
+                if (clip.length < 0.3f) continue;
+
+                if (clip.name.Contains("mixamo")) return clip;
+                if (fallback == null) fallback = clip;
+            }
+
+            return fallback;
+        }
+
+        /// <summary>
+        /// controller 结构：
+        ///   Layer 0 Base       —— 待机（全身）
+        ///   Layer 1 UpperBody  —— 受击/劈砍，套上半身 AvatarMask，腿部不会被动画带走（不漂移）
+        /// </summary>
+        static RuntimeAnimatorController BuildEnemyController(AnimationClip idleClip, AnimationClip slashClip,
+            AnimationClip slashRightClip, AnimationClip hitLeftClip, AnimationClip hitRightClip, AnimationClip deathClip,
+            AnimationClip dodgeLeftClip, AnimationClip dodgeRightClip)
+        {
+            const string controllerPath = "Assets/Animators/Enemy_IdleSlash.controller";
+            EnsureFolder("Assets/Animators");
+
+            if (AssetDatabase.LoadAssetAtPath<Object>(controllerPath) != null)
+            {
+                AssetDatabase.DeleteAsset(controllerPath);
+            }
+
+            var controller = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+
+            // ---- 所有动作都在基础层：全身 + Root Motion（脚跟着动）----
+            var baseMachine = controller.layers[0].stateMachine;
+            if (idleClip != null)
+            {
+                var idle = baseMachine.AddState("Idle");
+                idle.motion = idleClip;
+                baseMachine.defaultState = idle;
+            }
+            if (slashClip != null)
+            {
+                var slash = baseMachine.AddState("SlashL");
+                slash.motion = slashClip;
+            }
+            if (slashRightClip != null)
+            {
+                var slashR = baseMachine.AddState("SlashR");
+                slashR.motion = slashRightClip;
+            }
+            if (hitLeftClip != null)
+            {
+                var hitL = baseMachine.AddState("HitL");
+                hitL.motion = hitLeftClip;
+            }
+            if (hitRightClip != null)
+            {
+                var hitR = baseMachine.AddState("HitR");
+                hitR.motion = hitRightClip;
+            }
+            if (deathClip != null)
+            {
+                var death = baseMachine.AddState("Death");
+                death.motion = deathClip;
+            }
+            if (dodgeLeftClip != null)
+            {
+                var dodgeL = baseMachine.AddState("DodgeL");
+                dodgeL.motion = dodgeLeftClip;
+            }
+            if (dodgeRightClip != null)
+            {
+                var dodgeR = baseMachine.AddState("DodgeR");
+                dodgeR.motion = dodgeRightClip;
+            }
+
+            // ---- Layer 1：上半身遮罩层，专门给「右砍」用 ----
+            // 右砍是 360° 旋身斩，直接全身播会把下半身转走；套上遮罩后只让上半身动，
+            // 下半身继续由基础层的待机驱动，站姿固定不旋转。
+            if (slashRightClip != null)
+            {
+                AvatarMask upperBodyMask = EnsureUpperBodyMask();
+                controller.AddLayer("UpperBody");
+
+                var layers = controller.layers;
+                layers[0].defaultWeight = 1f;
+                layers[1].avatarMask = upperBodyMask;
+                layers[1].blendingMode = UnityEditor.Animations.AnimatorLayerBlendingMode.Override;
+                layers[1].defaultWeight = 0f;   // 平时关闭，右砍时由 EnemyRig 打开
+                controller.layers = layers;
+
+                var maskedMachine = controller.layers[1].stateMachine;
+                if (idleClip != null)
+                {
+                    var maskedIdle = maskedMachine.AddState("Idle");
+                    maskedIdle.motion = idleClip;
+                    maskedMachine.defaultState = maskedIdle;
+                }
+
+                var maskedSlashR = maskedMachine.AddState("SlashR");
+                maskedSlashR.motion = slashRightClip;
+            }
+
+            return controller;
+        }
+
+        /// <summary>上半身遮罩（现在不再使用，保留给以后需要"只上半身"的场合）。</summary>
+        static AvatarMask EnsureUpperBodyMask()
+        {
+            const string maskPath = "Assets/Animators/UpperBody.mask";
+            var existing = AssetDatabase.LoadAssetAtPath<AvatarMask>(maskPath);
+            if (existing != null) return existing;
+
+            var mask = new AvatarMask();
+            for (int i = 1; i < (int)AvatarMaskBodyPart.LastBodyPart; i++)
+            {
+                mask.SetHumanoidBodyPartActive((AvatarMaskBodyPart)i, true);
+            }
+
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.Root, false);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftLeg, false);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightLeg, false);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.LeftFootIK, false);
+            mask.SetHumanoidBodyPartActive(AvatarMaskBodyPart.RightFootIK, false);
+
+            AssetDatabase.CreateAsset(mask, maskPath);
+            return mask;
+        }
+
+        /// <summary>
+        /// FBX 里的贴图是内嵌的，Unity 默认不抽。这里用 ModelImporter.ExtractTextures 抽到
+        /// Assets/Models/Anims/Textures_&lt;模型名&gt;/，再用 diffuse + normal 建一个材质贴到角色身上。
+        /// </summary>
+        static void ApplyExtractedTextures(GameObject modelInstance, string fbxPath)
+        {
+            string modelName = System.IO.Path.GetFileNameWithoutExtension(fbxPath);
+            string folderName = "Textures_" + modelName;
+            string folderPath = "Assets/Models/Anims/" + folderName;
+
+            ModelImporter importer = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+            if (importer == null) return;
+
+            if (!AssetDatabase.IsValidFolder(folderPath))
+            {
+                EnsureFolder(folderPath);
+                importer.ExtractTextures(folderPath);
+                AssetDatabase.Refresh();
+            }
+
+            Texture2D diffuse = null;
+            Texture2D normal = null;
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { folderPath });
+            foreach (string guid in guids)
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                string lower = path.ToLowerInvariant();
+                Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                if (texture == null) continue;
+
+                if (lower.Contains("diffuse") || lower.Contains("basecolor")) diffuse = texture;
+                else if (lower.Contains("normal")) normal = texture;
+            }
+
+            if (diffuse == null && normal == null)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 没抽到贴图：" + fbxPath);
+                return;
+            }
+
+            Material material = new Material(Shader.Find("Standard"));
+            material.name = "Enemy_" + modelName;
+            if (diffuse != null) material.mainTexture = diffuse;
+            if (normal != null)
+            {
+                material.SetTexture("_BumpMap", normal);
+                material.EnableKeyword("_NORMALMAP");
+            }
+            material.SetFloat("_Glossiness", 0.25f);
+
+            foreach (Renderer renderer in modelInstance.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer is SkinnedMeshRenderer) renderer.sharedMaterial = material;
+            }
+        }
+
+        /// <summary>打开 FBX 的材质导入，让内嵌贴图（diffuse / normal / specular）生效。</summary>
+        static void EnsureTexturedImport(string path)
+        {
+            ModelImporter importer = AssetImporter.GetAtPath(path) as ModelImporter;
+            if (importer == null) return;
+
+            if (importer.materialImportMode == ModelImporterMaterialImportMode.ImportStandard &&
+                importer.materialLocation == ModelImporterMaterialLocation.InPrefab)
+            {
+                return;
+            }
+
+            importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
+            importer.materialLocation = ModelImporterMaterialLocation.InPrefab;
+            importer.SaveAndReimport();
+            Debug.Log("[DuelSceneBuilder] 已开启材质导入：" + path);
+        }
+
+        /// <summary>头顶的左右进攻箭头（没有进攻动画时用来提示方向）。</summary>
+        static void BuildAttackIndicator(Transform enemyRoot)
+        {
+            GameObject root = new GameObject("AttackIndicator");
+            root.transform.SetParent(enemyRoot, false);
+            // 跟着敌人位置走（myHolderder 的偏移已同步过来）
+            root.transform.localPosition = new Vector3(EnemyHolderX, 2.03f, EnemyHolderZ + 0.16f);
+            root.transform.localScale = Vector3.one * 1.15f;
+
+            AttackIndicator indicator = root.AddComponent<AttackIndicator>();
+            indicator.leftArrow = BuildChevron(root.transform, "ArrowLeft", -1f, arrowLeft);
+            indicator.rightArrow = BuildChevron(root.transform, "ArrowRight", 1f, arrowRight);
+        }
+
+        /// <summary>用三块几何体拼一个「&lt;」或「&gt;」箭头，dir = -1 左、+1 右。</summary>
+        static Transform BuildChevron(Transform parent, string name, float dir, Material material)
+        {
+            GameObject root = new GameObject(name);
+            root.transform.SetParent(parent, false);
+
+            // 箭杆（尾部那一截）
+            Cube(root.transform, "Shaft", new Vector3(dir * 0.08f, 0f, 0f),
+                new Vector3(0.18f, 0.045f, 0.045f), material);
+
+            // 箭头两条斜边：交汇点在 x = dir * 0.21
+            GameObject headA = Cube(root.transform, "HeadA", new Vector3(dir * 0.12f, 0.05f, 0f),
+                new Vector3(0.19f, 0.04f, 0.04f), material);
+            headA.transform.localRotation = Quaternion.Euler(0f, 0f, -dir * 32f);
+
+            GameObject headB = Cube(root.transform, "HeadB", new Vector3(dir * 0.12f, -0.05f, 0f),
+                new Vector3(0.19f, 0.04f, 0.04f), material);
+            headB.transform.localRotation = Quaternion.Euler(0f, 0f, dir * 32f);
+
+            return root.transform;
+        }
+
+        static string FirstStateName(RuntimeAnimatorController controller)
+        {
+            var animatorController = controller as UnityEditor.Animations.AnimatorController;
+            if (animatorController == null) return null;
+
+            var states = animatorController.layers[0].stateMachine.states;
+            return states.Length > 0 ? states[0].state.name : null;
+        }
+
+        /// <summary>取待机动作里的人形片段（跳过 __preview__）。</summary>
+        static AnimationClip LoadIdleClip()
+        {
+            const string path = "Assets/Models/Anims/IdleAction.fbx";
+            AnimationClip fallback = null;
+
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(path))
+            {
+                AnimationClip clip = o as AnimationClip;
+                if (clip == null) continue;
+                if (clip.name.StartsWith("__preview__")) continue;
+                if (clip.length < 0.3f) continue;
+
+                if (clip.name.Contains("mixamo")) return clip;
+                if (fallback == null) fallback = clip;
+            }
+
+            return fallback;
+        }
+
+        /// <summary>只放一个待机状态的 controller。</summary>
+        static RuntimeAnimatorController BuildIdleController(AnimationClip idleClip)
+        {
+            const string controllerPath = "Assets/Animators/WhiteEnemy_Idle.controller";
+            EnsureFolder("Assets/Animators");
+
+            var existing = AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>(controllerPath);
+            if (existing != null) return existing;
+
+            UnityEditor.Animations.AnimatorController controller =
+                UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+            controller.AddMotion(idleClip);
+            return controller;
+        }
+
+        /// <summary>
+        /// 玩家根节点：把相机挂到玩家身上，再把女主白膜挂进来（第一人称可见身体）。
+        /// </summary>
+        static Transform BuildPlayerRoot(Transform cameraTransform)
+        {
+            GameObject player = new GameObject("Player");
+            player.tag = "Player";
+            player.transform.position = new Vector3(0f, 0.03f, 0f);
+
+            cameraTransform.SetParent(player.transform, true);
+            cameraTransform.localPosition = new Vector3(0f, 1.59f, 0f);
+            cameraTransform.localRotation = Quaternion.identity;
+
+            AttachPlayerModel(player.transform);
+
+            // 相机跟随主角头部骨骼；模型未蒙皮无法靠缩骨头藏头，所以相机往前推一点
+            PlayerHeadCamera headCamera = player.AddComponent<PlayerHeadCamera>();
+            headCamera.headBone = FindBone(player.transform, "Head");
+            headCamera.cameraTransform = cameraTransform;
+            headCamera.bodyRoot = player.transform;
+            headCamera.offset = new Vector3(0f, 0.06f, 0.20f);
+
+            return player.transform;
+        }
+
+        /// <summary>
+        /// 把制作人提供的主角模型挂到玩家节点下：
+        /// 正常化比例（头顶对齐摄像机高度）、脚底贴地、挂材质、建 Animator。
+        /// </summary>
+        static void AttachPlayerModel(Transform playerRoot)
+        {
+            const string modelPath = "Assets/Models/Character/Player_Fencer_Hands.fbx";
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+            if (prefab == null)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 找不到主角模型：" + modelPath);
+                return;
+            }
+
+            GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            instance.name = "PlayerBody";
+            instance.transform.SetParent(playerRoot, false);
+
+            // 原始 Head 骨骼在 Y=11365.6，缩放到 1.52m 让头顶正好落在摄像机高度；
+            // 网格脚底在原始 Y=-1203.8，缩放后需要抬高约 0.161m 才贴地。
+            const float rawHeadY = 11365.6f;
+            const float targetHeadY = 1.52f;
+            float baseScale = targetHeadY / rawHeadY;
+
+            instance.transform.localScale = Vector3.one * baseScale;
+            instance.transform.localPosition = new Vector3(0f, 0.161f, 0f);
+            // 制作人确认：动画的正确朝向需要模型本身转 45°
+            instance.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+
+            // 材质（贴图单独给的文件，FBX 里没有）
+            ApplyPlayerMaterial(instance);
+
+            // ★ Animator 挂到 Player 根节点（不是模型）：
+            //   根运动的转体/位移作用在 Player 上，镜头（Player 的子节点）才会跟着真的转。
+            Animator onModel = instance.GetComponent<Animator>();
+            if (onModel != null) Object.DestroyImmediate(onModel);
+
+            Animator animator = playerRoot.GetComponent<Animator>();
+            if (animator == null) animator = playerRoot.gameObject.AddComponent<Animator>();
+            animator.avatar = LoadAvatar("Assets/Models/Character/Player_Fencer_Hands.fbx");
+
+            // ★ 顺序很重要：先准备好（过滤过的）动画片段资产，再建控制器并挂 motion，
+            //   否则控制器存盘时引用的片段还没落地，motion 会变成 null。
+            //   先把根位移烘焙掉，只让旋转参与根运动（否则模型缩放会把位移放大几千倍）。
+            BakeRootPositionOnly("Assets/Models/Anims/PlayerIdle_Fencer.fbx");
+            BakeRootPositionOnly("Assets/Models/Anims/PlayerSlashL_Fencer.fbx");
+            BakeRootPositionOnly("Assets/Models/Anims/PlayerSlashR_Fencer.fbx");
+
+            // 待机用 ClampForever + 代码手动重播（WrapMode.Loop 在运行期新建的片段上
+            // 会在第一次循环后姿态卡死，normalizedTime 却继续走）
+            AnimationClip idleClip = FilteredClip("Assets/Models/Anims/PlayerIdle_Fencer.fbx", "PlayerIdle", false);
+            if (idleClip == null) idleClip = LoadFirstClip("Assets/Models/Anims/IdleAction.fbx");
+
+            AnimationClip slashLClip = FilteredClip("Assets/Models/Anims/PlayerSlashL_Fencer.fbx", "PlayerSlashL");
+            if (slashLClip == null) slashLClip = FilteredClip("Assets/Models/Anims/SlashLeftB.fbx", "SlashLeftB_NoFingers");
+
+            AnimationClip slashRClip = FilteredClip("Assets/Models/Anims/PlayerSlashR_Fencer.fbx", "PlayerSlashR");
+            if (slashRClip == null) slashRClip = FilteredClip("Assets/Models/Anims/SlashRightTrim.fbx", "SlashRightTrim_NoFingers");
+
+            animator.runtimeAnimatorController = EnsurePlayerController(idleClip, slashLClip, slashRClip);
+            // ★ 开启根运动：挥砍动画里自带转体/跨步，关掉的话转身会被丢弃、看着像"人没动"
+            animator.applyRootMotion = true;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+            PlayerAnimRig rig = item_AddAnimRig(playerRoot.gameObject);
+            rig.animator = animator;
+            rig.modelRoot = instance.transform;   // 朝向修正作用在模型根上
+            rig.enabled = true;                   // 保险：组件被禁用会导致 Start 不跑、动画不播
+
+            // 片段名都是 mixamo.com，运行时没法按名查时长，这里直接写表
+            rig.stateNames = new string[] { rig.idleState, rig.attackStateL, rig.attackStateR };
+            rig.stateLengths = new float[]
+            {
+                idleClip != null ? idleClip.length : 3.3f,
+                slashLClip != null ? slashLClip.length : 2.4f,
+                slashRClip != null ? slashRClip.length : 3.17f
+            };
+        }
+
+        static PlayerAnimRig item_AddAnimRig(GameObject player)
+        {
+            PlayerAnimRig rig = player.GetComponent<PlayerAnimRig>();
+            if (rig == null) rig = player.AddComponent<PlayerAnimRig>();
+            return rig;
+        }
+
+        /// <summary>用 Project 里的 PBR 贴图建材质并赋予模型。</summary>
+        static void ApplyPlayerMaterial(GameObject instance)
+        {
+            const string materialPath = "Assets/Materials/Player_Fencer.mat";
+            if (!AssetDatabase.IsValidFolder("Assets/Materials"))
+                AssetDatabase.CreateFolder("Assets", "Materials");
+
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Standard"));
+                AssetDatabase.CreateAsset(mat, materialPath);
+            }
+
+            Texture2D diffuse = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/Character/Fencer_Diffuse.png");
+            Texture2D normal = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Textures/Character/Fencer_Normal.png");
+
+            if (diffuse != null) mat.mainTexture = diffuse;
+            if (normal != null)
+            {
+                mat.SetTexture("_BumpMap", normal);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+            mat.SetFloat("_Glossiness", 0.35f);
+            mat.SetFloat("_Metallic", 0.05f);
+            EditorUtility.SetDirty(mat);
+
+            foreach (var renderer in instance.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] mats = renderer.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = mat;
+                renderer.sharedMaterials = mats;
+            }
+        }
+
+        /// <summary>创建主角的 AnimatorController：Idle / SlashL / SlashR（片段由调用方准备好）。</summary>
+        static RuntimeAnimatorController EnsurePlayerController(AnimationClip idle, AnimationClip slashL, AnimationClip slashR)
+        {
+            const string controllerPath = "Assets/Animators/Player_Fencer.controller";
+            if (!AssetDatabase.IsValidFolder("Assets/Animators"))
+                AssetDatabase.CreateFolder("Assets", "Animators");
+
+            // 每次都重建控制器：反复删/加状态会把资产的 Entry 节点搞坏，
+            // 表现为 Animator.Play("SlashL") 无效、状态一直卡在默认态。
+            if (AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>(controllerPath) != null)
+                AssetDatabase.DeleteAsset(controllerPath);
+
+            var controller = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+
+            var stateMachine = controller.layers[0].stateMachine;
+
+            AddState(stateMachine, "Idle", idle, new Vector3(300f, 120f, 0f));
+            AddState(stateMachine, "SlashL", slashL, new Vector3(300f, 240f, 0f));
+            AddState(stateMachine, "SlashR", slashR, new Vector3(300f, 340f, 0f));
+
+            if (stateMachine.states.Length > 0)
+                stateMachine.defaultState = stateMachine.states[0].state;
+
+            EditorUtility.SetDirty(controller);
+            // ★ 必须存盘：控制器是先 CreateAsset 再挂 motion 的，
+            //   不保存的话磁盘上的控制器里 motion 全是 null（运行时就播不出动作）
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            return controller;
+        }
+
+        static void AddState(UnityEditor.Animations.AnimatorStateMachine machine, string stateName,
+            AnimationClip clip, Vector3 position)
+        {
+            var state = machine.AddState(stateName, position);
+            state.motion = clip;
+            state.writeDefaultValues = true;
+        }
+
+        static AnimationClip LoadFirstClip(string fbxPath)
+        {
+            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(fbxPath))
+            {
+                var clip = asset as AnimationClip;
+                if (clip != null) return clip;
+            }
+            return null;
+        }
+
+        static Avatar LoadAvatar(string fbxPath)
+        {
+            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(fbxPath))
+            {
+                var avatar = asset as Avatar;
+                if (avatar != null && avatar.isHuman) return avatar;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 把根运动的"位移"烘焙进姿势、只保留"旋转"。
+        /// 主角模型缩放极小（0.000134），根位移按原始单位会被放大几千倍，一出手就飞出场景。
+        /// </summary>
+        static void BakeRootPositionOnly(string fbxPath)
+        {
+            var imp = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+            if (imp == null) return;
+
+            var clips = imp.clipAnimations;
+            if (clips == null || clips.Length == 0) clips = imp.defaultClipAnimations;
+            if (clips == null || clips.Length == 0) return;
+
+            bool changed = false;
+            for (int i = 0; i < clips.Length; i++)
+            {
+                if (!clips[i].lockRootPositionXZ) { clips[i].lockRootPositionXZ = true; changed = true; }
+                if (!clips[i].lockRootHeightY) { clips[i].lockRootHeightY = true; changed = true; }
+                if (clips[i].lockRootRotation) { clips[i].lockRootRotation = false; changed = true; }
+            }
+
+            if (changed)
+            {
+                imp.clipAnimations = clips;
+                imp.SaveAndReimport();
+                Debug.Log("[DuelSceneBuilder] 根位移已烘焙进姿势（只保留旋转）：" + fbxPath);
+            }
+        }
+
+        /// <summary>
+        /// 主角用的动画要过滤掉手指/眼睛/下巴的肌肉曲线。
+        /// 模型的手没有手指绑定，这些曲线会把手指拧成畸形。
+        /// 过滤后另存为 .anim 资产（运行时无法直接给 Animator 用内存片段）。
+        /// </summary>
+        static AnimationClip FilteredClip(string fbxPath, string assetName)
+        {
+            return FilteredClip(fbxPath, assetName, false);
+        }
+
+        /// <summary>loop = true 时片段会循环播放（待机必须循环，攻击不能循环）。</summary>
+        static AnimationClip FilteredClip(string fbxPath, string assetName, bool loop)
+        {
+            AnimationClip source = LoadFirstClip(fbxPath);
+            if (source == null) return null;
+
+            string assetPath = "Assets/Animators/Filtered_" + assetName + ".anim";
+            var clip = new AnimationClip();
+            clip.name = assetName;
+            clip.frameRate = source.frameRate;
+            clip.legacy = false;
+            // ★ 新建的片段默认 WrapMode.Once，播完停在最后一帧（待机看起来就"只播一次"）
+            clip.wrapMode = loop ? WrapMode.Loop : WrapMode.ClampForever;
+
+            int kept = 0, dropped = 0;
+            foreach (var binding in AnimationUtility.GetCurveBindings(source))
+            {
+                if (IsHandOrFaceMuscle(binding.propertyName)) { dropped++; continue; }
+                var curve = AnimationUtility.GetEditorCurve(source, binding);
+                if (curve != null) { AnimationUtility.SetEditorCurve(clip, binding, curve); kept++; }
+            }
+
+            // 事件也一起带过去（一般没有，保险）
+            AnimationUtility.SetAnimationEvents(clip, AnimationUtility.GetAnimationEvents(source));
+
+            if (AssetDatabase.LoadAssetAtPath<AnimationClip>(assetPath) != null)
+                AssetDatabase.DeleteAsset(assetPath);
+            AssetDatabase.CreateAsset(clip, assetPath);
+            AssetDatabase.SaveAssets();
+
+            Debug.Log("[DuelSceneBuilder] 过滤动画 " + assetName + "：保留 " + kept + " 条曲线，剔除 " + dropped + " 条手指/面部曲线");
+            return clip;
+        }
+
+        static bool IsHandOrFaceMuscle(string propertyName)
+        {
+            if (string.IsNullOrEmpty(propertyName)) return false;
+            return propertyName.Contains("Hand.Index")
+                || propertyName.Contains("Hand.Middle")
+                || propertyName.Contains("Hand.Ring")
+                || propertyName.Contains("Hand.Little")
+                || propertyName.Contains("Hand.Thumb")
+                || propertyName.Contains("Eye")
+                || propertyName.Contains("Jaw");
+        }
+
+        /// <summary>
+        /// 把制作人提供的白膜模型挂到敌人根节点下：正常化比例、贴地、关闭占位几何体，
+        /// 并把上臂/前臂骨骼交给 EnemyRig 驱动抬手动作。
+        /// </summary>
+        static void AttachAnimeModel(Transform enemyRoot, EnemyRig rig)
+        {
+            const string modelPath = "Assets/Models/Character/Anime_Female_A.fbx";
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+            if (prefab == null)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 找不到模型：" + modelPath + "，保留占位几何体。");
+                return;
+            }
+
+            GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            instance.name = "Model_AnimeFemale";
+            instance.transform.SetParent(enemyRoot, false);
+
+            float enemyScale = enemyRoot.localScale.x;
+            float baseScale = 1.7f / 10.124f;   // 原始模型高 10.124 单位 → 1.7m
+            instance.transform.localScale = Vector3.one * (baseScale / enemyScale);
+
+            // 原始模型脚底在 -0.589 单位，需要抬起来贴地
+            float desiredFeetY = 0.03f;
+            float localY = (desiredFeetY - enemyRoot.position.y + 0.589f * baseScale) / enemyScale;
+            instance.transform.localPosition = new Vector3(0f, localY, 0f);
+            instance.transform.localRotation = Quaternion.identity;
+
+            // 关闭占位几何体
+            Transform body = enemyRoot.Find("Body");
+            if (body != null) body.gameObject.SetActive(false);
+            Transform legL = enemyRoot.Find("Leg_L");
+            if (legL != null) legL.gameObject.SetActive(false);
+            Transform legR = enemyRoot.Find("Leg_R");
+            if (legR != null) legR.gameObject.SetActive(false);
+
+            // 骨骼绑定（按世界 X 判断哪只手在画面左侧）
+            // 注：程序化的手臂抬起已删除，这里不再绑定 modelArm* 引用。
+
+            // 让僵直变灰也作用到模型上
+            rig.bodyRenderers = enemyRoot.GetComponentsInChildren<Renderer>(true);
+        }
+
+        /// <summary>
+        /// 剑身发光占位特效：给剑的渲染器换一个自发光材质实例，让整把剑亮起来，
+        /// 再放一盏点光跟随剑的中心。之后换成正式描边/粒子都可以。
+        /// </summary>
+        static void BuildSwordGlow(GameObject modelInstance, EnemyRig rig)
+        {
+            Renderer sword = null;
+            foreach (Renderer r in modelInstance.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.name.ToLower().Contains("sword")) { sword = r; break; }
+            }
+
+            if (sword == null)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 找不到剑的渲染器（Maria_sword），跳过剑光特效");
+                return;
+            }
+
+            GameObject glow = new GameObject("SwordGlow");
+            glow.transform.SetParent(modelInstance.transform, false);
+
+            Light light = glow.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.range = 1.1f;
+            light.intensity = 2.2f;
+            light.shadows = LightShadows.None;
+
+            SwordGlow component = glow.AddComponent<SwordGlow>();
+            component.swordRenderer = sword;
+            component.glowLight = light;
+            component.color = new Color(0.15f, 0.45f, 1f);   // 蓝色刀光
+            component.emissionIntensity = 4.5f;
+
+            rig.swordGlow = component;
+        }
+
+        static Transform FindBone(Transform root, string boneName)
+        {
+            Transform[] all = root.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i].name == boneName) return all[i];
+            }
+
+            return null;
+        }
+
+        static Transform BuildArm(Transform parent, string name, float side)
+        {
+            GameObject shoulder = new GameObject(name);
+            shoulder.transform.SetParent(parent, false);
+            shoulder.transform.localPosition = new Vector3(side * 0.45f, 1.62f, 0f);
+
+            // 上臂（沿 -Y 垂下）
+            Capsule(shoulder.transform, "UpperArm", new Vector3(0f, -0.24f, 0f), new Vector3(0.2f, 0.24f, 0.2f), armor);
+
+            GameObject elbow = new GameObject("Elbow");
+            elbow.transform.SetParent(shoulder.transform, false);
+            elbow.transform.localPosition = new Vector3(0f, -0.48f, 0f);
+
+            Capsule(elbow.transform, "Forearm", new Vector3(0f, -0.2f, 0f), new Vector3(0.18f, 0.2f, 0.18f), armor);
+            Sphere(elbow.transform, "Hand", new Vector3(0f, -0.44f, 0f), new Vector3(0.2f, 0.2f, 0.2f), armor);
+
+            GameObject weapon = new GameObject("Weapon");
+            weapon.transform.SetParent(elbow.transform, false);
+            weapon.transform.localPosition = new Vector3(0f, -0.46f, 0f);
+
+            Cube(weapon.transform, "Grip", new Vector3(0f, -0.08f, 0f), new Vector3(0.07f, 0.22f, 0.07f), armorEdge);
+            Cube(weapon.transform, "GuardPieces", new Vector3(0f, -0.22f, 0f), new Vector3(0.28f, 0.06f, 0.09f), armorEdge);
+            GameObject bladeMesh = Cube(weapon.transform, "Blade", new Vector3(0f, -0.72f, 0f),
+                new Vector3(0.08f, 1.0f, 0.17f), blade);
+
+            GameObject tip = new GameObject("Tip");
+            tip.transform.SetParent(weapon.transform, false);
+            tip.transform.localPosition = new Vector3(0f, -1.2f, 0f);
+
+            bladeMesh.GetComponent<Renderer>().sharedMaterial = blade;
+            return shoulder.transform;
+        }
+
+        // ---------------- 牌 ----------------
+        static CardHandView BuildCardHand(Transform cameraTransform)
+        {
+            GameObject go = new GameObject("CardHand");
+            CardHandView view = go.AddComponent<CardHandView>();
+            view.viewCamera = cameraTransform;
+            // font 留空：运行时用 DuelFont.Get() 取系统字体（非资产对象不能存进场景）
+            return view;
+        }
+
+        // ---------------- FX / HUD / 系统 ----------------
+        static DuelFx BuildFx(Transform cameraTransform)
+        {
+            GameObject go = new GameObject("DuelFX");
+            DuelFx fx = go.AddComponent<DuelFx>();
+            fx.viewCamera = cameraTransform;
+            return fx;
+        }
+
+        /// <summary>把白膜的手装到第一人称手臂末端（剑保留几何体）。</summary>
+        static void AttachFpHand(Transform armRoot)
+        {
+            const string handPath = "Assets/Models/Character/Anime_Female_A_Hand01.fbx";
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(handPath);
+            if (prefab == null)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 找不到手部模型：" + handPath);
+                return;
+            }
+
+            GameObject anchor = new GameObject("HandAnchor");
+            anchor.transform.SetParent(armRoot, false);
+            anchor.transform.localPosition = new Vector3(0f, -0.012f, 0.40f);
+
+            GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            instance.name = "Hand_AnimeFemale";
+            instance.transform.SetParent(anchor.transform, false);
+
+            // 先定朝向，再按包围盒缩放，最后把网格中心对齐到 anchor
+            instance.transform.localRotation = Quaternion.Euler(0f, -90f, 0f);
+            instance.transform.localPosition = Vector3.zero;
+
+            Renderer measure = instance.GetComponentInChildren<Renderer>();
+            if (measure != null)
+            {
+                float rawHeight = Mathf.Max(0.0001f, measure.bounds.size.y);   // 约 0.87
+                float scale = 0.17f / rawHeight;
+                instance.transform.localScale = Vector3.one * scale;
+
+                // 网格中心在 anchor 局部空间的位置，取反即对齐
+                Vector3 centerInAnchor = anchor.transform.InverseTransformPoint(measure.bounds.center);
+                instance.transform.localPosition = -centerInAnchor;
+            }
+        }
+
+        /// <summary>白膜敌人 controller：待机 / 左右长剑攻击 / 死亡（Humanoid 动画，靠 Avatar 重定向）。</summary>
+        static RuntimeAnimatorController BuildEnemyController()
+        {
+            const string controllerPath = "Assets/Animators/WhiteEnemy_Duel.controller";
+            EnsureFolder("Assets/Animators");
+
+            var existing = AssetDatabase.LoadAssetAtPath<UnityEditor.Animations.AnimatorController>(controllerPath);
+            if (existing != null) return existing;
+
+            UnityEditor.Animations.AnimatorController controller =
+                UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(controllerPath);
+
+            string[] clipNames =
+            {
+                "HumanM@CombatIdle1H01",
+                "HumanM@Attack1H01_L",
+                "HumanM@Attack1H01_R",
+                "HumanM@CombatDeath01"
+            };
+
+            foreach (string clipName in clipNames)
+            {
+                AnimationClip clip = FindClipByName(clipName);
+                if (clip != null) controller.AddMotion(clip);
+                else Debug.LogWarning("[DuelSceneBuilder] 找不到动画片段：" + clipName);
+            }
+
+            return controller;
+        }
+
+        static AnimationClip FindClipByName(string clipName)
+        {
+            string[] guids = AssetDatabase.FindAssets(clipName + " t:AnimationClip", new[] { "Assets/Kevin Iglesias" });
+            foreach (string guid in guids)
+            {
+                AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(AssetDatabase.GUIDToAssetPath(guid));
+                if (clip != null && clip.name == clipName) return clip;
+            }
+
+            return null;
+        }
+
+        static DuelHud BuildHud()
+        {
+            GameObject go = new GameObject("DuelHUD");
+            DuelHud hud = go.AddComponent<DuelHud>();
+            return hud;
+        }
+
+        static DuelAudio BuildAudio()
+        {
+            GameObject go = new GameObject("DuelAudio");
+            go.AddComponent<AudioSource>();
+            DuelAudio audio = go.AddComponent<DuelAudio>();
+            return audio;
+        }
+
+        static DuelGame BuildGameSystem(EnemyRig enemyRig, PlayerAnimRig armsRig, DuelHud hud,
+            CardHandView cards, DuelFx fx, Transform cameraTransform)
+        {
+            GameObject go = new GameObject("DuelSystem");
+            DuelGame game = go.AddComponent<DuelGame>();
+            game.enemyRig = enemyRig;
+            game.armsRig = armsRig;
+            game.hud = hud;
+            game.cardHand = cards;
+            game.fx = fx;
+            game.viewCamera = cameraTransform;
+
+            // 开发者作弊菜单（F1 开关面板）；出正式版时删掉这一个对象即可
+            go.AddComponent<DevCheats>();
+
+            return game;
+        }
+
+        // ---------------- 材质 ----------------
+        static void CreateMaterials()
+        {
+            EnsureFolder("Assets/Materials");
+            EnsureFolder(MaterialFolder);
+
+            stoneDark = EnsureMaterial("ArenaStoneDark", new Color(0.105f, 0.13f, 0.19f), 0.15f, 0f);
+            stoneLight = EnsureMaterial("ArenaStoneLight", new Color(0.15f, 0.18f, 0.26f), 0.12f, 0f);
+            pillar = EnsureMaterial("ArenaPillar", new Color(0.09f, 0.11f, 0.16f), 0.2f, 0.2f);
+            armor = EnsureMaterial("EnemyArmor", new Color(0.10f, 0.13f, 0.20f), 0.35f, 0.3f);
+            armorEdge = EnsureMaterial("EnemyEdge", new Color(0.24f, 0.32f, 0.48f), 0.5f, 0.55f);
+            blade = EnsureMaterial("Blade", new Color(0.72f, 0.82f, 0.95f), 0.8f, 0.85f);
+            visor = EnsureMaterial("VisorGlow", new Color(0.9f, 0.42f, 0.28f), 0.4f, 0f, true);
+            skin = EnsureMaterial("PlayerSkin", new Color(0.93f, 0.78f, 0.69f), 0.35f, 0f);
+            sleeve = EnsureMaterial("PlayerSleeve", new Color(0.42f, 0.08f, 0.13f), 0.25f, 0f);
+            arrowLeft = EnsureUnlitMaterial("ArrowLeft", new Color(0.25f, 0.72f, 1f));
+            arrowRight = EnsureUnlitMaterial("ArrowRight", new Color(1f, 0.55f, 0.16f));
+        }
+
+        static Material EnsureUnlitMaterial(string name, Color color)
+        {
+            string path = MaterialFolder + "/" + name + ".mat";
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            Shader shader = Shader.Find("Unlit/Color");
+
+            if (material == null)
+            {
+                material = new Material(shader);
+                AssetDatabase.CreateAsset(material, path);
+            }
+            else if (shader != null && material.shader != shader)
+            {
+                material.shader = shader;
+            }
+
+            material.color = color;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        static Material EnsureMaterial(string name, Color color, float smoothness, float metallic, bool emissive = false)
+        {
+            string path = MaterialFolder + "/" + name + ".mat";
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Standard"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+
+            material.color = color;
+            material.SetFloat("_Glossiness", smoothness);
+            material.SetFloat("_Metallic", metallic);
+
+            if (emissive)
+            {
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", color * 1.6f);
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        static void EnsureFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+
+            string parent = System.IO.Path.GetDirectoryName(path).Replace('\\', '/');
+            string leaf = System.IO.Path.GetFileName(path);
+            if (!AssetDatabase.IsValidFolder(parent)) EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, leaf);
+        }
+
+        // ---------------- 几何体 ----------------
+        static GameObject Primitive(PrimitiveType type, Transform parent, string name,
+            Vector3 localPosition, Vector3 localScale)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = name;
+
+            Collider collider = go.GetComponent<Collider>();
+            if (collider != null) Object.DestroyImmediate(collider);
+
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localScale = localScale;
+            return go;
+        }
+
+        static GameObject Cube(Transform parent, string name, Vector3 localPosition, Vector3 localScale, Material material)
+        {
+            GameObject go = Primitive(PrimitiveType.Cube, parent, name, localPosition, localScale);
+            go.GetComponent<Renderer>().sharedMaterial = material;
+            return go;
+        }
+
+        static GameObject Sphere(Transform parent, string name, Vector3 localPosition, Vector3 localScale, Material material)
+        {
+            GameObject go = Primitive(PrimitiveType.Sphere, parent, name, localPosition, localScale);
+            go.GetComponent<Renderer>().sharedMaterial = material;
+            return go;
+        }
+
+        static GameObject Capsule(Transform parent, string name, Vector3 localPosition, Vector3 localScale, Material material)
+        {
+            GameObject go = Primitive(PrimitiveType.Capsule, parent, name, localPosition, localScale);
+            go.GetComponent<Renderer>().sharedMaterial = material;
+            return go;
+        }
+
+        static GameObject Cylinder(Transform parent, string name, Vector3 localPosition, Vector3 localScale, Material material)
+        {
+            GameObject go = Primitive(PrimitiveType.Cylinder, parent, name, localPosition, localScale);
+            go.GetComponent<Renderer>().sharedMaterial = material;
+            return go;
+        }
+    }
+}
