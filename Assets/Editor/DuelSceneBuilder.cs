@@ -934,20 +934,41 @@ namespace Duel.EditorTools
             AssetDatabase.CreateAsset(clip, assetPath);
             AssetDatabase.SaveAssets();
 
-            Debug.Log("[DuelSceneBuilder] 过滤动画 " + assetName + "：保留 " + kept + " 条曲线，剔除 " + dropped + " 条手指/面部曲线");
+            Debug.Log("[DuelSceneBuilder] 过滤动画 " + assetName + "：保留 " + kept + " 条曲线，剔除 " + dropped + " 条手腕/手指/面部曲线");
             return clip;
         }
 
+        /// <summary>
+        /// 判断某条肌肉曲线要不要剔除。
+        ///
+        /// 制作人要求（2026-12-05）：
+        ///   主角手里绑着长剑，**手腕和手指的关节不能参与动画**，否则剑会跟着变形。
+        ///   所以这里把腕部 + 手指 + 眼睛 + 下巴的曲线全部丢掉，
+        ///   这些骨骼保持绑定姿势，剑只跟着前臂走。
+        /// </summary>
         static bool IsHandOrFaceMuscle(string propertyName)
         {
             if (string.IsNullOrEmpty(propertyName)) return false;
-            return propertyName.Contains("Hand.Index")
+
+            // 手指（5 根 × 3 节 × 张合）
+            if (propertyName.Contains("Hand.Index")
                 || propertyName.Contains("Hand.Middle")
                 || propertyName.Contains("Hand.Ring")
                 || propertyName.Contains("Hand.Little")
-                || propertyName.Contains("Hand.Thumb")
-                || propertyName.Contains("Eye")
-                || propertyName.Contains("Jaw");
+                || propertyName.Contains("Hand.Thumb")) return true;
+
+            // ★ 手腕：Left/Right Hand Down-Up / In-Out（Humanoid 的腕部肌肉）
+            if (propertyName == "Left Hand Down-Up" || propertyName == "Left Hand In-Out") return true;
+            if (propertyName == "Right Hand Down-Up" || propertyName == "Right Hand In-Out") return true;
+
+            // 手腕的位移/旋转曲线（有些片源会带）
+            if (propertyName.StartsWith("LeftHandQ") || propertyName.StartsWith("LeftHandT")) return true;
+            if (propertyName.StartsWith("RightHandQ") || propertyName.StartsWith("RightHandT")) return true;
+
+            // 面部
+            if (propertyName.Contains("Eye") || propertyName.Contains("Jaw")) return true;
+
+            return false;
         }
 
         /// <summary>
