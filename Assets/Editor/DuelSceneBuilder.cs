@@ -840,6 +840,9 @@ namespace Duel.EditorTools
             // 手和剑刚体化：只保留手骨单根绑定，避免手臂一动剑就弯
             MakeHandsRigid(instance);
 
+            // 两把刀各挂一条橙色残影
+            BuildSwordTrails(instance);
+
             // ★ 主角目前只有待机动画（女战士待机.fbx，11.25s）。
             //   Animator 挂在模型上、关掉根运动：动画不会推动角色位移，
             //   镜头（Player 的子节点）也不会被带着乱跑。
@@ -903,6 +906,13 @@ namespace Duel.EditorTools
                 deathClip != null ? deathClip.length : 3.9f
             };
             rig.enabled = true;                               // 保险：组件被禁用会导致更新不跑
+
+            // 刀光残影：挂在 Player 上，它自己找子节点里的两条 TrailRenderer
+            SwordTrail trail = playerRoot.GetComponent<SwordTrail>();
+            if (trail == null) trail = playerRoot.gameObject.AddComponent<SwordTrail>();
+            trail.rig = rig;
+            rig.swordTrail = trail;
+            trail.enabled = true;
         }
 
         /// <summary>
@@ -1587,6 +1597,104 @@ namespace Duel.EditorTools
 
             EditorUtility.SetDirty(material);
             return material;
+        }
+
+        /// <summary>
+        /// 给两把刀各挂一条橙色残影（TrailRenderer），锚点用网格分析算出的"剑尖"位置。
+        /// emitting / 存活时长由运行时的 SwordTrail 组件控制。
+        /// </summary>
+        static void BuildSwordTrails(GameObject instance)
+        {
+            var smr = instance.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            if (smr == null || smr.sharedMesh == null) return;
+
+            var mesh = smr.sharedMesh;
+            var bones = smr.bones;
+            var weights = mesh.boneWeights;
+            var verts = mesh.vertices;
+            Matrix4x4 toWorld = smr.transform.localToWorldMatrix;
+
+            Material trailMat = EnsureTrailMaterial();
+
+            foreach (var spec in new[] { new { prefix = "LeftHand", name = "BladeTrailL" },
+                                         new { prefix = "RightHand", name = "BladeTrailR" } })
+            {
+                Transform hand = null;
+                for (int i = 0; i < bones.Length; i++)
+                    if (bones[i] != null && bones[i].name == spec.prefix) { hand = bones[i]; break; }
+                if (hand == null) continue;
+
+                // 找出这只手主导的顶点里、离手心最远的那个 = 剑尖
+                float bestD = 0f;
+                Vector3 bestLocal = Vector3.zero;
+                for (int v = 0; v < verts.Length; v++)
+                {
+                    var w = weights[v];
+                    int dom = w.boneIndex0; float mx = w.weight0;
+                    if (w.weight1 > mx) { mx = w.weight1; dom = w.boneIndex1; }
+                    if (w.weight2 > mx) { mx = w.weight2; dom = w.boneIndex2; }
+                    if (dom < 0 || dom >= bones.Length || bones[dom] == null) continue;
+                    if (!bones[dom].name.StartsWith(spec.prefix)) continue;
+
+                    Vector3 world = toWorld.MultiplyPoint3x4(verts[v]);
+                    Vector3 local = hand.InverseTransformPoint(world);
+                    float d = local.magnitude;
+                    if (d > bestD) { bestD = d; bestLocal = local; }
+                }
+                if (bestD < 0.001f) continue;
+
+                // 剑尖 + 剑身中段各放一条，叠起来像一条有厚度的光带
+                AddTrailObject(hand, spec.name + "_Tip", bestLocal, trailMat);
+                AddTrailObject(hand, spec.name + "_Mid", bestLocal * 0.62f, trailMat);
+            }
+        }
+
+        static void AddTrailObject(Transform parent, string name, Vector3 localPosition, Material material)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPosition;
+            go.transform.localRotation = Quaternion.identity;
+
+            var trail = go.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = material;
+            trail.time = 0.18f;                       // 运行时由 SwordTrail 动态改
+            trail.startWidth = 0.055f;
+            trail.endWidth = 0.008f;
+            trail.minVertexDistance = 0.006f;          // 慢速移动也要留下痕迹
+            trail.autodestruct = false;
+            trail.emitting = false;                   // 只在挥砍时开
+            trail.numCapVertices = 4;
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+
+            // 橙色 → 透明 的渐隐
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(new Color(1f, 0.62f, 0.16f), 0f),
+                        new GradientColorKey(new Color(1f, 0.86f, 0.45f), 0.4f),
+                        new GradientColorKey(new Color(1f, 0.45f, 0.05f), 1f) },
+                new[] { new GradientAlphaKey(1f, 0f),
+                        new GradientAlphaKey(0.75f, 0.35f),
+                        new GradientAlphaKey(0f, 1f) });
+            trail.colorGradient = gradient;
+        }
+
+        /// <summary>残影材质：无光照 + 叠加感的橙色。</summary>
+        static Material EnsureTrailMaterial()
+        {
+            const string path = "Assets/Materials/Duel/BladeTrail.mat";
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                var shader = Shader.Find("Sprites/Default");
+                if (shader == null) shader = Shader.Find("Unlit/Transparent");
+                mat = new Material(shader);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.color = new Color(1f, 0.55f, 0.15f, 1f);
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         static Material EnsureMaterial(string name, Color color, float smoothness, float metallic, bool emissive = false)

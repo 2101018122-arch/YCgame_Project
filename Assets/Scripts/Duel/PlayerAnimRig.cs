@@ -88,11 +88,14 @@ namespace Duel
         }
 
         /// <summary>当前是否在播攻击（攻击动作不允许被受击打断）。</summary>
-        bool IsAttacking()
+        public bool IsAttacking()
         {
             if (currentState == idleState || string.IsNullOrEmpty(currentState)) return false;
             return currentState == attackStateL || currentState == attackStateR;
         }
+
+        [Tooltip("刀光残影（出牌时通知它，用来计算连打速度）")]
+        public SwordTrail swordTrail;
 
         /// <summary>当前是否在播受击。</summary>
         bool IsHitState()
@@ -166,6 +169,10 @@ namespace Duel
             animator.Play(state, 0, 0f);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
+
+            // 通知残影系统"又出牌了"：连打越快，刀光残留越久
+            if (swordTrail == null) swordTrail = GetComponentInChildren<SwordTrail>(true);
+            if (swordTrail != null) swordTrail.NotifyCardPlayed();
         }
 
         /// <summary>把被根运动推走/转歪的身体瞬间拉回原位（出招前调用）。</summary>
