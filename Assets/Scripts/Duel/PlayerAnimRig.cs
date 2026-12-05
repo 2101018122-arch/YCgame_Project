@@ -24,9 +24,9 @@ namespace Duel
         public string hitStateL = "HitL";
         [Tooltip("右受击（动作还没给，留空就忽略）")]
         public string hitStateR = "";
-        [Tooltip("左砍（动作还没给右砍，右边留空就忽略）")]
+        [Tooltip("左砍 / 右砍")]
         public string attackStateL = "SlashL";
-        public string attackStateR = "";
+        public string attackStateR = "SlashR";
 
         [Header("片段时长表（由构建器写入，片段名都是 mixamo.com 无法按名查）")]
         public string[] stateNames = new string[0];

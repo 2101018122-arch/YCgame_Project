@@ -772,9 +772,10 @@ namespace Duel.EditorTools
             AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL");
             AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR");
             AnimationClip slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Fencer.fbx", "PlayerSlashL");
+            AnimationClip slashRClip = FilteredClip("Assets/Models/Anims/WarriorSlashR_Fencer.fbx", "PlayerSlashR");
 
             animator.avatar = LoadAvatar("Assets/Models/Character/Player_Fencer_Hands.fbx");
-            animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip);
+            animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip);
             // ★ 开启根运动：待机动画里脚会横向移动，身体必须跟着走，否则脚在地上打滑。
             //   Animator 挂在缩放后的模型上，根位移按本地空间换算（实测 3 秒约 0.1m，正常）。
             animator.applyRootMotion = true;
@@ -788,13 +789,15 @@ namespace Duel.EditorTools
             rig.hitStateL = "HitL";
             rig.hitStateR = "HitR";
             rig.attackStateL = "SlashL";
-            rig.stateNames = new string[] { "Idle", "HitL", "HitR", "SlashL" };
+            rig.attackStateR = "SlashR";
+            rig.stateNames = new string[] { "Idle", "HitL", "HitR", "SlashL", "SlashR" };
             rig.stateLengths = new float[]
             {
                 idleClip != null ? idleClip.length : 11.25f,
                 hitLClip != null ? hitLClip.length : 1.05f,
                 hitRClip != null ? hitRClip.length : 1.05f,
-                slashLClip != null ? slashLClip.length : 1.2f
+                slashLClip != null ? slashLClip.length : 1.2f,
+                slashRClip != null ? slashRClip.length : 1.2f
             };
             rig.enabled = true;                               // 保险：组件被禁用会导致更新不跑
         }
@@ -906,8 +909,9 @@ namespace Duel.EditorTools
             }
         }
 
-        /// <summary>创建主角的 AnimatorController：Idle + HitL + HitR + SlashL。</summary>
-        static RuntimeAnimatorController EnsurePlayerController(AnimationClip idle, AnimationClip hitL, AnimationClip hitR, AnimationClip slashL)
+        /// <summary>创建主角的 AnimatorController：Idle + HitL + HitR + SlashL + SlashR。</summary>
+        static RuntimeAnimatorController EnsurePlayerController(AnimationClip idle, AnimationClip hitL, AnimationClip hitR,
+            AnimationClip slashL, AnimationClip slashR)
         {
             const string controllerPath = "Assets/Animators/Player_Fencer.controller";
             if (!AssetDatabase.IsValidFolder("Assets/Animators"))
@@ -926,6 +930,7 @@ namespace Duel.EditorTools
             AddState(stateMachine, "HitL", hitL, new Vector3(300f, 240f, 0f));
             AddState(stateMachine, "HitR", hitR, new Vector3(300f, 340f, 0f));
             AddState(stateMachine, "SlashL", slashL, new Vector3(300f, 440f, 0f));
+            AddState(stateMachine, "SlashR", slashR, new Vector3(300f, 540f, 0f));
 
             if (stateMachine.states.Length > 0)
                 stateMachine.defaultState = stateMachine.states[0].state;
