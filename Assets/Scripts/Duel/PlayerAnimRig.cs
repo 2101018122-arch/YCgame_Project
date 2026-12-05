@@ -32,6 +32,9 @@ namespace Duel
         public string guardStateL = "GuardL";
         public string guardStateR = "GuardR";
 
+        [Tooltip("死亡（输掉时播放，播完停住不再切状态）")]
+        public string deathState = "Death";
+
         [Header("片段时长表（由构建器写入，片段名都是 mixamo.com 无法按名查）")]
         public string[] stateNames = new string[0];
         public float[] stateLengths = new float[0];
@@ -55,6 +58,7 @@ namespace Duel
         Vector3 homeLocalPosition;
         [Tooltip("模型原点位置（构建器写入；不要靠 Start 抓，那时可能已被动画改过）")]
         public Vector3 bodyHomeLocalPosition;
+        bool dead;
         string currentState;
         float actionEndTime;
         float idleRestartTime;
@@ -97,6 +101,7 @@ namespace Duel
         public void PlayIdle(bool force)
         {
             if (animator == null) return;
+            if (dead) return;
             if (!force && currentState == idleState) return;
 
             animator.Play(idleState, 0, 0f);
@@ -110,6 +115,7 @@ namespace Duel
         public void PlayHit(char dir)
         {
             if (animator == null) return;
+            if (dead) return;
             if (IsAttacking()) return;   // 出招中不打断，伤害照常结算
 
             string state = (dir == 'L') ? hitStateL : hitStateR;
@@ -124,6 +130,7 @@ namespace Duel
         public void PlayAction(CardKind kind, char dir)
         {
             if (animator == null) return;
+            if (dead) return;
 
             string state;
             if (kind == CardKind.Guard) state = (dir == 'L') ? guardStateL : guardStateR;
@@ -150,6 +157,29 @@ namespace Duel
             body.localRotation = Quaternion.identity;
         }
 
+        /// <summary>输掉时：停掉一切动画，播死亡动作，然后保持最后一帧。</summary>
+        public void PlayDeath()
+        {
+            if (animator == null) return;
+            if (string.IsNullOrEmpty(deathState)) return;
+
+            dead = true;
+            ResetBodyToHome();
+            animator.Play(deathState, 0, 0f);
+            currentState = deathState;
+            actionEndTime = 0f;      // 不自动回待机
+            idleRestartTime = 0f;
+        }
+
+        /// <summary>重新开始一局：解除死亡锁定并回待机。</summary>
+        public void Revive()
+        {
+            dead = false;
+            currentState = null;
+            ResetBodyToHome();
+            PlayIdle(true);
+        }
+
         float GetClipLength(string stateName)
         {
             if (stateNames != null && stateLengths != null)
@@ -163,6 +193,7 @@ namespace Duel
         void Update()
         {
             if (animator == null) return;
+            if (dead) return;   // 死亡后一切状态切换都停掉
 
             // 受击等动作播完 → 回待机
             if (currentState != idleState)
@@ -189,6 +220,9 @@ namespace Duel
 
             Transform body = animator != null ? animator.transform : null;
             if (body == null) return;
+
+            // 死亡姿态交给动画自己，不做限位（否则会把倒地动作顶回去）
+            if (dead) return;
 
             // ★ 位置限位要作用在"根运动真正驱动的节点"上（Animator 所在的那个），
             //   否则限位形同虚设——被打几下就会被推出战场。
@@ -223,9 +257,8 @@ namespace Duel
 
             if (changed) body.localPosition = p;
 
-            // 待机时把动作累积的转体缓慢拉回基准朝向
-            // （出招中不干预，挥砍的转体就是真的转）
-            if (returnYawSpeed > 0f && currentState == idleState)
+            // 待机时把动作累积的转体缓慢拉回基准朝向（死亡后保持倒地姿态，不再拉）
+            if (returnYawSpeed > 0f && !dead && currentState == idleState)
             {
                 Vector3 e = body.localEulerAngles;
                 float yawOffset = Mathf.DeltaAngle(0f, e.y);

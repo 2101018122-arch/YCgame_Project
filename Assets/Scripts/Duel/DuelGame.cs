@@ -477,6 +477,8 @@ namespace Duel
             {
                 Phase = RunPhase.Lose;
                 Banner("倒下");
+                // 输掉：停掉一切动画，播死亡动作
+                if (armsRig != null) armsRig.PlayDeath();
                 // 一局结束：清掉地上的牌
                 if (cardHand != null) cardHand.ClearLanded();
             }
@@ -546,6 +548,8 @@ namespace Duel
             ThirdCard = DrawOne();
 
             if (enemyRig != null) enemyRig.ResetPose();
+            // 新一局：解除死亡锁定，主角站起来回待机
+            if (armsRig != null) armsRig.Revive();
             if (cardHand != null)
             {
                 cardHand.ClearLanded();
