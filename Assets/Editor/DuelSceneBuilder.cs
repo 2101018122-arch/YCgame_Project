@@ -889,10 +889,13 @@ namespace Duel.EditorTools
             AnimationClip guardHitLClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitL_Fencer.fbx", "PlayerGuardHitL");
             AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitR_Fencer.fbx", "PlayerGuardHitR");
             AnimationClip deathClip = FilteredClip("Assets/Models/Anims/WarriorDeath_Fencer.fbx", "PlayerDeath");
+            // 闪避：制作人给的左右两段（各 1.433s）。根位移只有 21cm，且身体钉在原地，直接去掉横移
+            AnimationClip dodgeLClip = FilteredClip("Assets/Models/Anims/PlayerDodgeL.fbx", "PlayerDodgeL", false, true);
+            AnimationClip dodgeRClip = FilteredClip("Assets/Models/Anims/PlayerDodgeR.fbx", "PlayerDodgeR", false, true);
 
             animator.avatar = LoadAvatar("Assets/Models/Character/MalePaladin.fbx");
             animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip,
-                guardLClip, guardRClip, guardHitLClip, guardHitRClip, deathClip);
+                guardLClip, guardRClip, guardHitLClip, guardHitRClip, deathClip, dodgeLClip, dodgeRClip);
             // ★ 开启根运动：待机动画里脚会横向移动，身体必须跟着走，否则脚在地上打滑。
             //   Animator 挂在缩放后的模型上，根位移按本地空间换算（实测 3 秒约 0.1m，正常）。
             animator.applyRootMotion = true;
@@ -919,7 +922,9 @@ namespace Duel.EditorTools
             rig.guardHitStateL = "GuardHitL";
             rig.guardHitStateR = "GuardHitR";
             rig.deathState = "Death";
-            rig.stateNames = new string[] { "Idle", "HitL", "HitR", "SlashL", "SlashR", "GuardL", "GuardR", "GuardHitL", "GuardHitR", "Death" };
+            rig.dodgeStateL = "DodgeL";
+            rig.dodgeStateR = "DodgeR";
+            rig.stateNames = new string[] { "Idle", "HitL", "HitR", "SlashL", "SlashR", "GuardL", "GuardR", "GuardHitL", "GuardHitR", "Death", "DodgeL", "DodgeR" };
             rig.stateLengths = new float[]
             {
                 idleClip != null ? idleClip.length : 11.25f,
@@ -931,7 +936,9 @@ namespace Duel.EditorTools
                 guardRClip != null ? guardRClip.length : 1.83f,
                 guardHitLClip != null ? guardHitLClip.length : 1.33f,
                 guardHitRClip != null ? guardHitRClip.length : 1.33f,
-                deathClip != null ? deathClip.length : 3.9f
+                deathClip != null ? deathClip.length : 3.9f,
+                dodgeLClip != null ? dodgeLClip.length : 1.43f,
+                dodgeRClip != null ? dodgeRClip.length : 1.43f
             };
             rig.enabled = true;                               // 保险：组件被禁用会导致更新不跑
 
@@ -1232,7 +1239,8 @@ namespace Duel.EditorTools
         /// <summary>创建主角的 AnimatorController（Idle/Hit/Slash/Guard/GuardHit/Death）。</summary>
         static RuntimeAnimatorController EnsurePlayerController(AnimationClip idle, AnimationClip hitL, AnimationClip hitR,
             AnimationClip slashL, AnimationClip slashR, AnimationClip guardL, AnimationClip guardR,
-            AnimationClip guardHitL, AnimationClip guardHitR, AnimationClip death)
+            AnimationClip guardHitL, AnimationClip guardHitR, AnimationClip death,
+            AnimationClip dodgeL, AnimationClip dodgeR)
         {
             const string controllerPath = "Assets/Animators/Player_Fencer.controller";
             if (!AssetDatabase.IsValidFolder("Assets/Animators"))
@@ -1257,6 +1265,8 @@ namespace Duel.EditorTools
             AddState(stateMachine, "GuardHitL", guardHitL, new Vector3(780f, 440f, 0f));
             AddState(stateMachine, "GuardHitR", guardHitR, new Vector3(780f, 540f, 0f));
             AddState(stateMachine, "Death", death, new Vector3(540f, 120f, 0f));
+            AddState(stateMachine, "DodgeL", dodgeL, new Vector3(300f, 640f, 0f));
+            AddState(stateMachine, "DodgeR", dodgeR, new Vector3(300f, 740f, 0f));
 
             if (stateMachine.states.Length > 0)
                 stateMachine.defaultState = stateMachine.states[0].state;

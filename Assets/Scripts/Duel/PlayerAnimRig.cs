@@ -36,6 +36,10 @@ namespace Duel
         public string guardHitStateL = "GuardHitL";
         public string guardHitStateR = "GuardHitR";
 
+        [Tooltip("闪避动作（左 / 右）")]
+        public string dodgeStateL = "DodgeL";
+        public string dodgeStateR = "DodgeR";
+
         [Tooltip("死亡（输掉时播放，播完停住不再切状态）")]
         public string deathState = "Death";
 
@@ -169,7 +173,7 @@ namespace Duel
 
             string state;
             if (kind == CardKind.Guard) state = (dir == 'L') ? guardStateL : guardStateR;
-            else if (kind == CardKind.Dodge) return;   // 闪避暂时不做动作
+            else if (kind == CardKind.Dodge) state = (dir == 'L') ? dodgeStateL : dodgeStateR;
             else state = (dir == 'L') ? attackStateL : attackStateR;
 
             if (string.IsNullOrEmpty(state)) return;
