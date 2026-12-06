@@ -29,6 +29,20 @@ namespace Duel
         /// </summary>
         public static float CameraForwardOffset;
 
+        /// <summary>
+        /// 主角左/右攻击判定时机调试（秒，从出招算到伤害结算）。
+        /// -1 表示"不覆盖，用 DuelGame 里的默认值"；≥0 时每帧写进 DuelGame。
+        /// </summary>
+        public static float PlayerContactOverrideL = -1f;
+        public static float PlayerContactOverrideR = -1f;
+        /// <summary>是否正在调试判定时机（关掉就清空覆盖，用默认值）</summary>
+        public static bool PlayerContactDebug;
+        /// <summary>默认值（用于「恢复默认」按钮）</summary>
+        public const float DefaultPlayerContactL = 0.55f;
+        public const float DefaultPlayerContactR = 0.42f;
+
+        DuelGame cachedGame;
+
         [Tooltip("俯仰调节的按键：上=抬头，下=低头")]
         public KeyCode pitchUpKey = KeyCode.PageUp;
         public KeyCode pitchDownKey = KeyCode.PageDown;
@@ -71,6 +85,9 @@ namespace Duel
             CameraPitch = 0f;
             CameraYaw = 0f;
             CameraForwardOffset = PlayerHeadCamera.DefaultOffsetZ;
+            PlayerContactOverrideL = -1f;   // -1 = 不覆盖判定时机
+            PlayerContactOverrideR = -1f;
+            PlayerContactDebug = false;
         }
 
         void Update()
@@ -147,9 +164,63 @@ namespace Duel
             if (GUILayout.Button("+0.1")) CameraForwardOffset += 0.1f;
             GUILayout.EndHorizontal();
 
+            // ---------------- 主角攻击判定时机（调试） ----------------
+            DuelGame duelGame = cachedGame != null ? cachedGame : (cachedGame = Object.FindObjectOfType<DuelGame>());
+            if (duelGame != null)
+            {
+                GUILayout.Space(6);
+                GUILayout.Label("—— 主角攻击判定时机（调试）——");
+
+                bool wasDebug = PlayerContactDebug;
+                PlayerContactDebug = GUILayout.Toggle(PlayerContactDebug, " 启用判定时机调试");
+
+                if (PlayerContactDebug)
+                {
+                    // 刚打开调试：用当前生效值作为起点，避免跳变
+                    if (!wasDebug)
+                    {
+                        PlayerContactOverrideL = duelGame.GetPlayerContactTime('L');
+                        PlayerContactOverrideR = duelGame.GetPlayerContactTime('R');
+                    }
+
+                    PlayerContactOverrideL = ContactRow("左斩", PlayerContactOverrideL);
+                    PlayerContactOverrideR = ContactRow("右斩", PlayerContactOverrideR);
+
+                    if (GUILayout.Button("恢复默认（左 550 / 右 420 ms）"))
+                    {
+                        PlayerContactOverrideL = DefaultPlayerContactL;
+                        PlayerContactOverrideR = DefaultPlayerContactR;
+                    }
+                }
+                else
+                {
+                    // 关掉调试：清掉覆盖，回到 DuelGame 里的值
+                    PlayerContactOverrideL = -1f;
+                    PlayerContactOverrideR = -1f;
+                    GUILayout.Label("当前生效：左 " + (duelGame.GetPlayerContactTime('L') * 1000f).ToString("F0") +
+                                    " ms ／ 右 " + (duelGame.GetPlayerContactTime('R') * 1000f).ToString("F0") + " ms");
+                }
+            }
+
             GUILayout.Space(10);
             GUILayout.EndScrollView();
             GUILayout.EndArea();
+        }
+
+        /// <summary>一行判定时机调节：滑条 + 毫秒级步进。返回新值。</summary>
+        static float ContactRow(string label, float value)
+        {
+            GUILayout.Label(label + "：" + (value * 1000f).ToString("F0") + " ms");
+            value = GUILayout.HorizontalSlider(value, 0f, 1.2f);
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("-50")) value -= 0.05f;
+            if (GUILayout.Button("-10")) value -= 0.01f;
+            if (GUILayout.Button("+10")) value += 0.01f;
+            if (GUILayout.Button("+50")) value += 0.05f;
+            GUILayout.EndHorizontal();
+
+            return Mathf.Clamp(value, 0f, 1.2f);
         }
     }
 }

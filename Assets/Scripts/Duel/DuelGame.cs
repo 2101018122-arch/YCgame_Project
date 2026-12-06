@@ -47,6 +47,14 @@ namespace Duel
         [Tooltip("主角攻击命中时，主角自己的挥砍动画是否也顿帧（命中瞬间双方一起定住）")]
         public bool playerAttackFreezesSelf = true;
 
+        /// <summary>某个方向实际生效的判定延迟（秒）：开发者菜单开了覆盖就用覆盖值。</summary>
+        public float GetPlayerContactTime(char dir)
+        {
+            float overrideValue = dir == 'L' ? DevCheats.PlayerContactOverrideL : DevCheats.PlayerContactOverrideR;
+            if (overrideValue >= 0f) return overrideValue;
+            return dir == 'L' ? playerContactTimeL : playerContactTimeR;
+        }
+
         // ---------------- 只读状态（视图每帧读取） ----------------
         public RunPhase Phase { get; private set; }
         public EnemyState State { get; private set; }
@@ -349,7 +357,7 @@ namespace Duel
             pendingPlayerFreezeBoth = freezeBoth;
             pendingPlayerPlayHitAnim = playHitAnim;
 
-            float delay = dir == 'L' ? playerContactTimeL : playerContactTimeR;
+            float delay = GetPlayerContactTime(dir);
             if (delay <= 0f)
             {
                 DamageEnemy(damage, crit, dir, playHitAnim);
@@ -747,7 +755,7 @@ namespace Duel
 
                 // 对拼：延迟到剑尖接触敌人（和直接攻击一致）；格挡：仍然立即（举盾即挡）
                 float delay;
-                if (kind == "clash") delay = dir == 'L' ? playerContactTimeL : playerContactTimeR;
+                if (kind == "clash") delay = GetPlayerContactTime(dir);
                 else delay = Mathf.Min(remaining / 1000f, Mathf.Max(0f, maxEnemyReactionDelayMs) / 1000f);
 
                 // 玩家侧反应立刻播（防御受击）
