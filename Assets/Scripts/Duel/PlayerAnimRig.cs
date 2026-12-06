@@ -213,10 +213,13 @@ namespace Duel
             if (string.IsNullOrEmpty(state)) state = (firstDir == 'L') ? attackStateL : attackStateR;
             if (string.IsNullOrEmpty(state)) return;
 
-            ResetBodyToHome();
-
             float length = Mathf.Max(0.1f, GetClipLength(state));
             float offset = Mathf.Clamp(startSeconds, 0f, Mathf.Max(0f, length - 0.05f));
+            // ★ 这里绝对不能 ResetBodyToHome()：
+            //   连砍是从"第一刀挥到一半"接过来的，身体此刻已经转到某个角度，
+            //   把朝向清零会让角色瞬间转头（表现就是"人物方向在乱动"）。
+            //   改为记下接缝朝向，下一帧把跳变量补回去。
+            MarkYawSeam();
             // CrossFadeInFixedTime 的第 4 个参数 = 从目标片段的这一秒开始播
             animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToAction), 0, offset);
             currentState = state;
@@ -239,10 +242,10 @@ namespace Duel
             if (string.IsNullOrEmpty(state)) state = (firstDir == 'L') ? comboStateL : comboStateR;
             if (string.IsNullOrEmpty(state)) return;
 
-            ResetBodyToHome();
-
             float length = Mathf.Max(0.1f, GetClipLength(state));
             float offset = Mathf.Clamp(startSeconds, 0f, Mathf.Max(0f, length - 0.05f));
+            // ★ 同 PlayCombo：不归零朝向，用接缝补偿抵消切换瞬间的转向
+            MarkYawSeam();
             animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToAction), 0, offset);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, length - offset);
@@ -257,6 +260,34 @@ namespace Duel
             Transform body = animator.transform;
             body.localPosition = bodyHomeLocalPosition;
             body.localRotation = Quaternion.identity;
+            // 新一刀从头开始：接缝标记清掉（朝向已经被重置成 0）
+            yawSeamPending = false;
+        }
+
+        // ---- 连砍/三联接上时的朝向接缝补偿 ----
+        // 两段动画的根旋转累积量对不上，直接接上会看到角色瞬间转头（"方向乱动"）。
+        // 做法：切换前记下当前朝向，下一帧量出实际跳了多少度，一次性把它反着抵消掉。
+        // ★ 只抵消一次就够：抵消后的朝向会被写进 localRotation，
+        //   之后根运动是"乘"上去的，偏移自然保留，不能再每帧叠加（否则会越转越快）。
+        bool yawSeamPending;
+        float yawAtSeam;
+
+        void MarkYawSeam()
+        {
+            if (animator == null) return;
+            yawAtSeam = animator.transform.localEulerAngles.y;
+            yawSeamPending = true;
+        }
+
+        void ApplyYawSeam()
+        {
+            if (animator == null || !yawSeamPending) return;
+            yawSeamPending = false;
+
+            Transform body = animator.transform;
+            float jump = Mathf.DeltaAngle(yawAtSeam, body.localEulerAngles.y);
+            if (Mathf.Abs(jump) > 0.01f)
+                body.localRotation = body.localRotation * Quaternion.Euler(0f, -jump, 0f);
         }
 
         /// <summary>顿帧（hit stop）时调用：动画被冻了 N 秒，把"播完回待机"的计时同步顺延，招式不会被吃掉。</summary>
@@ -421,6 +452,9 @@ namespace Duel
                     body.localRotation = Quaternion.Euler(e.x, e.y - Mathf.Sign(yawOffset) * step, e.z);
                 }
             }
+
+            // ★ 连砍/三联接上时的朝向接缝补偿（放在最后，覆盖上面所有朝向写入）
+            ApplyYawSeam();
         }
     }
 }

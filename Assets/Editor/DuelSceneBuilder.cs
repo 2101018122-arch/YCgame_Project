@@ -914,10 +914,10 @@ namespace Duel.EditorTools
             // 闪避：制作人给的左右两段（各 1.433s）。保留根位移，让角色真的侧移闪开
             AnimationClip dodgeLClip = FilteredClip("Assets/Models/Anims/PlayerDodgeL.fbx", "PlayerDodgeL", false, false);
             AnimationClip dodgeRClip = FilteredClip("Assets/Models/Anims/PlayerDodgeR.fbx", "PlayerDodgeR", false, false);
-            // 连砍两刀：制作人给的左右两段（各 1.367s），第一刀判定前再出攻击牌就切这个
+            // 连砍两刀 / 三联砍：保留根旋转（动画自己的转体才自然），
+            //   切换瞬间的朝向接缝由 PlayerAnimRig 的 yaw 补偿处理
             AnimationClip comboLClip = FilteredClip("Assets/Models/Anims/PaladinComboL.fbx", "PlayerComboL", false, false);
             AnimationClip comboRClip = FilteredClip("Assets/Models/Anims/PaladinComboR.fbx", "PlayerComboR", false, false);
-            // 三联砍：第二刀判定前再出攻击牌就升级成这个（各 2.100s）
             AnimationClip tripleLClip = FilteredClip("Assets/Models/Anims/PaladinTripleL.fbx", "PlayerTripleL", false, false);
             AnimationClip tripleRClip = FilteredClip("Assets/Models/Anims/PaladinTripleR.fbx", "PlayerTripleR", false, false);
 
@@ -1399,8 +1399,12 @@ namespace Duel.EditorTools
         /// <summary>
         /// stripRootMoveXZ = true 时把根位移的 X/Z 曲线整条丢掉（角色在原地做动作，不会往后走）。
         /// 受击动画自带"换脚后退一步"，就是这段根位移造成的，必须去掉。
+        /// keepRootRotation = false 时把根旋转（RootQ）也丢掉：
+        ///   连砍/三联砍是从单刀中途接上的，两段动画的根旋转累积量对不上，
+        ///   接上那一帧角色会突然转头（"人物方向乱动"）。剥掉根旋转后朝向就连续了。
         /// </summary>
-        static AnimationClip FilteredClip(string fbxPath, string assetName, bool loop, bool stripRootMoveXZ)
+        static AnimationClip FilteredClip(string fbxPath, string assetName, bool loop, bool stripRootMoveXZ,
+            bool keepRootRotation = true)
         {
             AnimationClip source = LoadFirstClip(fbxPath);
             if (source == null) return null;
@@ -1419,6 +1423,9 @@ namespace Duel.EditorTools
                 if (IsHandOrFaceMuscle(binding.propertyName)) { dropped++; continue; }
                 // 去掉根位移的横向分量：角色留在原地，不会退步
                 if (stripRootMoveXZ && (binding.propertyName == "RootT.x" || binding.propertyName == "RootT.z"))
+                { dropped++; continue; }
+                // 去掉根旋转：连砍/三联接到单刀后面时朝向才不会跳
+                if (!keepRootRotation && binding.propertyName.StartsWith("RootQ"))
                 { dropped++; continue; }
                 var curve = AnimationUtility.GetEditorCurve(source, binding);
                 if (curve != null) { AnimationUtility.SetEditorCurve(clip, binding, curve); kept++; }
