@@ -47,6 +47,13 @@ namespace Duel
         [Tooltip("主角攻击命中时，主角自己的挥砍动画是否也顿帧（命中瞬间双方一起定住）")]
         public bool playerAttackFreezesSelf = true;
 
+        [Header("连砍两刀")]
+        [Tooltip("连砍动画的两个判定时刻（秒，从连砍动画开始算）。实测剑尖速度峰值")]
+        public float comboContact1L = 0.42f;
+        public float comboContact2L = 0.78f;
+        public float comboContact1R = 0.50f;
+        public float comboContact2R = 0.85f;
+
         /// <summary>某个方向实际生效的判定延迟（秒）：开发者菜单开了覆盖就用覆盖值。</summary>
         public float GetPlayerContactTime(char dir)
         {
@@ -89,6 +96,7 @@ namespace Duel
         public int StatsTaken { get; private set; }
         public int StatsDealt { get; private set; }
         public int StatsBestStagger { get; private set; }
+        public int StatsCombo { get; private set; }   // 连砍两刀触发次数
 
         // ---------------- 内部 ----------------
         readonly List<string> drawPile = new List<string>();
@@ -112,14 +120,22 @@ namespace Duel
         float enemySpeedBefore = 1f;
 
         // ---- 主角攻击判定延迟 ----
-        // 主角出招后不立刻结算，等剑尖接近敌人（playerContactTimeL/R 秒后）才 DamageEnemy + 顿帧敌人。
-        bool pendingPlayerHitActive;
-        float pendingPlayerHitAtUnscaled;
-        int pendingPlayerDamage;
-        bool pendingPlayerCrit;
-        char pendingPlayerDir;
-        bool pendingPlayerFreezeBoth;   // true = 双方都冻（相杀）；false = 只冻敌人（直接攻击）
-        bool pendingPlayerPlayHitAnim;  // true = 播敌人受击动画（直接攻击）；false = 不播（相杀，敌人继续砍）
+        // 主角出招后不立刻结算，等剑尖接近敌人（playerContactTimeL/R 秒后）才 DamageEnemy + 顿帧。
+        // ★ 用队列而不是单例：连砍两刀会在同一次挥砍里排进两个判定点。
+        struct PendingPlayerHit
+        {
+            public float AtUnscaled;
+            public int Damage;
+            public bool Crit;
+            public char Dir;
+            public bool FreezeBoth;
+            public bool PlayHitAnim;
+        }
+        readonly List<PendingPlayerHit> pendingPlayerHits = new List<PendingPlayerHit>();
+        char firstSwingDir;            // 本次挥砍第一刀的方向（连砍动画按它选左右）
+        int firstSwingDamage;          // 第一刀的伤害（升级成连砍时要用它重排判定）
+        bool firstSwingCrit;
+        bool comboUsedThisSwing;       // 这次挥砍已经升级成连砍，避免无限叠
 
         // ---- 敌人受击反应延迟 ----
         // 敌人被打中时不立刻播受击，而是让它把攻击动画再播一小段（最多 maxEnemyReactionDelayMs），
@@ -170,20 +186,30 @@ namespace Duel
             }
 
             // ---- 主角攻击判定延迟：剑尖接近敌人时才结算伤害 + 顿帧 ----
-            if (pendingPlayerHitActive && Time.unscaledTime >= pendingPlayerHitAtUnscaled)
+            if (pendingPlayerHits.Count > 0)
             {
-                pendingPlayerHitActive = false;
-                if (Phase == RunPhase.Fight)
+                for (int i = pendingPlayerHits.Count - 1; i >= 0; i--)
                 {
-                    DamageEnemy(pendingPlayerDamage, pendingPlayerCrit, pendingPlayerDir, pendingPlayerPlayHitAnim);
+                    if (Time.unscaledTime < pendingPlayerHits[i].AtUnscaled) continue;
+
+                    PendingPlayerHit hit = pendingPlayerHits[i];
+                    pendingPlayerHits.RemoveAt(i);
+                    if (Phase != RunPhase.Fight) continue;
+
+                    DamageEnemy(hit.Damage, hit.Crit, hit.Dir, hit.PlayHitAnim);
                     // ★ 命中顿帧：默认双方一起冻（playerAttackFreezesSelf），
                     //   只冻敌人时主角的挥砍会继续播完，第一人称下看不出"停"。
-                    if (pendingPlayerFreezeBoth || playerAttackFreezesSelf)
-                        HitStop(HitStopSecondsForDamage(pendingPlayerDamage));
+                    if (hit.FreezeBoth || playerAttackFreezesSelf)
+                        HitStop(HitStopSecondsForDamage(hit.Damage));
                     else
-                        HitStopEnemy(HitStopSecondsForDamage(pendingPlayerDamage));
+                        HitStopEnemy(HitStopSecondsForDamage(hit.Damage));
                     frozen = Time.unscaledTime < hitstopEndUnscaled;
                 }
+            }
+            else
+            {
+                // 这一刀全部落地了，下一刀重新算"第一刀方向"和连砍额度
+                comboUsedThisSwing = false;
             }
 
             // ---- 敌人受击反应：到点就冻帧，冻帧结束才播受击 ----
@@ -347,17 +373,55 @@ namespace Duel
 
         /// <summary>
         /// 延迟主角攻击的结算：出招后先让挥砍动画播到"剑尖接近敌人"，
-        /// 到点才 DamageEnemy + 顿帧。
+        /// 到点才 DamageEnemy + 顿帧。timeOffset 用来把连砍的第二刀排到更晚。
         /// </summary>
-        void SchedulePlayerHit(int damage, bool crit, char dir, bool freezeBoth = false, bool playHitAnim = true)
+        /// <summary>
+        /// 连砍两刀：第一刀的判定还没落地就再出攻击牌（左右都算），
+        /// 就把这次挥砍升级成「连砍两刀」动画，并重新排两个判定点。
+        /// 方向取**第一刀**的方向（先左斩 → 左连砍）。
+        /// </summary>
+        void TriggerCombo(CardDef secondCard, char secondDir)
         {
-            pendingPlayerDamage = damage;
-            pendingPlayerCrit = crit;
-            pendingPlayerDir = dir;
-            pendingPlayerFreezeBoth = freezeBoth;
-            pendingPlayerPlayHitAnim = playHitAnim;
+            comboUsedThisSwing = true;
 
-            float delay = GetPlayerContactTime(dir);
+            // 原来的单刀判定作废，按连砍动画重新排
+            pendingPlayerHits.Clear();
+
+            if (armsRig != null) armsRig.PlayCombo(firstSwingDir);
+
+            bool exposed = State == EnemyState.Stagger || State == EnemyState.Recover;
+            int dmg2 = exposed ? secondCard.Damage : DuelData.JsRound(secondCard.Damage * 0.5f);
+
+            float c1 = firstSwingDir == 'L' ? comboContact1L : comboContact1R;
+            float c2 = firstSwingDir == 'L' ? comboContact2L : comboContact2R;
+
+            // 第 1 刀（用第一张牌的伤害）
+            EnqueuePlayerHitAt(firstSwingDamage, firstSwingCrit, firstSwingDir, c1);
+            // 第 2 刀（用第二张牌的伤害）
+            EnqueuePlayerHitAt(dmg2, exposed, secondDir, c2);
+
+            Banner("连砍");
+            StatsCombo++;
+        }
+
+        void EnqueuePlayerHitAt(int damage, bool crit, char dir, float atSeconds)
+        {
+            pendingPlayerHits.Add(new PendingPlayerHit
+            {
+                AtUnscaled = Time.unscaledTime + Mathf.Max(0f, atSeconds),
+                Damage = damage,
+                Crit = crit,
+                Dir = dir,
+                FreezeBoth = false,
+                PlayHitAnim = true
+            });
+        }
+
+        void SchedulePlayerHit(int damage, bool crit, char dir, bool freezeBoth = false, bool playHitAnim = true,
+            float extraDelay = 0f)
+        {
+            float delay = GetPlayerContactTime(dir) + Mathf.Max(0f, extraDelay);
+
             if (delay <= 0f)
             {
                 DamageEnemy(damage, crit, dir, playHitAnim);
@@ -366,8 +430,15 @@ namespace Duel
                 return;
             }
 
-            pendingPlayerHitActive = true;
-            pendingPlayerHitAtUnscaled = Time.unscaledTime + delay;
+            pendingPlayerHits.Add(new PendingPlayerHit
+            {
+                AtUnscaled = Time.unscaledTime + delay,
+                Damage = damage,
+                Crit = crit,
+                Dir = dir,
+                FreezeBoth = freezeBoth,
+                PlayHitAnim = playHitAnim
+            });
         }
 
         /// <summary>
@@ -551,16 +622,6 @@ namespace Duel
             CardDef card = CurrentCard;
             if (card == null) return;
 
-            // ★ 上一刀还在挥（伤害延迟中、尚未结算）：不允许再出攻击牌。
-            //   否则第二次调度会覆盖掉 pendingPlayerDamage / 方向 / 顿帧标记，
-            //   第一刀的伤害会凭空消失，而且挥砍动画会被重启。
-            //   防御 / 闪避不受影响（它们不会覆盖待结算的攻击数据）。
-            if (card.Kind == CardKind.Attack && pendingPlayerHitActive)
-            {
-                Banner("挥砍中");
-                return;
-            }
-
             // 先判断这一下按键有没有意义：已经接过招的抬手不再吃牌，
             // 不能在没出牌的情况下白扣体力。
             bool inWindup = State == EnemyState.Windup;
@@ -593,6 +654,16 @@ namespace Duel
             {
                 if (card.Kind == CardKind.Attack)
                 {
+                    // ★ 连砍两刀：第一刀的判定还没落地，又出了一张攻击牌（左右都算）
+                    //   → 把这次挥砍升级成「连砍两刀」动画，重新排两个判定点。
+                    if (!comboUsedThisSwing && pendingPlayerHits.Count > 0)
+                    {
+                        TriggerCombo(card, dir);
+                        if (cardHand != null) cardHand.PlayCard(dir);
+                        AdvanceCard();
+                        return;
+                    }
+
                     // 敌人正在「发呆」（Idle 待机窗口）时，有几率闪掉这一击
                     if (State == EnemyState.Idle &&
                         (DevCheats.EnemyAlwaysDodge || Random.value < DuelData.EnemyDodgeChance))
@@ -608,7 +679,11 @@ namespace Duel
 
                     bool exposed = State == EnemyState.Stagger || State == EnemyState.Recover;
                     int dmg = exposed ? card.Damage : DuelData.JsRound(card.Damage * 0.5f);
-                    // ★ 延迟到剑尖接近敌人时再结算（挥砍约 1.2s，剑尖前伸峰值在左斩 0.60s / 右斩 0.47s）
+                    // ★ 延迟到剑尖接近敌人时再结算
+                    firstSwingDir = dir;
+                    firstSwingDamage = dmg;
+                    firstSwingCrit = exposed;
+                    comboUsedThisSwing = false;
                     SchedulePlayerHit(dmg, exposed, dir);
                     if (armsRig != null) armsRig.PlayAction(card.Kind, dir);
                     if (cardHand != null) cardHand.PlayCard(dir);
@@ -879,7 +954,6 @@ namespace Duel
             dodgedThisWindup = false;
             tradedThisWindup = false;
             pendingTradeHitActive = false;
-            pendingPlayerHitActive = false;
             Time.timeScale = 1f;   // 重开时确保时间没被顿帧（hit stop）卡住
             hitAtGameMs = 0f;
             GameScale = 1f;
@@ -892,6 +966,10 @@ namespace Duel
             StatsTaken = 0;
             StatsDealt = 0;
             StatsBestStagger = 0;
+            StatsCombo = 0;
+            pendingPlayerHits.Clear();
+            comboUsedThisSwing = false;
+            firstSwingDir = '\0';
             BannerText = null;
             BannerAlpha = 0f;
             bannerUntilUnscaled = 0f;

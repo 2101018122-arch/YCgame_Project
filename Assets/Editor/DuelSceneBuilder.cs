@@ -115,6 +115,11 @@ namespace Duel.EditorTools
                 game.playerContactTimeR = 0.47f;
                 // 主角攻击命中时，主角自己的挥砍也顿帧（命中瞬间双方一起定住）
                 game.playerAttackFreezesSelf = true;
+                // 连砍两刀的两个判定时刻（实测剑尖速度峰值：L 0.417/0.779，R 0.499/0.854）
+                game.comboContact1L = 0.42f;
+                game.comboContact2L = 0.78f;
+                game.comboContact1R = 0.50f;
+                game.comboContact2R = 0.85f;
             }
 
             EditorSceneManager.MarkSceneDirty(scene);
@@ -900,10 +905,13 @@ namespace Duel.EditorTools
             // 闪避：制作人给的左右两段（各 1.433s）。保留根位移，让角色真的侧移闪开
             AnimationClip dodgeLClip = FilteredClip("Assets/Models/Anims/PlayerDodgeL.fbx", "PlayerDodgeL", false, false);
             AnimationClip dodgeRClip = FilteredClip("Assets/Models/Anims/PlayerDodgeR.fbx", "PlayerDodgeR", false, false);
+            // 连砍两刀：制作人给的左右两段（各 1.367s），第一刀判定前再出攻击牌就切这个
+            AnimationClip comboLClip = FilteredClip("Assets/Models/Anims/PaladinComboL.fbx", "PlayerComboL", false, false);
+            AnimationClip comboRClip = FilteredClip("Assets/Models/Anims/PaladinComboR.fbx", "PlayerComboR", false, false);
 
             animator.avatar = LoadAvatar("Assets/Models/Character/MalePaladin.fbx");
             animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip,
-                guardLClip, guardRClip, guardHitLClip, guardHitRClip, deathClip, dodgeLClip, dodgeRClip);
+                guardLClip, guardRClip, guardHitLClip, guardHitRClip, deathClip, dodgeLClip, dodgeRClip, comboLClip, comboRClip);
             // ★ 开启根运动：待机动画里脚会横向移动，身体必须跟着走，否则脚在地上打滑。
             //   Animator 挂在缩放后的模型上，根位移按本地空间换算（实测 3 秒约 0.1m，正常）。
             animator.applyRootMotion = true;
@@ -933,7 +941,9 @@ namespace Duel.EditorTools
             rig.deathState = "Death";
             rig.dodgeStateL = "DodgeL";
             rig.dodgeStateR = "DodgeR";
-            rig.stateNames = new string[] { "Idle", "HitL", "HitR", "SlashL", "SlashR", "GuardL", "GuardR", "GuardHitL", "GuardHitR", "Death", "DodgeL", "DodgeR" };
+            rig.comboStateL = "ComboL";
+            rig.comboStateR = "ComboR";
+            rig.stateNames = new string[] { "Idle", "HitL", "HitR", "SlashL", "SlashR", "GuardL", "GuardR", "GuardHitL", "GuardHitR", "Death", "DodgeL", "DodgeR", "ComboL", "ComboR" };
             rig.stateLengths = new float[]
             {
                 idleClip != null ? idleClip.length : 11.25f,
@@ -947,7 +957,9 @@ namespace Duel.EditorTools
                 guardHitRClip != null ? guardHitRClip.length : 1.33f,
                 deathClip != null ? deathClip.length : 3.9f,
                 dodgeLClip != null ? dodgeLClip.length : 1.43f,
-                dodgeRClip != null ? dodgeRClip.length : 1.43f
+                dodgeRClip != null ? dodgeRClip.length : 1.43f,
+                comboLClip != null ? comboLClip.length : 1.37f,
+                comboRClip != null ? comboRClip.length : 1.37f
             };
             rig.enabled = true;                               // 保险：组件被禁用会导致更新不跑
 
@@ -1249,7 +1261,8 @@ namespace Duel.EditorTools
         static RuntimeAnimatorController EnsurePlayerController(AnimationClip idle, AnimationClip hitL, AnimationClip hitR,
             AnimationClip slashL, AnimationClip slashR, AnimationClip guardL, AnimationClip guardR,
             AnimationClip guardHitL, AnimationClip guardHitR, AnimationClip death,
-            AnimationClip dodgeL, AnimationClip dodgeR)
+            AnimationClip dodgeL, AnimationClip dodgeR,
+            AnimationClip comboL, AnimationClip comboR)
         {
             const string controllerPath = "Assets/Animators/Player_Fencer.controller";
             if (!AssetDatabase.IsValidFolder("Assets/Animators"))
@@ -1276,6 +1289,8 @@ namespace Duel.EditorTools
             AddState(stateMachine, "Death", death, new Vector3(540f, 120f, 0f));
             AddState(stateMachine, "DodgeL", dodgeL, new Vector3(300f, 640f, 0f));
             AddState(stateMachine, "DodgeR", dodgeR, new Vector3(300f, 740f, 0f));
+            AddState(stateMachine, "ComboL", comboL, new Vector3(540f, 240f, 0f));
+            AddState(stateMachine, "ComboR", comboR, new Vector3(540f, 340f, 0f));
 
             if (stateMachine.states.Length > 0)
                 stateMachine.defaultState = stateMachine.states[0].state;

@@ -40,6 +40,10 @@ namespace Duel
         public string dodgeStateL = "DodgeL";
         public string dodgeStateR = "DodgeR";
 
+        [Tooltip("连砍两刀（第一刀判定前再出攻击牌时切这个）")]
+        public string comboStateL = "ComboL";
+        public string comboStateR = "ComboR";
+
         [Tooltip("死亡（输掉时播放，播完停住不再切状态）")]
         public string deathState = "Death";
 
@@ -187,6 +191,28 @@ namespace Duel
             actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
 
             // 通知残影系统"又出牌了"：连打越快，刀光残留越久
+            if (swordTrail == null) swordTrail = GetComponentInChildren<SwordTrail>(true);
+            if (swordTrail != null) swordTrail.NotifyCardPlayed();
+        }
+
+        /// <summary>
+        /// 连砍两刀：第一刀判定落地前又出了一张攻击牌，就从这里切到「连砍两刀」动画。
+        /// 方向由**第一刀**决定（先左斩 → 左连砍），和第二次按的键无关。
+        /// </summary>
+        public void PlayCombo(char firstDir)
+        {
+            if (animator == null) return;
+            if (dead) return;
+
+            string state = (firstDir == 'L') ? comboStateL : comboStateR;
+            if (string.IsNullOrEmpty(state)) state = (firstDir == 'L') ? attackStateL : attackStateR;
+            if (string.IsNullOrEmpty(state)) return;
+
+            ResetBodyToHome();
+            animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToAction), 0, 0f);
+            currentState = state;
+            actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
+
             if (swordTrail == null) swordTrail = GetComponentInChildren<SwordTrail>(true);
             if (swordTrail != null) swordTrail.NotifyCardPlayed();
         }
