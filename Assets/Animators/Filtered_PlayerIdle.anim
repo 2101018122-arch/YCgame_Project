@@ -35966,7 +35966,7 @@ AnimationClip:
         outWeight: 0.33333334
       - serializedVersion: 3
         time: 0.70000005
-        value: -0
+        value: 0
         inSlope: -0.00000768397
         outSlope: -0.00000768397
         tangentMode: 0
@@ -130889,7 +130889,7 @@ AnimationClip:
         outWeight: 0.33333334
       - serializedVersion: 3
         time: 0.70000005
-        value: -0
+        value: 0
         inSlope: -0.00000768397
         outSlope: -0.00000768397
         tangentMode: 0

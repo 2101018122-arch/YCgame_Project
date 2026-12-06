@@ -5,6 +5,7 @@ namespace Duel
     /// <summary>
     /// 开发者作弊菜单：Tab 显示/隐藏。
     /// 只在开发调试时使用，正式版把挂这个组件的对象删掉即可。
+    /// 条目多了以后用垂直滚动条，面板高度固定在屏幕内。
     /// </summary>
     public sealed class DevCheats : MonoBehaviour
     {
@@ -37,6 +38,20 @@ namespace Duel
         [Tooltip("显示/隐藏面板的按键")]
         public KeyCode toggleKey = KeyCode.Tab;
 
+        [Header("面板外观")]
+        public float panelWidth = 300f;
+        public float panelHeight = 430f;
+        public float panelTop = 150f;
+        public float panelLeft = 14f;
+
+        Vector2 scroll;
+
+        // 顿帧调节范围（毫秒）
+        const float HitStopMinMs = 0f;
+        const float HitStopMaxMs = 300f;
+
+        DuelGame game;
+
         void Awake()
         {
             // 出包/重进 Play 时恢复默认，避免上次的开关残留
@@ -49,13 +64,18 @@ namespace Duel
             CameraPitch = 0f;
         }
 
+        void Start()
+        {
+            game = FindObjectOfType<DuelGame>();
+        }
+
         void Update()
         {
             if (Input.GetKeyDown(toggleKey)) showPanel = !showPanel;
 
             // 局内随时可调镜头俯仰
-            if (Input.GetKey(pitchUpKey)) CameraPitch += pitchSpeed * Time.deltaTime;
-            if (Input.GetKey(pitchDownKey)) CameraPitch -= pitchSpeed * Time.deltaTime;
+            if (Input.GetKey(pitchUpKey)) CameraPitch += pitchSpeed * Time.unscaledDeltaTime;
+            if (Input.GetKey(pitchDownKey)) CameraPitch -= pitchSpeed * Time.unscaledDeltaTime;
             CameraPitch = Mathf.Clamp(CameraPitch, -pitchLimit, pitchLimit);
         }
 
@@ -63,8 +83,9 @@ namespace Duel
         {
             if (!showPanel) return;
 
-            GUILayout.BeginArea(new Rect(14, 150, 290, 290), GUI.skin.box);
-            GUILayout.Space(2);
+            GUILayout.BeginArea(new Rect(panelLeft, panelTop, panelWidth, panelHeight), GUI.skin.box);
+            scroll = GUILayout.BeginScrollView(scroll);
+
             GUILayout.Label("开发者菜单（Tab 隐藏）");
 
             InfiniteStamina = GUILayout.Toggle(InfiniteStamina, " 无限体力（体力不减 / 自动回满）");
@@ -73,8 +94,33 @@ namespace Duel
             ThirdPersonCamera = GUILayout.Toggle(ThirdPersonCamera, " 第三人称俯视（看主角动画）");
             EnemyCamera = GUILayout.Toggle(EnemyCamera, " 敌人视角（从敌人看主角）");
 
-            GUILayout.Space(4);
-            GUILayout.Label("镜头俯仰：" + CameraPitch.ToString("F0") + " 度   (PageUp/PageDown)");
+            // ---------------- 顿帧 ----------------
+            if (game == null) game = FindObjectOfType<DuelGame>();
+            if (game != null)
+            {
+                GUILayout.Space(6);
+                GUILayout.Label("—— 判定顿帧 ——");
+                game.enableHitStop = GUILayout.Toggle(game.enableHitStop, " 启用顿帧（判定瞬间停滞）");
+
+                float ms = game.hitStopSeconds * 1000f;
+                GUILayout.Label("停滞时长：" + ms.ToString("F0") + " ms");
+                ms = GUILayout.HorizontalSlider(ms, HitStopMinMs, HitStopMaxMs);
+                game.hitStopSeconds = ms / 1000f;
+
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("-10ms")) game.hitStopSeconds = Mathf.Max(HitStopMinMs / 1000f, game.hitStopSeconds - 0.01f);
+                if (GUILayout.Button("归零")) game.hitStopSeconds = 0f;
+                if (GUILayout.Button("+10ms")) game.hitStopSeconds = Mathf.Min(HitStopMaxMs / 1000f, game.hitStopSeconds + 0.01f);
+                GUILayout.EndHorizontal();
+
+                GUILayout.Label("停滞程度：" + game.hitStopScale.ToString("F2") + "（0 = 完全静止）");
+                game.hitStopScale = GUILayout.HorizontalSlider(game.hitStopScale, 0f, 0.2f);
+            }
+
+            // ---------------- 镜头俯仰 ----------------
+            GUILayout.Space(6);
+            GUILayout.Label("—— 镜头 ——");
+            GUILayout.Label("俯仰：" + CameraPitch.ToString("F0") + " 度   (PageUp/PageDown)");
             CameraPitch = GUILayout.HorizontalSlider(CameraPitch, -pitchLimit, pitchLimit);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("-5")) CameraPitch -= 5f;
@@ -82,8 +128,10 @@ namespace Duel
             if (GUILayout.Button("+5")) CameraPitch += 5f;
             GUILayout.EndHorizontal();
 
-            GUILayout.Space(4);
-            GUILayout.Label("主角朝向修正：" + PlayerModelYaw.ToString("F0") + " 度");
+            // ---------------- 主角朝向 ----------------
+            GUILayout.Space(6);
+            GUILayout.Label("—— 主角朝向 ——");
+            GUILayout.Label("修正：" + PlayerModelYaw.ToString("F0") + " 度");
             PlayerModelYaw = GUILayout.HorizontalSlider(PlayerModelYaw, -180f, 180f);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("-15")) PlayerModelYaw -= 15f;
@@ -91,6 +139,8 @@ namespace Duel
             if (GUILayout.Button("+15")) PlayerModelYaw += 15f;
             GUILayout.EndHorizontal();
 
+            GUILayout.Space(10);
+            GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
     }

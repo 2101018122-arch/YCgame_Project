@@ -1647,9 +1647,8 @@ namespace Duel.EditorTools
                 }
                 if (bestD < 0.001f) continue;
 
-                // 剑尖 + 剑身中段各放一条，叠起来像一条有厚度的光带
+                // 只保留最远端那一条（剑尖），片状刀光
                 AddTrailObject(hand, spec.name + "_Tip", bestLocal, trailMat);
-                AddTrailObject(hand, spec.name + "_Mid", bestLocal * 0.62f, trailMat);
             }
         }
 
@@ -1663,24 +1662,26 @@ namespace Duel.EditorTools
             var trail = go.AddComponent<TrailRenderer>();
             trail.sharedMaterial = material;
             trail.time = 0.18f;                       // 运行时由 SwordTrail 动态改
-            trail.startWidth = 0.055f;
-            trail.endWidth = 0.008f;
+            trail.startWidth = 0.085f;                 // 片状：比之前宽，但别糊满屏幕
+            trail.endWidth = 0.045f;                   // 首尾宽度接近 → 整条是"片"不是"锥"
             trail.minVertexDistance = 0.006f;          // 慢速移动也要留下痕迹
             trail.autodestruct = false;
             trail.emitting = false;                   // 只在挥砍时开
             trail.numCapVertices = 4;
+            trail.alignment = LineAlignment.View;      // 始终面向镜头 → 平摊成片
+            trail.textureMode = LineTextureMode.Stretch;
             trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             trail.receiveShadows = false;
 
-            // 橙色 → 透明 的渐隐
+            // 橙色，整体半透明（50%）
             var gradient = new Gradient();
             gradient.SetKeys(
                 new[] { new GradientColorKey(new Color(1f, 0.62f, 0.16f), 0f),
                         new GradientColorKey(new Color(1f, 0.86f, 0.45f), 0.4f),
                         new GradientColorKey(new Color(1f, 0.45f, 0.05f), 1f) },
-                new[] { new GradientAlphaKey(1f, 0f),
-                        new GradientAlphaKey(0.75f, 0.35f),
-                        new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientAlphaKey(0.5f, 0f),
+                        new GradientAlphaKey(0.42f, 0.35f),
+                        new GradientAlphaKey(0f, 1f) });   // 整体 50% 透明，尾部淡出
             trail.colorGradient = gradient;
         }
 
