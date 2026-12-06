@@ -292,19 +292,21 @@ namespace Duel
         [Tooltip("连砍/三联期间允许往前压的最大距离（米）。片段自带近 1m 的根位移，全放行会冲出决斗距离")]
         public float comboMaxAdvance = 0.20f;
 
+        [Tooltip("连砍/三联期间允许离地的最大高度（米）。片段的根 Y 会抬高身体，放太开人会飘在空中")]
+        public float comboMaxRise = 0.03f;
+
         [Tooltip("连砍/三联/受击时，把朝向快速拉回正前方（面向敌人）的速度，度/秒。0 = 不拉")]
         public float facingReturnSpeed = 1440f;
 
         /// <summary>
         /// 这些状态下把朝向拉回正前方。
-        /// 为什么需要：单刀是旋身斩（会转到 147°），连砍接缝会把"接上那一刻的朝向"固定下来，
-        /// 于是按键时机不同 → 连段期间的朝向就不同，甚至背对敌人。
-        /// 连段期间不拉回来的话，朝向会成为随机值。
+        /// 只针对**连砍/三联**：它们是从单刀中途接上的，接缝会把那一刻的朝向固定住。
+        /// 受击/格挡受击是"从头播到尾"的片段，根旋转会自己回到 0，不能强行扳正
+        /// （扳正会盖掉挨打时自然的转身/踉跄，看起来像瞬间转头）。
         /// </summary>
         bool ShouldHomeFacing()
         {
-            return IsComboState() || IsHitState()
-                || currentState == guardHitStateL || currentState == guardHitStateR;
+            return IsComboState();
         }
 
         void HomeFacing()
@@ -487,10 +489,16 @@ namespace Duel
                     changed = true;
                 }
 
-                // Y 轴：连段期间放行（腿的屈伸起伏），其他状态慢慢回正防止陷进地里
-                if (!inCombo && Mathf.Abs(p.y - bodyHomeLocalPosition.y) > 0.002f)
+                // Y 轴：连段期间只允许极小的起伏（±comboMaxRise），超出就拉回地面，
+                // 否则片段把身体抬高后人会"飘在空中"；其他状态慢慢回正防止陷进地里
+                float yOffset = p.y - bodyHomeLocalPosition.y;
+                float yLimit = inCombo ? Mathf.Max(0f, comboMaxRise) : 0f;
+                if (Mathf.Abs(yOffset) > yLimit + 0.002f)
                 {
-                    p.y = Mathf.MoveTowards(p.y, bodyHomeLocalPosition.y, driftReturnSpeed * Time.deltaTime);
+                    float targetY = bodyHomeLocalPosition.y + Mathf.Sign(yOffset) * yLimit;
+                    // 连段/受击时快速拉回，避免"人浮起来"；待机的轻微起伏才用慢速
+                    float speed = (inCombo || IsHitState()) ? hardReturnSpeed : driftReturnSpeed;
+                    p.y = Mathf.MoveTowards(p.y, targetY, speed * Time.deltaTime);
                     changed = true;
                 }
 

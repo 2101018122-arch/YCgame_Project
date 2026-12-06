@@ -906,8 +906,10 @@ namespace Duel.EditorTools
 
             // 过滤掉手腕/手指/面部曲线：主角手里绑着剑，手腕动了剑就变形
             AnimationClip idleClip = FilteredClip("Assets/Models/Anims/WarriorIdle_Fencer.fbx", "PlayerIdle", false);
-            AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL", false, true, false);
-            AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR", false, true, false);
+            // 受击：保留根旋转（这两段是"从头播到尾"，根旋转累计会自己回到 0，
+            //   不需要像连段那样剥掉——剥了反而丢掉挨打时自然的转身/踉跄）
+            AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL", false, true);
+            AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR", false, true);
             // ★ 攻击动作：用制作人给的「男骑士左斩 / 右斩」（各 1.2s，与男圣骑士模型配套）
             AnimationClip slashLClip = FilteredClip("Assets/Models/Anims/PaladinSlashL.fbx", "PlayerSlashL");
             if (slashLClip == null) slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Spin.fbx", "PlayerSlashL_Spin");
