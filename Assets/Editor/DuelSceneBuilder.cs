@@ -455,6 +455,11 @@ namespace Duel.EditorTools
             rig.idleState = "Idle";
             // 拼刀扭身用的骨骼：Spine2 下面挂着双肩/双臂/脖子，扭它等于上半身整体被磕开
             rig.torsoTwistBone = FindBone(animator.transform, "Spine2");
+            // 拼刀扭身数值（每次构建都固化，避免场景里残留旧值）
+            rig.torsoTwistAngle = 60f;
+            rig.torsoTwistInTime = 0.08f;
+            rig.torsoTwistHoldTime = 0.12f;
+            rig.torsoTwistOutTime = 0.6f;
             // 左劈砍接上；右劈砍仍暂时关闭
             rig.attackStateL = slashClip != null ? "SlashL" : string.Empty;
             rig.attackStateR = slashRightClip != null ? "SlashR" : string.Empty;

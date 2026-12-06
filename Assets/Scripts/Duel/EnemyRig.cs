@@ -77,7 +77,7 @@ namespace Duel
         [Tooltip("扭身用的骨骼（构建器写入 Spine2；空则不起作用）")]
         public Transform torsoTwistBone;
         [Tooltip("扭转角度（度）")]
-        public float torsoTwistAngle = 30f;
+        public float torsoTwistAngle = 60f;
         [Tooltip("扭向左边时的符号：1 或 -1，拨错了就能反方向")]
         public float torsoTwistSignForLeft = 1f;
         [Tooltip("弹入时长（秒）：被磕开的那一下要快")]
@@ -85,7 +85,7 @@ namespace Duel
         [Tooltip("保持时长（秒）")]
         public float torsoTwistHoldTime = 0.12f;
         [Tooltip("回正时长（秒）：僵直期间慢慢回正")]
-        public float torsoTwistOutTime = 0.35f;
+        public float torsoTwistOutTime = 0.6f;
 
         [Header("状态时长（构建器写入：状态名 → 片段秒数）")]
         public string[] stateNames = new string[0];
