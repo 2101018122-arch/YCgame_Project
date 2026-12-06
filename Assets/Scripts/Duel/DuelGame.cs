@@ -82,6 +82,7 @@ namespace Duel
         float staggerMs;
         float hitstopEndUnscaled;
         bool hitStopActive;
+        bool hitStopFreezePlayer = true;   // 本次顿帧（hit stop）是否也冻主角
         float playerSpeedBefore = 1f;
         float enemySpeedBefore = 1f;
         float bannerUntilUnscaled;
@@ -108,7 +109,7 @@ namespace Duel
             {
                 // 每帧重申冻结：EnemyRig 在别处会自己改 animator.speed，
                 // 不重新压 0 的话敌人动画会被它的状态机顶掉
-                if (armsRig != null && armsRig.animator != null) armsRig.animator.speed = 0f;
+                if (hitStopFreezePlayer && armsRig != null && armsRig.animator != null) armsRig.animator.speed = 0f;
                 if (enemyRig != null)
                 {
                     enemyRig.animationFrozen = true;
@@ -118,6 +119,7 @@ namespace Duel
             else if (hitStopActive)
             {
                 hitStopActive = false;
+                hitStopFreezePlayer = true;
                 if (armsRig != null && armsRig.animator != null) armsRig.animator.speed = playerSpeedBefore;
                 if (enemyRig != null)
                 {
@@ -175,23 +177,47 @@ namespace Duel
         /// </summary>
         void HitStop(float seconds)
         {
+            HitStopInternal(seconds, true);
+        }
+
+        /// <summary>
+        /// 只冻敌人的顿帧（hit stop）：主角攻击命中时用。
+        /// 打击感体现在"敌人被打住"上，主角自己的挥砍继续播完，不卡。
+        /// </summary>
+        void HitStopEnemy(float seconds)
+        {
+            HitStopInternal(seconds, false);
+        }
+
+        void HitStopInternal(float seconds, bool freezePlayer)
+        {
             if (seconds <= 0f) return;
 
-            if (!hitStopActive)
+            // 只有"真的还在冻结中"才算延长；上一次已过期（哪怕 Update 还没清理）就当作全新一次，
+            // 否则会沿用上一次的 hitStopFreezePlayer，出现"只想冻敌人却把主角也冻了"。
+            bool extending = hitStopActive && Time.unscaledTime < hitstopEndUnscaled;
+
+            if (!extending)
             {
                 hitStopActive = true;
-                // 记住当前速度，结束恢复；动作计时顺延，别让招式被"吃掉"这零点几秒
-                if (armsRig != null)
-                {
-                    if (armsRig.animator != null) playerSpeedBefore = armsRig.animator.speed;
-                    armsRig.ExtendActionBy(seconds);
-                }
-                if (enemyRig != null)
-                {
-                    if (enemyRig.modelAnimator != null) enemySpeedBefore = enemyRig.modelAnimator.speed;
-                    enemyRig.ExtendActionBy(seconds);
-                }
+                hitStopFreezePlayer = freezePlayer;   // 本次是否连主角一起冻
+
+                // 记住当前速度用于恢复；读到 0 说明是上一次冻结的残留，退回 1
+                playerSpeedBefore = (armsRig != null && armsRig.animator != null && armsRig.animator.speed > 0.01f)
+                    ? armsRig.animator.speed : 1f;
+                enemySpeedBefore = (enemyRig != null && enemyRig.modelAnimator != null && enemyRig.modelAnimator.speed > 0.01f)
+                    ? enemyRig.modelAnimator.speed : 1f;
+
+                // 动作计时顺延，别让招式被"吃掉"这零点几秒
+                if (armsRig != null && freezePlayer) armsRig.ExtendActionBy(seconds);
+                if (enemyRig != null) enemyRig.ExtendActionBy(seconds);
             }
+            else if (freezePlayer)
+            {
+                // 已在冻结中：只能从"只冻敌人"升级为"双方都冻"，不能降级
+                hitStopFreezePlayer = true;
+            }
+
             hitstopEndUnscaled = Mathf.Max(hitstopEndUnscaled, Time.unscaledTime + seconds);
         }
 
@@ -377,7 +403,7 @@ namespace Duel
                     bool exposed = State == EnemyState.Stagger || State == EnemyState.Recover;
                     int dmg = exposed ? card.Damage : DuelData.JsRound(card.Damage * 0.5f);
                     DamageEnemy(dmg, exposed, dir);
-                    HitStop(HitStopSecondsForDamage(dmg));   // ★ 修 bug：敌人非抬手时被打也要顿帧（hit stop）
+                    HitStopEnemy(HitStopSecondsForDamage(dmg));   // 主角命中：给敌人一顿（主角自身的挥砍不卡）
                     if (armsRig != null) armsRig.PlayAction(card.Kind, dir);
                     if (cardHand != null) cardHand.PlayCard(dir);
                 }
@@ -552,7 +578,10 @@ namespace Duel
             else if (kind == "clash") stopSeconds = HitStopSecondsForDamage(Mathf.Abs(clashDiff));
             else if (kind == "trade") stopSeconds = HitStopSecondsForDamage(DuelData.EnemyPower);
             else stopSeconds = HitStopSecondsForDamage(0f);
-            HitStop(stopSeconds);
+
+            // 主角在主动攻击（对拼/换伤）→ 只冻敌人；格挡/挨打 → 双方都冻
+            if (kind == "clash" || kind == "trade") HitStopEnemy(stopSeconds);
+            else HitStop(stopSeconds);
 
             if (stagger > StatsBestStagger) StatsBestStagger = stagger;
             if (stagger > 0) Banner("僵直 " + stagger + "ms");
