@@ -227,6 +227,11 @@ namespace Duel
         const float HintHeight = 0.0126f;
         const float CostHeight = 0.0185f;
 
+        // ★ 收敛判定：误差 <2% 就算到位；最多跑 10 帧兜底（原来固定 3 帧，
+        //   卡牌连续 SetCard 时会在收敛途中被强行结束，字号停在错误的 77%）。
+        const float FitTolerance = 0.02f;
+        const int MaxFitPasses = 10;
+
         bool fitPending;
         int fitPassCount;
 
@@ -235,26 +240,34 @@ namespace Duel
             if (!fitPending) return;
 
             fitPassCount++;
-            FitPass(nameText, NameHeight);
-            FitPass(valueText, ValueHeight);
-            FitPass(hintText, HintHeight);
-            FitPass(costText, CostHeight);
+            bool done = true;
+            done &= FitPass(nameText, NameHeight);
+            done &= FitPass(valueText, ValueHeight);
+            done &= FitPass(hintText, HintHeight);
+            done &= FitPass(costText, CostHeight);
 
-            // 高度与 characterSize 成正比，一帧就能收敛，多跑两帧兜底
-            if (fitPassCount >= 3) fitPending = false;
+            if (done || fitPassCount >= MaxFitPasses) fitPending = false;
         }
 
-        static void FitPass(TextMesh text, float targetHeight)
+        /// <summary>返回 true 表示这一项已经到位（或无需调整）。</summary>
+        static bool FitPass(TextMesh text, float targetHeight)
         {
-            if (text == null) return;
+            if (text == null) return true;
+            // 空文字没有意义：此时 renderer.bounds 可能还是上一张卡的残留，
+            // 拿它算比例会把字号算歪
+            if (string.IsNullOrEmpty(text.text)) return true;
 
             Renderer renderer = text.GetComponent<Renderer>();
-            if (renderer == null) return;
+            if (renderer == null) return true;
 
             float height = renderer.bounds.size.y;
-            if (height <= 0.0001f) return;   // 空文字 / 还没生成网格，跳过
+            if (height <= 0.0001f) return true;   // 还没生成网格，下帧再看
 
-            text.characterSize = Mathf.Clamp(text.characterSize * targetHeight / height, 0.0005f, 0.2f);
+            float ratio = targetHeight / height;
+            if (Mathf.Abs(ratio - 1f) <= FitTolerance) return true;
+
+            text.characterSize = Mathf.Clamp(text.characterSize * ratio, 0.0005f, 0.2f);
+            return false;
         }
     }
 }

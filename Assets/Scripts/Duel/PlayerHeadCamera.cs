@@ -276,7 +276,7 @@ namespace Duel
                     {
                         Quaternion look = Quaternion.LookRotation(dir.normalized, Vector3.up);
                         // 局内可调的俯仰微调（正数 = 抬头）
-                        look *= Quaternion.Euler(-DevCheats.CameraPitch, 0f, 0f);
+                        look *= Quaternion.Euler(-DevCheats.CameraPitch, DevCheats.CameraYaw, 0f);
                         // 受击偏转：绕世界 Y 轴甩一下（正角度 = 画面往左转）
                         if (Mathf.Abs(hitYaw) > 0.0001f)
                             look = Quaternion.AngleAxis(hitYaw, Vector3.up) * look;

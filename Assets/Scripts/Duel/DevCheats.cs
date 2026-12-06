@@ -20,6 +20,8 @@ namespace Duel
         public static float PlayerModelYaw;
         /// <summary>镜头俯仰微调（度），正数 = 抬头</summary>
         public static float CameraPitch;
+        /// <summary>镜头左右转微调（度），正数 = 往右转</summary>
+        public static float CameraYaw;
 
         /// <summary>
         /// 主角镜头前后偏移（米），正数 = 往前探。0 表示"用默认值"。
@@ -34,6 +36,8 @@ namespace Duel
         public float pitchSpeed = 25f;
         [Tooltip("俯仰的上下限（度）")]
         public float pitchLimit = 45f;
+        [Tooltip("左右转的上下限（度）")]
+        public float yawLimit = 60f;
 
         /// <summary>这两种视角下要藏起第一人称手牌</summary>
         public static bool HideHandCards { get { return ThirdPersonCamera || EnemyCamera; } }
@@ -65,6 +69,7 @@ namespace Duel
             EnemyCamera = false;
             PlayerModelYaw = 0f;
             CameraPitch = 0f;
+            CameraYaw = 0f;
             CameraForwardOffset = PlayerHeadCamera.DefaultOffsetZ;
         }
 
@@ -97,7 +102,7 @@ namespace Duel
             ThirdPersonCamera = GUILayout.Toggle(ThirdPersonCamera, " 第三人称俯视（看主角动画）");
             EnemyCamera = GUILayout.Toggle(EnemyCamera, " 敌人视角（从敌人看主角）");
 
-            // ---------------- 镜头俯仰 ----------------
+            // ---------------- 镜头 ----------------
             GUILayout.Space(6);
             GUILayout.Label("—— 镜头 ——");
             GUILayout.Label("俯仰：" + CameraPitch.ToString("F0") + " 度   (PageUp/PageDown)");
@@ -106,6 +111,17 @@ namespace Duel
             if (GUILayout.Button("-5")) CameraPitch -= 5f;
             if (GUILayout.Button("归零")) CameraPitch = 0f;
             if (GUILayout.Button("+5")) CameraPitch += 5f;
+            GUILayout.EndHorizontal();
+
+            // ---------------- 镜头左右 ----------------
+            GUILayout.Space(6);
+            GUILayout.Label("—— 镜头左右 ——");
+            GUILayout.Label("左右：" + CameraYaw.ToString("F0") + " 度（正 = 往右转）");
+            CameraYaw = GUILayout.HorizontalSlider(CameraYaw, -yawLimit, yawLimit);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("-5")) CameraYaw -= 5f;
+            if (GUILayout.Button("归零")) CameraYaw = 0f;
+            if (GUILayout.Button("+5")) CameraYaw += 5f;
             GUILayout.EndHorizontal();
 
             // ---------------- 主角朝向 ----------------
