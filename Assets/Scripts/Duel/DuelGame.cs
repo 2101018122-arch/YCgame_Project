@@ -50,7 +50,7 @@ namespace Duel
         [Header("连砍 / 三联砍")]
         [Tooltip("连砍两刀：两个判定时刻（秒，从连砍动画开始算）。实测剑尖速度峰值")]
         public float comboContact1L = 0.42f;
-        public float comboContact2L = 0.910f;
+        public float comboContact2L = 0.905f;
         public float comboContact1R = 0.50f;
         public float comboContact2R = 0.860f;
         [Tooltip("连砍第二刀的伤害倍率")]

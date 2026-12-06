@@ -120,9 +120,9 @@ namespace Duel.EditorTools
                 game.playerContactTimeR = 0.465f;
                 // 主角攻击命中时，主角自己的挥砍也顿帧（命中瞬间双方一起定住）
                 game.playerAttackFreezesSelf = true;
-                // 连砍两刀的两个判定时刻（左 425/910ms，右 465/860ms）
+                // 连砍两刀的两个判定时刻（左 425/905ms，右 465/860ms）
                 game.comboContact1L = 0.42f;
-                game.comboContact2L = 0.910f;
+                game.comboContact2L = 0.905f;
                 game.comboContact1R = 0.50f;
                 game.comboContact2R = 0.860f;
                 game.comboSecondHitMultiplier = 1.2f;
