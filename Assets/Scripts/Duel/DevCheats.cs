@@ -21,6 +21,12 @@ namespace Duel
         /// <summary>镜头俯仰微调（度），正数 = 抬头</summary>
         public static float CameraPitch;
 
+        /// <summary>
+        /// 主角镜头前后偏移（米），正数 = 往前探。0 表示"用默认值"。
+        /// PlayerHeadCamera 每帧读它写进 offset.z。
+        /// </summary>
+        public static float CameraForwardOffset;
+
         [Tooltip("俯仰调节的按键：上=抬头，下=低头")]
         public KeyCode pitchUpKey = KeyCode.PageUp;
         public KeyCode pitchDownKey = KeyCode.PageDown;
@@ -59,6 +65,7 @@ namespace Duel
             EnemyCamera = false;
             PlayerModelYaw = 0f;
             CameraPitch = 0f;
+            CameraForwardOffset = PlayerHeadCamera.DefaultOffsetZ;
         }
 
         void Update()
@@ -110,6 +117,18 @@ namespace Duel
             if (GUILayout.Button("-15")) PlayerModelYaw -= 15f;
             if (GUILayout.Button("归零")) PlayerModelYaw = 0f;
             if (GUILayout.Button("+15")) PlayerModelYaw += 15f;
+            GUILayout.EndHorizontal();
+
+            // ---------------- 主角镜头前后 ----------------
+            if (CameraForwardOffset == 0f) CameraForwardOffset = PlayerHeadCamera.DefaultOffsetZ;
+            GUILayout.Space(6);
+            GUILayout.Label("—— 主角镜头前后 ——");
+            GUILayout.Label("前后：" + CameraForwardOffset.ToString("F2") + " m（正 = 往前探）");
+            CameraForwardOffset = GUILayout.HorizontalSlider(CameraForwardOffset, -0.60f, 0.60f);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("-0.1")) CameraForwardOffset -= 0.1f;
+            if (GUILayout.Button("默认")) CameraForwardOffset = PlayerHeadCamera.DefaultOffsetZ;
+            if (GUILayout.Button("+0.1")) CameraForwardOffset += 0.1f;
             GUILayout.EndHorizontal();
 
             GUILayout.Space(10);
