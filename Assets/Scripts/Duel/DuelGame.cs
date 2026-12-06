@@ -199,26 +199,38 @@ namespace Duel
 
         /// <summary>
         /// 按实际伤害选档（制作人 2026-12-06 定）：
-        ///   伤害 ≤ 8   → 150ms（含 0 伤害的完美格挡/普通格挡/对拼平手）
+        ///   伤害 ≤ 8   → 150ms（含 0 伤害的普通格挡/对拼平手）
         ///   9 ~ 19      → 175ms
         ///   ≥ 20        → 200ms
         /// 面板里选了预设档位时，预设优先（用于快速试手感）。
         /// </summary>
         float HitStopSecondsForDamage(float damage)
         {
-            if (DevCheats.HitStopPreset > 0)
-            {
-                switch (DevCheats.HitStopPreset)
-                {
-                    case 1: return hitStopLightMs / 1000f;
-                    case 2: return hitStopMediumMs / 1000f;
-                    case 3: return hitStopHeavyMs / 1000f;
-                }
-            }
+            float preset = PresetHitStopSeconds();
+            if (preset > 0f) return preset;
 
             if (damage <= lowDamageCap) return hitStopLightMs / 1000f;
             if (damage >= highDamageMin) return hitStopHeavyMs / 1000f;
             return hitStopMediumMs / 1000f;
+        }
+
+        /// <summary>固定档位（不看伤害），但仍尊重面板预设。用于完美格挡这类"指定时长"的判定。</summary>
+        float HitStopSecondsFixed(float milliseconds)
+        {
+            float preset = PresetHitStopSeconds();
+            return preset > 0f ? preset : milliseconds / 1000f;
+        }
+
+        /// <summary>面板选了预设档位就返回对应秒数，否则返回 -1 表示"按规则自己算"。</summary>
+        float PresetHitStopSeconds()
+        {
+            switch (DevCheats.HitStopPreset)
+            {
+                case 1: return hitStopLightMs / 1000f;
+                case 2: return hitStopMediumMs / 1000f;
+                case 3: return hitStopHeavyMs / 1000f;
+            }
+            return -1f;
         }
 
         float TargetScale()
@@ -543,15 +555,23 @@ namespace Duel
             WhiteFlash = Mathf.Max(WhiteFlash, 0.16f);
             ShakeAmount = Mathf.Max(ShakeAmount, 9f);
 
-            // 按"这次判定的实际伤害"分档顿帧（hit stop），以实际掉血判定：
-            //   对拼：|clashDiff|（平手=0 → 150）
-            //   换伤：玩家吃敌人攻击力
-            //   格挡：完美/普通格挡 0 → 150；破防 = -guardBlocked
-            float stopDamage = 0f;
-            if (kind == "clash") stopDamage = Mathf.Abs(clashDiff);
-            else if (kind == "trade") stopDamage = DuelData.EnemyPower;
-            else if (kind == "guard") stopDamage = guardBlocked < 0 ? -guardBlocked : 0f;
-            HitStop(HitStopSecondsForDamage(stopDamage));
+            // 顿帧（hit stop）时长（制作人 2026-12-06 定）：
+            //   完美格挡：固定 175ms（压制得最干净，砸得最实）
+            //   普通格挡：0 伤害 → 150ms
+            //   破防：按玩家实际掉血分档
+            //   对拼：|clashDiff|（平手 = 0 → 150ms）
+            //   换伤：玩家吃敌人攻击力 → 按该值分档
+            float stopSeconds;
+            if (kind == "guard")
+            {
+                if (DuelData.EnemyPower <= card.Damage) stopSeconds = HitStopSecondsFixed(hitStopMediumMs);   // 完美格挡 175ms
+                else if (guardBlocked < 0) stopSeconds = HitStopSecondsForDamage(-guardBlocked);              // 破防
+                else stopSeconds = HitStopSecondsForDamage(0f);                                              // 普通格挡 150ms
+            }
+            else if (kind == "clash") stopSeconds = HitStopSecondsForDamage(Mathf.Abs(clashDiff));
+            else if (kind == "trade") stopSeconds = HitStopSecondsForDamage(DuelData.EnemyPower);
+            else stopSeconds = HitStopSecondsForDamage(0f);
+            HitStop(stopSeconds);
 
             if (stagger > StatsBestStagger) StatsBestStagger = stagger;
             if (stagger > 0) Banner("僵直 " + stagger + "ms");
