@@ -50,7 +50,9 @@ namespace Duel
         public float baseYaw = 45f;
 
         [Header("根运动限位")]
-        [Tooltip("动画根运动会让身体挪开；离原位超过这个距离就开始往回拉")]
+        [Tooltip("钉死主角的轴：位置和朝向都不让根运动带走。摄像机挂在头骨上，钉住后镜头不会再被整体位移/转身拖着晃")]
+        public bool pinBodyInPlace = true;
+        [Tooltip("动画根运动会让身体挪开；离原位超过这个距离就开始往回拉（未钉死时生效）")]
         public float maxDrift = 0.25f;
         [Tooltip("轻微超距时的拉回速度（米/秒）")]
         public float driftReturnSpeed = 0.4f;
@@ -58,6 +60,16 @@ namespace Duel
         public float hardReturnSpeed = 3f;
         [Tooltip("待机时把动作累积的转体缓慢拉回基准（度/秒），0 = 不拉回")]
         public float returnYawSpeed = 90f;
+
+        [Header("动作过渡（切段不硬切，避免抽帧感）")]
+        [Tooltip("回到待机的淡入时间（秒）")]
+        public float blendToIdle = 0.15f;
+        [Tooltip("进入攻击/防御动作的淡入时间（秒）")]
+        public float blendToAction = 0.1f;
+        [Tooltip("进入受击/防御受击的淡入时间（秒），要快")]
+        public float blendToHit = 0.05f;
+        [Tooltip("死亡的淡入时间（秒）")]
+        public float blendToDeath = 0.1f;
 
         Vector3 homeLocalPosition;
         [Tooltip("模型原点位置（构建器写入；不要靠 Start 抓，那时可能已被动画改过）")]
@@ -111,7 +123,7 @@ namespace Duel
             if (dead) return;
             if (!force && currentState == idleState) return;
 
-            animator.Play(idleState, 0, 0f);
+            animator.CrossFadeInFixedTime(idleState, Mathf.Max(0.01f, blendToIdle), 0, 0f);
             currentState = idleState;
             actionEndTime = 0f;
             idleRestartTime = Time.time + Mathf.Max(0.1f, GetClipLength(idleState));
@@ -127,7 +139,7 @@ namespace Duel
 
             string state = (dir == 'L') ? hitStateL : hitStateR;
             if (string.IsNullOrEmpty(state)) return;
-            animator.Play(state, 0, 0f);
+            animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToHit), 0, 0f);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
         }
@@ -144,7 +156,7 @@ namespace Duel
             if (string.IsNullOrEmpty(state)) state = (dir == 'L') ? guardStateL : guardStateR;
             if (string.IsNullOrEmpty(state)) return;
 
-            animator.Play(state, 0, 0f);
+            animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToHit), 0, 0f);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
         }
@@ -166,7 +178,7 @@ namespace Duel
             //   上一刀没播完时的根运动残留会被带进新动作，连打几张牌人就"乱串"。
             ResetBodyToHome();
 
-            animator.Play(state, 0, 0f);
+            animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToAction), 0, 0f);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
 
@@ -199,7 +211,7 @@ namespace Duel
 
             dead = true;
             ResetBodyToHome();
-            animator.Play(deathState, 0, 0f);
+            animator.CrossFadeInFixedTime(deathState, Mathf.Max(0.01f, blendToDeath), 0, 0f);
             currentState = deathState;
             actionEndTime = 0f;      // 不自动回待机
             idleRestartTime = 0f;
@@ -257,6 +269,15 @@ namespace Duel
 
             // 死亡姿态交给动画自己，不做限位（否则会把倒地动作顶回去）
             if (dead) return;
+
+            // ★ 钉死主角的轴：位置和朝向都不让根运动带走。
+            //   摄像机挂在头骨上，身体一动镜头就跟着晃——钉住之后镜头只跟头部动画，不再被整体位移/转身拖走。
+            if (pinBodyInPlace)
+            {
+                body.localPosition = bodyHomeLocalPosition;
+                body.localRotation = Quaternion.identity;
+                return;
+            }
 
             // ★ 位置限位要作用在"根运动真正驱动的节点"上（Animator 所在的那个），
             //   否则限位形同虚设——被打几下就会被推出战场。
