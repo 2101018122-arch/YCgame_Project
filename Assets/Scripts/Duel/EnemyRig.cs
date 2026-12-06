@@ -495,6 +495,16 @@ namespace Duel
                 if (!deathPlayed)
                 {
                     deathPlayed = true;
+                    // ★ 死之前先立即归位：敌人可能正在挥砍（有 Root Motion 的位移/旋转），
+                    //   不归位的话会从"半空中/悬空姿势"直接倒地。
+                    ResetToHome();
+                    homeBlending = false;   // 死亡要立刻钉回原位，不要平滑插值
+                    if (modelHomeSaved)
+                    {
+                        modelAnimator.transform.localPosition = modelHomeLocalPos;
+                        modelAnimator.transform.localRotation = modelHomeLocalRot;
+                    }
+                    currentModelState = deathState;
                     // 死亡也开 Root Motion：倒地的转身/位移由动画驱动
                     modelAnimator.applyRootMotion = true;
                     PlayModelState(deathState, false);

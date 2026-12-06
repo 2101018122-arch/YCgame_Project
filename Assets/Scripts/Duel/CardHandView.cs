@@ -29,7 +29,7 @@ namespace Duel
         static readonly Vector3 NextEuler = new Vector3(60f, 0f, 0f);
         static readonly Vector3 ThirdEuler = new Vector3(60f, 0f, 0f);
 
-        const float CurrentScale = 0.74f;
+        public const float CurrentScale = 0.74f;
         const float NextScale = 0.74f;
         const float ThirdScale = 0.74f;
 

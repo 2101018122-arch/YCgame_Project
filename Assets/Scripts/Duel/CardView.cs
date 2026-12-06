@@ -177,6 +177,14 @@ namespace Duel
             SetTextRenderer(valueText, visible);
             SetTextRenderer(hintText, visible);
             SetTextRenderer(costText, visible);
+
+            // ★ 文字重新可见时重新自适应一次：渲染器关闭期间量不到真实高度，
+            //   必须等可见后补算，否则这张牌升到最上面时会用错误的字号显示。
+            if (visible)
+            {
+                fitPending = true;
+                fitPassCount = 0;
+            }
         }
 
         static void SetTextRenderer(TextMesh text, bool visible)
@@ -253,17 +261,23 @@ namespace Duel
         static bool FitPass(TextMesh text, float targetHeight)
         {
             if (text == null) return true;
-            // 空文字没有意义：此时 renderer.bounds 可能还是上一张卡的残留，
-            // 拿它算比例会把字号算歪
+            // 空文字没有意义：此时包围盒可能还是上一张卡的残留
             if (string.IsNullOrEmpty(text.text)) return true;
 
+            // ★ 渲染器关闭时绝对不能调字号：
+            //   TextMesh 在渲染器关闭时不会重建网格，拿不到真实高度。
+            //   等文字重新可见时由 SetTextVisible 重新触发一次自适应。
             Renderer renderer = text.GetComponent<Renderer>();
-            if (renderer == null) return true;
+            if (renderer == null || !renderer.enabled) return true;
 
-            float height = renderer.bounds.size.y;
-            if (height <= 0.0001f) return true;   // 还没生成网格，下帧再看
+            // ★ 用【本地】包围盒 + 卡牌落地缩放来算，完全不看当前世界缩放。
+            //   否则升牌动画途中（卡牌正在被插值缩放）量到的是中间值，
+            //   落到 0.74 之后文字就会偏大/偏小。
+            float localHeight = renderer.localBounds.size.y;
+            if (localHeight <= 0.00001f) return true;   // 网格还没生成，下帧再看
 
-            float ratio = targetHeight / height;
+            float localTarget = targetHeight / Mathf.Max(0.0001f, CardHandView.CurrentScale);
+            float ratio = localTarget / localHeight;
             if (Mathf.Abs(ratio - 1f) <= FitTolerance) return true;
 
             text.characterSize = Mathf.Clamp(text.characterSize * ratio, 0.0005f, 0.2f);

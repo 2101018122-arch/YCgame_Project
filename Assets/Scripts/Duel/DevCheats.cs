@@ -38,8 +38,8 @@ namespace Duel
         /// <summary>是否正在调试判定时机（关掉就清空覆盖，用默认值）</summary>
         public static bool PlayerContactDebug;
         /// <summary>默认值（用于「恢复默认」按钮）</summary>
-        public const float DefaultPlayerContactL = 0.55f;
-        public const float DefaultPlayerContactR = 0.42f;
+        public const float DefaultPlayerContactL = 0.42f;
+        public const float DefaultPlayerContactR = 0.47f;
 
         DuelGame cachedGame;
 
