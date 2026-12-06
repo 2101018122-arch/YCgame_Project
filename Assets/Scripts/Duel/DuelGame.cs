@@ -40,10 +40,10 @@ namespace Duel
         public float maxEnemyReactionDelayMs = 0f;
 
         [Header("主角攻击判定时机")]
-        [Tooltip("左斩：从出招到剑尖接近敌人（结算伤害）的延迟秒数。实测右剑尖前伸峰值在 0.60s")]
-        public float playerContactTimeL = 0.60f;
-        [Tooltip("右斩：从出招到剑尖接近敌人（结算伤害）的延迟秒数。实测右剑尖前伸峰值在 0.47s")]
-        public float playerContactTimeR = 0.47f;
+        [Tooltip("左斩：从出招到剑尖接近敌人（结算伤害）的延迟秒数。实测 0.60s，制作人要求再提早 50ms")]
+        public float playerContactTimeL = 0.55f;
+        [Tooltip("右斩：从出招到剑尖接近敌人（结算伤害）的延迟秒数。实测 0.47s，制作人要求再提早 50ms")]
+        public float playerContactTimeR = 0.42f;
 
         // ---------------- 只读状态（视图每帧读取） ----------------
         public RunPhase Phase { get; private set; }
@@ -108,6 +108,8 @@ namespace Duel
         int pendingPlayerDamage;
         bool pendingPlayerCrit;
         char pendingPlayerDir;
+        bool pendingPlayerFreezeBoth;   // true = 双方都冻（相杀）；false = 只冻敌人（直接攻击）
+        bool pendingPlayerPlayHitAnim;  // true = 播敌人受击动画（直接攻击）；false = 不播（相杀，敌人继续砍）
 
         // ---- 敌人受击反应延迟 ----
         // 敌人被打中时不立刻播受击，而是让它把攻击动画再播一小段（最多 maxEnemyReactionDelayMs），
@@ -157,14 +159,15 @@ namespace Duel
                 }
             }
 
-            // ---- 主角攻击判定延迟：剑尖接近敌人时才结算伤害 + 顿帧敌人 ----
+            // ---- 主角攻击判定延迟：剑尖接近敌人时才结算伤害 + 顿帧 ----
             if (pendingPlayerHitActive && Time.unscaledTime >= pendingPlayerHitAtUnscaled)
             {
                 pendingPlayerHitActive = false;
                 if (Phase == RunPhase.Fight)
                 {
-                    DamageEnemy(pendingPlayerDamage, pendingPlayerCrit, pendingPlayerDir);
-                    HitStopEnemy(HitStopSecondsForDamage(pendingPlayerDamage));
+                    DamageEnemy(pendingPlayerDamage, pendingPlayerCrit, pendingPlayerDir, pendingPlayerPlayHitAnim);
+                    if (pendingPlayerFreezeBoth) HitStop(HitStopSecondsForDamage(pendingPlayerDamage));
+                    else HitStopEnemy(HitStopSecondsForDamage(pendingPlayerDamage));
                     frozen = Time.unscaledTime < hitstopEndUnscaled;
                 }
             }
@@ -330,19 +333,22 @@ namespace Duel
 
         /// <summary>
         /// 延迟主角攻击的结算：出招后先让挥砍动画播到"剑尖接近敌人"，
-        /// 到点才 DamageEnemy + 只冻敌人的顿帧。主角自己的挥砍继续播完，不卡。
+        /// 到点才 DamageEnemy + 顿帧。
         /// </summary>
-        void SchedulePlayerHit(int damage, bool crit, char dir)
+        void SchedulePlayerHit(int damage, bool crit, char dir, bool freezeBoth = false, bool playHitAnim = true)
         {
             pendingPlayerDamage = damage;
             pendingPlayerCrit = crit;
             pendingPlayerDir = dir;
+            pendingPlayerFreezeBoth = freezeBoth;
+            pendingPlayerPlayHitAnim = playHitAnim;
 
             float delay = dir == 'L' ? playerContactTimeL : playerContactTimeR;
             if (delay <= 0f)
             {
-                DamageEnemy(damage, crit, dir);
-                HitStopEnemy(HitStopSecondsForDamage(damage));
+                DamageEnemy(damage, crit, dir, playHitAnim);
+                if (freezeBoth) HitStop(HitStopSecondsForDamage(damage));
+                else HitStopEnemy(HitStopSecondsForDamage(damage));
                 return;
             }
 
@@ -711,14 +717,13 @@ namespace Duel
             if (kind == "trade")
             {
                 // ★ 相杀（制作人 2026-12-06 定）：两把刀**分别**落下，不是同时结算。
-                //   ① 按键瞬间 = 主角的刀先到：敌人吃伤害（不播受击、不中断）+ 立刻冻帧
+                //   ① 主角的刀：延迟到剑尖接触敌人时结算（不播受击、不中断）+ 双方冻帧
                 //   ② 过 remaining 毫秒 = 敌人的刀砍到主角：玩家才吃伤害 + 再一次冻帧
                 tradedThisWindup = true;      // 让 Windup 结束时不再重复结算这一刀
                 Answered = true;              // 这一刀已经接过招，别再吃牌
 
-                // ① 主角这一刀
-                DamageEnemy(card.Damage, true, dir, false);
-                HitStop(HitStopSecondsForDamage(card.Damage));
+                // ① 主角这一刀：延迟到剑尖接触
+                SchedulePlayerHit(card.Damage, true, dir, freezeBoth: true, playHitAnim: false);
 
                 // ② 敌人这一刀，排到接触时刻
                 pendingTradeHitActive = true;
@@ -728,12 +733,14 @@ namespace Duel
             else if (enemyWillBeHit)
             {
                 // ★ 延迟敌人反应（制作人 2026-12-06 定）：
-                //   敌人先继续把攻击动画播一段（最多 maxEnemyReactionDelayMs），
-                //   到"刀锋接触"的时刻才冻帧 —— 冻在攻击姿势上，冻帧结束才播受击动画。
+                //   敌人先继续把攻击动画播一段，到"刀锋接触"的时刻才冻帧 —— 冻在攻击姿势上，冻帧结束才播受击动画。
                 int enemyDmg = 0;
                 if (kind == "clash") enemyDmg = clashDiff;
 
-                float delay = Mathf.Min(remaining / 1000f, Mathf.Max(0f, maxEnemyReactionDelayMs) / 1000f);
+                // 对拼：延迟到剑尖接触敌人（和直接攻击一致）；格挡：仍然立即（举盾即挡）
+                float delay;
+                if (kind == "clash") delay = dir == 'L' ? playerContactTimeL : playerContactTimeR;
+                else delay = Mathf.Min(remaining / 1000f, Mathf.Max(0f, maxEnemyReactionDelayMs) / 1000f);
 
                 // 玩家侧反应立刻播（防御受击）
                 if (kind == "guard" && armsRig != null) armsRig.PlayGuardImpact(dir);

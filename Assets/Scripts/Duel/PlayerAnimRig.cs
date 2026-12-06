@@ -156,8 +156,8 @@ namespace Duel
             if (animator == null) return;
             if (dead) return;
 
-            string state = (dir == 'L') ? guardHitStateL : guardHitStateR;
-            if (string.IsNullOrEmpty(state)) state = (dir == 'L') ? guardStateL : guardStateR;
+            string state = (dir == 'L') ? guardHitStateR : guardHitStateL;   // 防御动画左右对调
+            if (string.IsNullOrEmpty(state)) state = (dir == 'L') ? guardStateR : guardStateL;
             if (string.IsNullOrEmpty(state)) return;
 
             animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToHit), 0, 0f);
@@ -172,7 +172,7 @@ namespace Duel
             if (dead) return;
 
             string state;
-            if (kind == CardKind.Guard) state = (dir == 'L') ? guardStateL : guardStateR;
+            if (kind == CardKind.Guard) state = (dir == 'L') ? guardStateR : guardStateL;   // 防御动画左右对调（制作人 2026-12-06）
             else if (kind == CardKind.Dodge) state = (dir == 'L') ? dodgeStateL : dodgeStateR;
             else state = (dir == 'L') ? attackStateL : attackStateR;
 
