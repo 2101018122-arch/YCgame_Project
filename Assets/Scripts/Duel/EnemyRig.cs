@@ -76,16 +76,18 @@ namespace Duel
         [Header("拼刀扭身（被磕开）")]
         [Tooltip("扭身用的骨骼（构建器写入 Spine2；空则不起作用）")]
         public Transform torsoTwistBone;
-        [Tooltip("扭转角度（度）")]
-        public float torsoTwistAngle = 60f;
+        [Tooltip("左攻击拼刀时的扭转角度（度）")]
+        public float torsoTwistAngleLeft = 30f;
+        [Tooltip("右攻击拼刀时的扭转角度（度）")]
+        public float torsoTwistAngleRight = 60f;
         [Tooltip("扭向左边时的符号：1 或 -1，拨错了就能反方向")]
         public float torsoTwistSignForLeft = 1f;
         [Tooltip("弹入时长（秒）：被磕开的那一下要快")]
         public float torsoTwistInTime = 0.08f;
-        [Tooltip("保持时长（秒）")]
+        [Tooltip("默认保持时长（秒）；实际由拼刀时的冻帧时长覆盖")]
         public float torsoTwistHoldTime = 0.12f;
         [Tooltip("回正时长（秒）：僵直期间慢慢回正")]
-        public float torsoTwistOutTime = 0.6f;
+        public float torsoTwistOutTime = 1.2f;
 
         [Header("状态时长（构建器写入：状态名 → 片段秒数）")]
         public string[] stateNames = new string[0];
@@ -127,6 +129,8 @@ namespace Duel
         // 拼刀扭身状态
         float torsoTwistT;
         float torsoTwistSign = 1f;
+        float torsoTwistHold = 0.12f;      // 本次保持时长（= 拼刀冻结时长）
+        float torsoTwistAngleNow = 30f;    // 本次角度（已带方向符号）
         bool torsoTwistActive;
 
         [Tooltip("顿帧（hit stop）期间为 true：EnemyRig 自己不许再把 animator.speed 写回 1，否则冻结会被顶掉")]
@@ -266,11 +270,16 @@ namespace Duel
         /// 拼刀（clash）时调用：上半身被磕开扭一下。
         /// 纯视觉，不参与判定；每次调用都从头开始（连续拼刀会重置角度，不叠加）。
         /// </summary>
-        public void OnClashDeflected(char dir)
+        /// <param name="dir">敌人这一刀的方向：左攻击扭 30°，右攻击扭 60°</param>
+        /// <param name="holdSeconds">保持时长，传拼刀的冻帧时长（保持与冻帧一样长）</param>
+        public void OnClashDeflected(char dir, float holdSeconds)
         {
             if (torsoTwistBone == null) return;
 
             torsoTwistSign = dir == 'L' ? torsoTwistSignForLeft : -torsoTwistSignForLeft;
+            float angle = dir == 'L' ? torsoTwistAngleLeft : torsoTwistAngleRight;
+            torsoTwistAngleNow = angle * torsoTwistSign;
+            torsoTwistHold = holdSeconds > 0.001f ? holdSeconds : torsoTwistHoldTime;
             torsoTwistT = 0f;
             torsoTwistActive = true;
         }
@@ -278,24 +287,23 @@ namespace Duel
         /// <summary>按"弹入 → 保持 → 回正"算当前该扭的角度。</summary>
         float EvaluateTorsoTwist(float t)
         {
-            float total = Mathf.Max(0.01f, torsoTwistInTime + torsoTwistHoldTime + torsoTwistOutTime);
-
+            float total = Mathf.Max(0.01f, torsoTwistInTime + torsoTwistHold + torsoTwistOutTime);
             if (t >= total) return 0f;
 
             // ① 弹入
             if (t < torsoTwistInTime)
             {
                 float k = Mathf.Clamp01(t / Mathf.Max(0.001f, torsoTwistInTime));
-                return torsoTwistAngle * Mathf.Sin(k * Mathf.PI * 0.5f);   // ease-out
+                return torsoTwistAngleNow * Mathf.Sin(k * Mathf.PI * 0.5f);   // ease-out
             }
 
-            // ② 保持
-            float holdEnd = torsoTwistInTime + torsoTwistHoldTime;
-            if (t < holdEnd) return torsoTwistAngle;
+            // ② 保持（与冻帧同步）
+            float holdEnd = torsoTwistInTime + torsoTwistHold;
+            if (t < holdEnd) return torsoTwistAngleNow;
 
             // ③ 回正
             float k2 = Mathf.Clamp01((t - holdEnd) / Mathf.Max(0.001f, torsoTwistOutTime));
-            return torsoTwistAngle * (1f - Mathf.SmoothStep(0f, 1f, k2));
+            return torsoTwistAngleNow * (1f - Mathf.SmoothStep(0f, 1f, k2));
         }
 
         /// <summary>叠加上半身扭身（在 LateUpdate、动画求值之后调用，所以是叠加不是累积）。</summary>
@@ -304,12 +312,12 @@ namespace Duel
             if (torsoTwistBone == null || !torsoTwistActive) return;
 
             torsoTwistT += Time.deltaTime;
-            float angle = EvaluateTorsoTwist(torsoTwistT) * torsoTwistSign;
+            float angle = EvaluateTorsoTwist(torsoTwistT);
 
             if (Mathf.Abs(angle) > 0.001f)
                 torsoTwistBone.localRotation = torsoTwistBone.localRotation * Quaternion.Euler(0f, angle, 0f);
 
-            float total = torsoTwistInTime + torsoTwistHoldTime + torsoTwistOutTime;
+            float total = torsoTwistInTime + torsoTwistHold + torsoTwistOutTime;
             if (torsoTwistT >= total) torsoTwistActive = false;
         }
 

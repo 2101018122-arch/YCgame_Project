@@ -605,8 +605,6 @@ namespace Duel
 
                 if (fx != null) fx.Clash(tip, dir);
                 if (audio != null) audio.PlayClash(1f);
-                // 拼刀：敌人上半身被磕开扭一下（纯视觉，每次重置不叠加）
-                if (enemyRig != null) enemyRig.OnClashDeflected(dir);
             }
             else if (kind == "trade")
             {
@@ -653,6 +651,10 @@ namespace Duel
 
             WhiteFlash = Mathf.Max(WhiteFlash, 0.16f);
             ShakeAmount = Mathf.Max(ShakeAmount, 9f);
+
+            // 拼刀：敌人上半身被磕开扭一下（纯视觉，每次重置不叠加）
+            // 保持时长与这次拼刀的冻帧一样长
+            if (kind == "clash" && enemyRig != null) enemyRig.OnClashDeflected(dir, stopSeconds);
 
             // ---- 这一刀会不会打到敌人（决定走"延迟反应"还是立即反应）----
             bool enemyWillBeHit = (kind == "guard" && guardBlocked >= 0)
