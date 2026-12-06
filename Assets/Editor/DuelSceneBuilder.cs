@@ -86,6 +86,9 @@ namespace Duel.EditorTools
             DuelGame game = BuildGameSystem(enemyRig, armsRig, hud, cards, fx, camera.transform);
 
             enemyRig.game = game;
+            // 敌人一刀的接触时刻（毫秒，从攻击动画开头算）——制作人 2026-12-06 定：左 940 / 右 1051
+            enemyRig.contactLMs = 940f;
+            enemyRig.contactRMs = 1051f;
             armsRig.game = game;
             hud.game = game;
             cards.game = game;

@@ -95,7 +95,7 @@ namespace Duel
 
         [Header("判定时机（毫秒，从攻击动画开头算）")]
         [Tooltip("左攻击真正砍到玩家的时刻（敌人只有一刀）")]
-        public float contactLMs = 910f;
+        public float contactLMs = 940f;
         [Tooltip("右攻击真正砍到玩家的时刻（敌人只有一刀）")]
         public float contactRMs = 1051f;
 
