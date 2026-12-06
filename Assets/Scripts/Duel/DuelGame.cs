@@ -50,7 +50,7 @@ namespace Duel
         [Header("连砍 / 三联砍")]
         [Tooltip("连砍两刀：两个判定时刻（秒，从连砍动画开始算）。实测剑尖速度峰值")]
         public float comboContact1L = 0.42f;
-        public float comboContact2L = 0.78f;
+        public float comboContact2L = 1.00f;
         public float comboContact1R = 0.50f;
         public float comboContact2R = 0.85f;
         [Tooltip("连砍第二刀的伤害倍率")]
@@ -59,7 +59,7 @@ namespace Duel
         [Tooltip("三联砍：三个判定时刻（秒，从三联砍动画开始算）。实测剑尖速度峰值")]
         public float tripleContact1L = 0.44f;
         public float tripleContact2L = 0.80f;
-        public float tripleContact3L = 1.26f;
+        public float tripleContact3L = 1.40f;
         public float tripleContact1R = 0.52f;
         public float tripleContact2R = 0.82f;
         public float tripleContact3R = 1.34f;
@@ -414,7 +414,7 @@ namespace Duel
 
             // 顿帧时长按"游戏时间"算：慢放时动画慢了 N 倍，冻结的真实时长也要跟着放大 N 倍，
             // 这样看到的时间比例和正常速度下完全一致（否则慢放时顿帧会显得过长）
-            float realSeconds = seconds / Mathf.Max(0.01f, DevCheats.TimeScaleNow);
+            float realSeconds = ToRealSeconds(seconds);
             hitstopEndUnscaled = Mathf.Max(hitstopEndUnscaled, Time.unscaledTime + realSeconds);
         }
 
@@ -438,7 +438,7 @@ namespace Duel
             }
 
             enemyReactionPending = true;
-            enemyReactionAtUnscaled = Time.unscaledTime + delaySeconds;
+            enemyReactionAtUnscaled = Time.unscaledTime + ToRealSeconds(delaySeconds);
         }
 
         /// <summary>
@@ -513,7 +513,8 @@ namespace Duel
         {
             pendingPlayerHits.Add(new PendingPlayerHit
             {
-                AtUnscaled = Time.unscaledTime + Mathf.Max(0f, atSeconds),
+                AtUnscaled = Time.unscaledTime + ToRealSeconds(
+                    Mathf.Max(0f, atSeconds)),
                 Damage = damage,
                 Crit = crit,
                 Dir = dir,
@@ -538,7 +539,7 @@ namespace Duel
 
             pendingPlayerHits.Add(new PendingPlayerHit
             {
-                AtUnscaled = Time.unscaledTime + delay,
+                AtUnscaled = Time.unscaledTime + ToRealSeconds(delay),
                 Damage = damage,
                 Crit = crit,
                 Dir = dir,
@@ -588,6 +589,17 @@ namespace Duel
             if (damage <= lowDamageCap) return hitStopLightMs / 1000f;
             if (damage >= highDamageMin) return hitStopHeavyMs / 1000f;
             return hitStopMediumMs / 1000f;
+        }
+
+        /// <summary>
+        /// 把"游戏时间"秒数换算成"真实时间"秒数。
+        /// 为什么需要：判定/顿帧/受击反应都用 unscaledTime（真实时间）排队，
+        /// 而慢放只改 Time.timeScale（动画和游戏逻辑变慢，真实时间照走）。
+        /// 不换算的话，慢放 4 倍时动画走了 1/4，判定却已在原时刻触发——时机就错位了。
+        /// </summary>
+        float ToRealSeconds(float gameSeconds)
+        {
+            return gameSeconds / Mathf.Max(0.01f, DevCheats.TimeScaleNow);
         }
 
         /// <summary>固定档位（不看伤害）。用于完美格挡这类"指定时长"的判定。</summary>
@@ -938,7 +950,7 @@ namespace Duel
 
                 // ② 敌人这一刀，排到接触时刻
                 pendingTradeHitActive = true;
-                pendingTradeHitAtUnscaled = Time.unscaledTime + Mathf.Max(0f, remaining) / 1000f;
+                pendingTradeHitAtUnscaled = Time.unscaledTime + ToRealSeconds(Mathf.Max(0f, remaining) / 1000f);
                 // 不改 State / 不调 OnParried（敌人继续把这一刀砍完）
             }
             else if (enemyWillBeHit)

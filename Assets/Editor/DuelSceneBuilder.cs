@@ -120,16 +120,16 @@ namespace Duel.EditorTools
                 game.playerContactTimeR = 0.47f;
                 // 主角攻击命中时，主角自己的挥砍也顿帧（命中瞬间双方一起定住）
                 game.playerAttackFreezesSelf = true;
-                // 连砍两刀的两个判定时刻（实测剑尖速度峰值：L 0.417/0.779，R 0.499/0.854）
+                // 连砍两刀的两个判定时刻（制作人 2026-12-06 定：左二刀 = 1000ms）
                 game.comboContact1L = 0.42f;
-                game.comboContact2L = 0.78f;
+                game.comboContact2L = 1.00f;
                 game.comboContact1R = 0.50f;
                 game.comboContact2R = 0.85f;
                 game.comboSecondHitMultiplier = 1.2f;
-                // 三联砍三个判定点（实测剑尖速度峰值：L 0.44/0.80/1.26，R 0.52/0.82/1.34）
+                // 三联砍三个判定点（制作人 2026-12-06 定：左三 = 1400ms）
                 game.tripleContact1L = 0.44f;
                 game.tripleContact2L = 0.80f;
-                game.tripleContact3L = 1.26f;
+                game.tripleContact3L = 1.40f;
                 game.tripleContact1R = 0.52f;
                 game.tripleContact2R = 0.82f;
                 game.tripleContact3R = 1.34f;
