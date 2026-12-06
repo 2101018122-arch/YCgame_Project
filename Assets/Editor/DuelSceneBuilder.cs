@@ -915,6 +915,11 @@ namespace Duel.EditorTools
 
             Animator animator = instance.GetComponent<Animator>();
             if (animator == null) animator = instance.AddComponent<Animator>();
+            // ★ 关闭 Apply Root Motion：动画照常播放（骨骼动作全在），
+            //   但根运动的位移/旋转不再作用到人物身上。
+            //   这样不会再有"挨打被打断时下沉量累积"、"旋身斩残留转向"这类问题，
+            //   人物永远站在原位；动作本身该有的转身/踏步由骨骼姿势（Hips 等）表现。
+            animator.applyRootMotion = false;
 
             // 过滤掉手腕/手指/面部曲线：主角手里绑着剑，手腕动了剑就变形
             AnimationClip idleClip = FilteredClip("Assets/Models/Anims/WarriorIdle_Fencer.fbx", "PlayerIdle", false);
@@ -952,9 +957,11 @@ namespace Duel.EditorTools
             animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip,
                 guardLClip, guardRClip, guardHitLClip, guardHitRClip, deathClip, dodgeLClip, dodgeRClip,
                 comboLClip, comboRClip, tripleLClip, tripleRClip);
-            // ★ 开启根运动：待机动画里脚会横向移动，身体必须跟着走，否则脚在地上打滑。
-            //   Animator 挂在缩放后的模型上，根位移按本地空间换算（实测 3 秒约 0.1m，正常）。
-            animator.applyRootMotion = true;
+            // ★ 关闭根运动（制作人 2026-12-06 定）：
+            //   动画照常播，但根位移/根旋转不作用到人物身上——人物永远站在原位，
+            //   彻底消除"挨打被打断时下沉量累积"、"旋身斩残留转向"、"三联前冲"这些副作用。
+            //   动作该有的转身/踏步由骨骼姿势（Hips 等）表现。
+            animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
             PlayerAnimRig rig = item_AddAnimRig(playerRoot.gameObject);
