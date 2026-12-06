@@ -796,10 +796,8 @@ namespace Duel.EditorTools
             player.transform.position = new Vector3(0f, 0.03f, 0f);
 
             cameraTransform.SetParent(player.transform, true);
-            // 制作人 2026-12-06 在 Inspector 里定的相机 Transform（局部值，相机是 Player 的子物体）
-            cameraTransform.localPosition = new Vector3(0.0664f, 1.4518f, 0.1000f);
-            cameraTransform.localRotation = Quaternion.Euler(8.6f, 0.258f, 0f);
-            cameraTransform.localScale = new Vector3(0.75f, 0.61f, 0.85f);
+            cameraTransform.localPosition = new Vector3(0f, 1.59f, 0f);
+            cameraTransform.localRotation = Quaternion.identity;
 
             AttachPlayerModel(player.transform);
 
