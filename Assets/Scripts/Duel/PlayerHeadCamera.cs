@@ -25,6 +25,12 @@ namespace Duel
         [Tooltip("是否把相机的水平位置锁死（不跟头骨的横向移动，只保留高度起伏）")]
         public bool pinCameraHorizontal = true;
 
+        [Tooltip("是否把相机高度固定住（不再跟头骨的上下起伏）")]
+        public bool pinCameraHeight = false;
+
+        [Tooltip("固定高度（世界坐标绝对高度，单位米）")]
+        public float fixedCameraHeight = 1.5f;
+
         [Tooltip("头骨相对玩家根节点的固定水平偏移（构建器写入，静止姿态的头骨位置）")]
         public Vector3 fixedHeadLocalOffset;
 
@@ -223,7 +229,7 @@ namespace Duel
                 return;
             }
 
-            // ---- 第一人称：水平锁在玩家根节点，垂直跟头部（保留上下起伏）----
+            // ---- 第一人称：水平/高度是否跟随头骨都可以单独开关 ----
             if (headBone != null)
             {
                 // ★ 水平方向：pinCameraHorizontal 打开时锁在"玩家根节点 + 头骨的固定水平偏移"上，
@@ -249,6 +255,10 @@ namespace Duel
                         + basis.forward * offset.z
                         + basis.right * offset.x;
                 }
+
+                // ★ 高度固定：不跟头骨的上下起伏（呼吸/挥砍/闪避时镜头高度纹丝不动）
+                if (pinCameraHeight)
+                    position.y = fixedCameraHeight;
 
                 if (game != null)
                     position += Random.insideUnitSphere * (game.ShakeAmount * 0.0016f);

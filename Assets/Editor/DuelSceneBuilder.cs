@@ -804,7 +804,10 @@ namespace Duel.EditorTools
             headCamera.headBone = FindBone(player.transform, "Head");
             headCamera.cameraTransform = cameraTransform;
             headCamera.bodyRoot = player.transform;
-            headCamera.offset = new Vector3(0f, 1.56f, 0.20f);   // y = 0.06 + 1.5（制作人要求抬高 1.5m）
+            headCamera.offset = new Vector3(0f, 0.06f, 0.20f);
+            // 相机高度：固定在 1.50m，不跟头骨上下起伏（制作人要求）
+            headCamera.pinCameraHeight = true;
+            headCamera.fixedCameraHeight = 1.50f;
             // 相机水平位置：false = 完全跟头骨（制作人 2026-12-06 选定：回到原来的手感）
             headCamera.pinCameraHorizontal = false;
             if (headCamera.headBone != null)
