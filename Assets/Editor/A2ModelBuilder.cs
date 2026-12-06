@@ -40,6 +40,66 @@ namespace Duel.EditorTools
             Debug.Log("[A2] 完成：材质 " + mats.Count + " 个，Prefab = " + (prefab != null ? PrefabPath : "失败"));
         }
 
+        /// <summary>
+        /// 把挂好材质的模型导出成 **二进制 FBX**（贴图内嵌，单文件可直接给别人用）。
+        /// 注意：
+        ///   · 必须显式设成 Binary —— Unity FBX 导出默认是 ASCII，同样内容会大 5 倍以上
+        ///     （实测 ASCII 820MB / Binary 156MB）
+        ///   · 体积主要来自内嵌贴图；不内嵌约 75MB，但需要把贴图一起拷走
+        /// </summary>
+        [MenuItem("Tools/A2/导出带材质 FBX")]
+        public static void ExportFbx()
+        {
+            ExportFbxInternal(true);
+        }
+
+        [MenuItem("Tools/A2/导出 FBX（不内嵌贴图）")]
+        public static void ExportFbxNoEmbed()
+        {
+            ExportFbxInternal(false);
+        }
+
+        static void ExportFbxInternal(bool embed)
+        {
+            const string outDir = "Assets/Models/A2/Export";
+            if (!AssetDatabase.IsValidFolder(outDir))
+                AssetDatabase.CreateFolder("Assets/Models/A2", "Export");
+
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+            if (prefab == null) { Debug.LogError("[A2] 先执行「一键导入并重建材质」再导出"); return; }
+
+            // 用临时实例导出（Prefab 资源本身不能直接导）
+            var inst = (GameObject)Object.Instantiate(prefab);
+            inst.name = "A2_Export";
+
+            var exporterType = System.Type.GetType("UnityEditor.Formats.Fbx.Exporter.ModelExporter, Unity.Formats.Fbx.Editor");
+            var optionsType = System.Type.GetType("UnityEditor.Formats.Fbx.Exporter.ExportModelOptions, Unity.Formats.Fbx.Editor");
+            var formatType = System.Type.GetType("UnityEditor.Formats.Fbx.Exporter.ExportFormat, Unity.Formats.Fbx.Editor");
+            if (exporterType == null || optionsType == null || formatType == null)
+            {
+                Debug.LogError("[A2] 没有 FBX 导出器，请先安装 com.unity.formats.fbx");
+                Object.DestroyImmediate(inst);
+                return;
+            }
+
+            object options = System.Activator.CreateInstance(optionsType);
+            optionsType.GetProperty("EmbedTextures").SetValue(options, embed, null);
+            optionsType.GetProperty("ExportFormat").SetValue(options, System.Enum.Parse(formatType, "Binary"), null);
+
+            string outPath = outDir + (embed ? "/A2_Binary_Embed.fbx" : "/A2_Binary.fbx");
+            var method = exporterType.GetMethod("ExportObject",
+                new System.Type[] { typeof(string), typeof(Object), optionsType });
+            method.Invoke(null, new object[] { outPath, inst, options });
+
+            Object.DestroyImmediate(inst);
+            AssetDatabase.Refresh();
+
+            var fi = new System.IO.FileInfo(System.IO.Path.GetFullPath(outPath));
+            Debug.Log("[A2] FBX 已导出：" + outPath + "  " +
+                      (fi.Exists ? (fi.Length / 1024.0 / 1024.0).ToString("F1") + " MB" : "（未生成）") +
+                      (embed ? "  贴图已内嵌（单文件可分发）" : "  贴图未内嵌（需一起拷走 Textures）"));
+        }
+
         [MenuItem("Tools/A2/只重设贴图导入参数")]
         public static void ConfigureAllTextures()
         {
