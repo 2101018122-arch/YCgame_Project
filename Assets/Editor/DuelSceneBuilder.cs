@@ -108,6 +108,8 @@ namespace Duel.EditorTools
                 game.headCamera = headCamera;
                 game.externalCameraControl = true;
                 // 顿帧（hit stop）分档数值用组件默认：150 / 175 / 200ms（按伤害 ≤8 / 9~19 / ≥20 自动选档）
+                // 敌人受击反应延迟：0 = 按下立刻冻住敌人当前动作，冻完才播受击
+                game.maxEnemyReactionDelayMs = 0f;
             }
 
             EditorSceneManager.MarkSceneDirty(scene);

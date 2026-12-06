@@ -36,8 +36,8 @@ namespace Duel
         public float highDamageMin = 20f;
 
         [Header("敌人受击反应")]
-        [Tooltip("敌人被打中时，先让它把攻击动画多播这么久（毫秒），再冻帧、冻帧结束才播受击动画")]
-        public float maxEnemyReactionDelayMs = 200f;
+        [Tooltip("敌人被打中时，先让它把攻击动画多播多久（毫秒）再冻帧；0 = 按下立刻冻住当前动作")]
+        public float maxEnemyReactionDelayMs = 0f;
 
         // ---------------- 只读状态（视图每帧读取） ----------------
         public RunPhase Phase { get; private set; }
@@ -126,31 +126,11 @@ namespace Duel
             float dtReal = Time.deltaTime;
             bool frozen = Time.unscaledTime < hitstopEndUnscaled;
 
-            // ---- 敌人受击反应延迟：到"刀锋接触"的时刻才冻帧 + 结算 ----
+            // ---- 敌人受击反应：到点就冻帧，冻帧结束才播受击 ----
             if (enemyReactionPending && Time.unscaledTime >= enemyReactionAtUnscaled)
             {
                 enemyReactionPending = false;
-
-                // 1) 先冻帧：此刻敌人还停在攻击姿势上，冻的就是那一刀
-                HitStop(pendingStopSeconds);
-
-                // 2) 伤害、特效、震屏立刻结算（只是受击动画要等冻帧结束）
-                DamageEnemy(pendingEnemyDamage, pendingEnemyCrit, pendingEnemyDir, false);
-
-                // 3) 敌人收招进位（僵直 / 恢复）
-                State = pendingEnemyStagger > 0 ? EnemyState.Stagger : EnemyState.Recover;
-                staggerMs = pendingEnemyStagger;
-                StateT = 0f;
-                Answered = false;
-                if (enemyRig != null) enemyRig.OnParried(pendingEnemyStagger);
-
-                // 4) 冻帧结束后再播受击动画
-                pendingEnemyHitAnim = true;
-                pendingEnemyHitAnimAtUnscaled = hitstopEndUnscaled;
-                pendingHitAnimCrit = pendingEnemyCrit;
-                pendingHitAnimDir = pendingEnemyDir;
-
-                // 冻帧/结算这一刻再把这一刀的状态刷新一遍
+                ResolveEnemyReaction();
                 frozen = Time.unscaledTime < hitstopEndUnscaled;
             }
 
@@ -158,6 +138,9 @@ namespace Duel
             if (pendingEnemyHitAnim && Time.unscaledTime >= pendingEnemyHitAnimAtUnscaled)
             {
                 pendingEnemyHitAnim = false;
+                // OnParried 会切回待机姿势，必须等冻帧结束、真正要播受击时才调用，
+                // 否则会把"冻在挥砍姿势上"这件事破坏掉
+                if (enemyRig != null) enemyRig.OnParried(pendingEnemyStagger);
                 if (enemyRig != null) enemyRig.OnHit(pendingHitAnimCrit, pendingHitAnimDir);
                 if (fx != null) fx.EnemyHit(pendingHitAnimCrit);
                 if (audio != null) audio.PlayEnemyHit(pendingHitAnimCrit);
@@ -285,13 +268,50 @@ namespace Duel
         /// </summary>
         void ScheduleEnemyReaction(int damage, bool crit, char dir, int stagger, float delaySeconds, float stopSeconds)
         {
-            enemyReactionPending = true;
-            enemyReactionAtUnscaled = Time.unscaledTime + Mathf.Max(0f, delaySeconds);
             pendingEnemyDamage = damage;
             pendingEnemyCrit = crit;
             pendingEnemyDir = dir;
             pendingEnemyStagger = stagger;
             pendingStopSeconds = stopSeconds;
+
+            if (delaySeconds <= 0f)
+            {
+                // 不延迟：按下就冻住当前动作
+                ResolveEnemyReaction();
+                return;
+            }
+
+            enemyReactionPending = true;
+            enemyReactionAtUnscaled = Time.unscaledTime + delaySeconds;
+        }
+
+        /// <summary>
+        /// 执行敌人受击反应：① 立刻冻帧（冻在敌人当前姿势上）② 结算伤害/状态
+        /// ③ 把受击动画排到冻帧结束后再播。
+        /// </summary>
+        void ResolveEnemyReaction()
+        {
+            if (Phase != RunPhase.Fight) return;
+
+            // ① 先冻帧：此刻敌人还停在挥砍姿势上，冻的就是那一刀
+            HitStop(pendingStopSeconds);
+
+            // ② 伤害、特效、震屏结算（受击动画要等冻帧结束）
+            DamageEnemy(pendingEnemyDamage, pendingEnemyCrit, pendingEnemyDir, false);
+
+            // ③ 敌人收招进位（僵直 / 恢复）
+            //    注意：这里不调 OnParried —— 它会立刻切回待机姿势，
+            //    把"冻在挥砍姿势上"破坏掉。等冻帧结束、要播受击时再调。
+            State = pendingEnemyStagger > 0 ? EnemyState.Stagger : EnemyState.Recover;
+            staggerMs = pendingEnemyStagger;
+            StateT = 0f;
+            Answered = false;
+
+            // ④ 冻帧结束后再播受击动画
+            pendingEnemyHitAnim = true;
+            pendingEnemyHitAnimAtUnscaled = hitstopEndUnscaled;
+            pendingHitAnimCrit = pendingEnemyCrit;
+            pendingHitAnimDir = pendingEnemyDir;
         }
 
         /// <summary>
