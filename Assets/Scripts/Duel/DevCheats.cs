@@ -200,6 +200,18 @@ namespace Duel
                     GUILayout.Label("当前生效：左 " + (duelGame.GetPlayerContactTime('L') * 1000f).ToString("F0") +
                                     " ms ／ 右 " + (duelGame.GetPlayerContactTime('R') * 1000f).ToString("F0") + " ms");
                 }
+
+                // ---------------- 连砍 / 三联砍 判定帧（调试） ----------------
+                GUILayout.Space(8);
+                GUILayout.Label("—— 连砍 / 三联 判定帧（调试）——");
+
+                // 第二刀（连砍片段的第 2 个判定点）
+                LabeledContactRow(ref duelGame, "第二刀", true);
+                LabeledContactRow(ref duelGame, "第二刀", false);
+
+                // 第三刀（三联砍片段的第 3 个判定点）
+                LabeledContactRow(ref duelGame, "第三刀", true);
+                LabeledContactRow(ref duelGame, "第三刀", false);
             }
 
             GUILayout.Space(10);
@@ -221,6 +233,45 @@ namespace Duel
             GUILayout.EndHorizontal();
 
             return Mathf.Clamp(value, 0f, 1.2f);
+        }
+
+        /// <summary>
+        /// 连砍/三联的判定帧调节：直接改 DuelGame 上的字段（立即生效，不用覆盖机制）。
+        /// second = true 调"第二刀"（连砍 comboContact2*），false 调"第三刀"（三联 tripleContact3*）。
+        /// left = true 调左方向，false 调右方向。
+        /// </summary>
+        static void LabeledContactRow(ref DuelGame game, string title, bool left)
+        {
+            if (game == null) return;
+
+            float value, max = 2.2f;
+            if (title == "第二刀")
+                value = left ? game.comboContact2L : game.comboContact2R;
+            else
+                value = left ? game.tripleContact3L : game.tripleContact3R;
+
+            GUILayout.Label(title + (left ? "（左）" : "（右）") + "：" + (value * 1000f).ToString("F0") + " ms");
+            float newValue = GUILayout.HorizontalSlider(value, 0f, max);
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("-50")) newValue -= 0.05f;
+            if (GUILayout.Button("-10")) newValue -= 0.01f;
+            if (GUILayout.Button("+10")) newValue += 0.01f;
+            if (GUILayout.Button("+50")) newValue += 0.05f;
+            GUILayout.EndHorizontal();
+
+            newValue = Mathf.Clamp(newValue, 0f, max);
+            if (!Mathf.Approximately(newValue, value))
+            {
+                if (title == "第二刀")
+                {
+                    if (left) game.comboContact2L = newValue; else game.comboContact2R = newValue;
+                }
+                else
+                {
+                    if (left) game.tripleContact3L = newValue; else game.tripleContact3R = newValue;
+                }
+            }
         }
     }
 }

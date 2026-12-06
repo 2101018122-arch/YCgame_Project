@@ -44,6 +44,10 @@ namespace Duel
         public string comboStateL = "ComboL";
         public string comboStateR = "ComboR";
 
+        [Tooltip("三联砍（第二刀判定前再出攻击牌时切这个）")]
+        public string tripleStateL = "TripleL";
+        public string tripleStateR = "TripleR";
+
         [Tooltip("死亡（输掉时播放，播完停住不再切状态）")]
         public string deathState = "Death";
 
@@ -222,7 +226,31 @@ namespace Duel
             if (swordTrail != null) swordTrail.NotifyCardPlayed();
         }
 
-        /// <summary>把被根运动推走/转歪的身体瞬间拉回原位（出招前调用）。</summary>
+        /// <summary>
+        /// 三联砍：第二刀判定前又出了一张攻击牌，就从这里切到「三联砍」动画。
+        /// 方向仍按**第一刀**决定；startSeconds 用来从对应进度接上（不回到起手）。
+        /// </summary>
+        public void PlayTriple(char firstDir, float startSeconds = 0f)
+        {
+            if (animator == null) return;
+            if (dead) return;
+
+            string state = (firstDir == 'L') ? tripleStateL : tripleStateR;
+            if (string.IsNullOrEmpty(state)) state = (firstDir == 'L') ? comboStateL : comboStateR;
+            if (string.IsNullOrEmpty(state)) return;
+
+            ResetBodyToHome();
+
+            float length = Mathf.Max(0.1f, GetClipLength(state));
+            float offset = Mathf.Clamp(startSeconds, 0f, Mathf.Max(0f, length - 0.05f));
+            animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToAction), 0, offset);
+            currentState = state;
+            actionEndTime = Time.time + Mathf.Max(0.1f, length - offset);
+
+            if (swordTrail == null) swordTrail = GetComponentInChildren<SwordTrail>(true);
+            if (swordTrail != null) swordTrail.NotifyCardPlayed();
+        }
+
         void ResetBodyToHome()
         {
             if (animator == null) return;
