@@ -250,6 +250,19 @@ namespace Duel
             if (string.IsNullOrEmpty(state)) state = (tripleDir == 'L') ? comboStateL : comboStateR;
             if (string.IsNullOrEmpty(state)) return;
 
+            PlayTripleOn(state, startSeconds);
+        }
+
+        /// <summary>
+        /// 直接指定播哪一个三联片段（不按方向选）。
+        /// 用途：实验「右三联的第三段借用左三联的第三段」这类跨方向拼接。
+        /// </summary>
+        public void PlayTripleOn(string state, float startSeconds)
+        {
+            if (animator == null) return;
+            if (dead) return;
+            if (string.IsNullOrEmpty(state)) return;
+
             float length = Mathf.Max(0.1f, GetClipLength(state));
             float offset = Mathf.Clamp(startSeconds, 0f, Mathf.Max(0f, length - 0.05f));
             // ★ 同 PlayCombo：不归零朝向，用接缝补偿抵消切换瞬间的转向；跨片段用长融合

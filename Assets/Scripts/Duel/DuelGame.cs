@@ -53,6 +53,9 @@ namespace Duel
         public float comboContact2L = 0.905f;
         public float comboContact1R = 0.50f;
         public float comboContact2R = 0.860f;
+        [Tooltip("实验：右三联的第三段借用「左三联的第三段」动画来收尾（判定时刻也跟左三联）")]
+        public bool useLeftTailForRightTriple = true;
+
         [Tooltip("连砍第二刀的伤害倍率")]
         public float comboSecondHitMultiplier = 1.2f;
 
@@ -545,8 +548,24 @@ namespace Duel
                 }
                 else if (delivered == 2)
                 {
-                    if (armsRig != null) armsRig.PlayTriple(firstSwingDir, c2);
-                    EnqueuePlayerHitAt(swingHitDamage[3], swingHitCrit[3], swingHitDir[3], Mathf.Max(0.05f, c3 - c2), 3);
+                    // ★ 实验开关：右三联的第三段改用「左三联的第三段」接上。
+                    //   右三联片段的收尾动作如果不如左手版本舒服，就借左手的第三段来收。
+                    //   判定时刻也跟着用左三联的（第三刀仍是同一下，只是动画换了）。
+                    if (!left && useLeftTailForRightTriple && armsRig != null
+                        && !string.IsNullOrEmpty(armsRig.tripleStateL))
+                    {
+                        float lc2 = tripleContact2L;
+                        float lc3 = tripleContact3L;
+                        armsRig.PlayTripleOn(armsRig.tripleStateL, lc2);
+                        EnqueuePlayerHitAt(swingHitDamage[3], swingHitCrit[3], swingHitDir[3],
+                            Mathf.Max(0.05f, lc3 - lc2), 3);
+                    }
+                    else
+                    {
+                        if (armsRig != null) armsRig.PlayTriple(firstSwingDir, c2);
+                        EnqueuePlayerHitAt(swingHitDamage[3], swingHitCrit[3], swingHitDir[3],
+                            Mathf.Max(0.05f, c3 - c2), 3);
+                    }
                     Banner("三联砍");
                     StatsTriple++;
                 }
