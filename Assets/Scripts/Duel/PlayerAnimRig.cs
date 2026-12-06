@@ -285,6 +285,66 @@ namespace Duel
             // 新一刀从头开始：接缝标记清掉（朝向已经被重置成 0）
             yawSeamPending = false;
             comboYawMaxAbs = 0f;
+            groundRefValid = false;
+        }
+
+        /// <summary>
+        /// 自动贴地：量出最低的那只脚离地多少，把整个身体反向平移。
+        /// 用"相减当前误差"而不是"慢慢挪"，因为动画器每帧都会用片段里的根位移
+        /// 覆盖身体位置，慢速限位会被直接顶掉（这就是之前限高压不住悬空的原因）。
+        /// </summary>
+        void ApplyFootGrounding(Transform body)
+        {
+            if (!autoGroundFeet) return;
+            if (footBones == null || footBones.Length == 0) CacheFootBones();
+
+            float lowest = float.MaxValue;
+            bool any = false;
+            for (int i = 0; i < footBones.Length; i++)
+            {
+                if (footBones[i] == null) continue;
+                float y = footBones[i].position.y;
+                if (y < lowest) { lowest = y; any = true; }
+            }
+            if (!any) return;
+
+            // 基准高度：只在待机时校准一次（避免用挥砍的腾空姿势当基准）
+            if (!groundRefValid)
+            {
+                if (currentState != idleState) return;
+                groundRefY = lowest;
+                groundRefValid = true;
+                return;
+            }
+
+            float error = lowest - groundRefY - groundLift;   // >0 脚离地
+            if (Mathf.Abs(error) < 0.004f) return;
+
+            // ★ 直接把这个误差整个消掉（而不是"限速慢慢靠近"）：
+            //   动画器每帧都会用片段里的根位移把身体位置写成绝对值，
+            //   限速修正会被下一帧直接顶掉，永远追不上——这就是之前限高失效的原因。
+            Vector3 p = body.localPosition;
+            float step = Mathf.Min(Mathf.Abs(error), Mathf.Max(0.5f, groundFollowSpeed) * Time.deltaTime);
+            if (step < Mathf.Abs(error) - 0.0001f)
+            {
+                // 误差很大时允许一帧内全部消掉（腾空 40cm 这种），避免看起来还在飘
+                if (Mathf.Abs(error) > 0.06f) step = Mathf.Abs(error);
+            }
+            p.y -= Mathf.Sign(error) * step;
+            body.localPosition = p;
+        }
+
+        void CacheFootBones()
+        {
+            string[] names = new string[] { "mixamorig:LeftToeBase", "mixamorig:RightToeBase",
+                                            "mixamorig:LeftFoot", "mixamorig:RightFoot" };
+            var list = new System.Collections.Generic.List<Transform>();
+            foreach (var n in names)
+            {
+                foreach (Transform c in GetComponentsInChildren<Transform>(true))
+                    if (c.name == n) { list.Add(c); break; }
+            }
+            footBones = list.ToArray();
         }
 
         // ---- 连砍/三联接上时的朝向接缝补偿 ----
@@ -311,6 +371,17 @@ namespace Duel
 
         [Tooltip("跨片段切换（单刀→连砍、连砍→三联）的融合时间（秒）。越长越平滑，但腿部插值越糊")]
         public float crossClipBlend = 0.15f;
+
+        [Tooltip("自动贴地：按最低的脚骨把整个人抬/降到脚踩地面，防止某些片段把人抬到空中")]
+        public bool autoGroundFeet = true;
+        [Tooltip("自动贴地的跟随速度（米/秒）。太小会跟不上，太大会抖")]
+        public float groundFollowSpeed = 8f;
+        [Tooltip("脚底与地面的额外微调（米），正 = 整体抬高")]
+        public float groundLift = 0f;
+
+        Transform[] footBones;
+        float groundRefY;
+        bool groundRefValid;
 
         [Tooltip("连砍/三联期间允许离地的最大高度（米）。片段的根 Y 会抬高身体，放太开人会飘在空中")]
         public float comboMaxRise = 0.03f;
@@ -509,21 +580,18 @@ namespace Duel
                     changed = true;
                 }
 
-                // Y 轴：连段期间只允许极小的起伏（±comboMaxRise），超出就拉回地面，
-                // 否则片段把身体抬高后人会"飘在空中"；其他状态慢慢回正防止陷进地里
-                float yOffset = p.y - bodyHomeLocalPosition.y;
-                float yLimit = inCombo ? Mathf.Max(0f, comboMaxRise) : 0f;
-                if (Mathf.Abs(yOffset) > yLimit + 0.002f)
-                {
-                    float targetY = bodyHomeLocalPosition.y + Mathf.Sign(yOffset) * yLimit;
-                    // 连段/受击时快速拉回，避免"人浮起来"；待机的轻微起伏才用慢速
-                    float speed = (inCombo || IsHitState()) ? hardReturnSpeed : driftReturnSpeed;
-                    p.y = Mathf.MoveTowards(p.y, targetY, speed * Time.deltaTime);
-                    changed = true;
-                }
+                // Y 轴交给"自动贴地"处理（见下面 ApplyFootGrounding）：
+                // 片段的根 Y 起伏很大（三联第3刀根会下沉 20cm、同时脚尖抬到 40cm），
+                // 用"每帧挪一点"的限位根本压不住——动画器每帧会用绝对值覆盖根位置。
 
                 if (changed) body.localPosition = p;
             }
+
+            // ★ 自动贴地：按"最低的那只脚"把整个人抬到脚踩地。
+            //   为什么需要：部分片段（三联第3刀、右二连第2刀等）是跳跃/蜷腿姿势，
+            //   脚尖离地 40~50cm，第三人称下看就是"人飘在空中、脚翘起来"。
+            //   这里逐帧把身体高度对齐到最低脚骨，保证任何片段都不会悬空。
+            ApplyFootGrounding(body);
 
             // 待机时把动作累积的转体缓慢拉回基准朝向（死亡后保持倒地姿态，不再拉）
             if (returnYawSpeed > 0f && !dead && currentState == idleState)
