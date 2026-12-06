@@ -64,7 +64,7 @@ namespace Duel
         public float tripleContact2L = 0.900f;
         public float tripleContact3L = 1.370f;
         public float tripleContact1R = 0.52f;
-        public float tripleContact2R = 0.900f;
+        public float tripleContact2R = 0.820f;
         public float tripleContact3R = 1.260f;
         [Tooltip("三联砍第三刀的伤害倍率")]
         public float comboThirdHitMultiplier = 1.5f;

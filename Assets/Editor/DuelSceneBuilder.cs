@@ -129,12 +129,12 @@ namespace Duel.EditorTools
                 game.comboContact1R = 0.50f;
                 game.comboContact2R = 0.860f;
                 game.comboSecondHitMultiplier = 1.2f;
-                // 三联砍三个判定点（制作人实测：左 440/900/1370ms，右 520/900/1260ms）
+                // 三联砍三个判定点（制作人实测：左 440/900/1370ms，右 520/820/1260ms）
                 game.tripleContact1L = 0.44f;
                 game.tripleContact2L = 0.900f;
                 game.tripleContact3L = 1.370f;
                 game.tripleContact1R = 0.52f;
-                game.tripleContact2R = 0.900f;
+                game.tripleContact2R = 0.820f;
                 game.tripleContact3R = 1.260f;
                 game.comboThirdHitMultiplier = 1.5f;
                 // 实验：右三联的第三段借用左三联的第三段收尾
