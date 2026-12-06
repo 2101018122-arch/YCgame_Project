@@ -35,9 +35,9 @@ namespace Duel
         [Tooltip("伤害大于等于多少算重")]
         public float highDamageMin = 20f;
 
-        [Header("敌人受击")]
-        [Tooltip("敌人受击动画开始后，隔多久才冻帧（毫秒）：让受击姿势先摆出来，被冻住的才是受击动作")]
-        public float enemyHitStopDelayMs = 60f;
+        [Header("敌人受击反应")]
+        [Tooltip("敌人被打中时，先让它把攻击动画多播多久（毫秒）再冻帧；0 = 按下立刻冻住当前动作")]
+        public float maxEnemyReactionDelayMs = 0f;
 
         // ---------------- 只读状态（视图每帧读取） ----------------
         public RunPhase Phase { get; private set; }
@@ -90,11 +90,22 @@ namespace Duel
         float playerSpeedBefore = 1f;
         float enemySpeedBefore = 1f;
 
-        // ---- 敌人受击：受击动画先播一下，再冻帧（冻住的才是受击动作） ----
-        bool pendingHitStopActive;
-        float pendingHitStopAtUnscaled;
-        float pendingHitStopSeconds;
-        bool pendingHitStopFreezePlayer = true;
+        // ---- 敌人受击反应延迟 ----
+        // 敌人被打中时不立刻播受击，而是让它把攻击动画再播一小段（最多 maxEnemyReactionDelayMs），
+        // 到"刀锋接触"的时刻冻帧（冻在攻击姿势上），冻帧结束才播受击动画。
+        bool enemyReactionPending;
+        float enemyReactionAtUnscaled;
+        int pendingEnemyDamage;
+        bool pendingEnemyCrit;
+        char pendingEnemyDir;
+        int pendingEnemyStagger;
+        float pendingStopSeconds;
+
+        // 冻帧结束后才播的受击动画
+        bool pendingEnemyHitAnim;
+        float pendingEnemyHitAnimAtUnscaled;
+        bool pendingHitAnimCrit;
+        char pendingHitAnimDir;
         float bannerUntilUnscaled;
         bool flashShown;
         int sequence;
@@ -115,13 +126,24 @@ namespace Duel
             float dtReal = Time.deltaTime;
             bool frozen = Time.unscaledTime < hitstopEndUnscaled;
 
-            // ---- 敌人受击：受击动作先播一会儿（enemyHitStopDelayMs），再冻帧把受击姿势冻住 ----
-            if (pendingHitStopActive && Time.unscaledTime >= pendingHitStopAtUnscaled)
+            // ---- 敌人受击反应：到点就冻帧，冻帧结束才播受击 ----
+            if (enemyReactionPending && Time.unscaledTime >= enemyReactionAtUnscaled)
             {
-                pendingHitStopActive = false;
-                if (pendingHitStopFreezePlayer) HitStop(pendingHitStopSeconds);
-                else HitStopEnemy(pendingHitStopSeconds);
+                enemyReactionPending = false;
+                ResolveEnemyReaction();
                 frozen = Time.unscaledTime < hitstopEndUnscaled;
+            }
+
+            // ---- 冻帧结束：这才播敌人受击 ----
+            if (pendingEnemyHitAnim && Time.unscaledTime >= pendingEnemyHitAnimAtUnscaled)
+            {
+                pendingEnemyHitAnim = false;
+                // OnParried 会切回待机姿势，必须等冻帧结束、真正要播受击时才调用，
+                // 否则会把"冻在挥砍姿势上"这件事破坏掉
+                if (enemyRig != null) enemyRig.OnParried(pendingEnemyStagger);
+                if (enemyRig != null) enemyRig.OnHit(pendingHitAnimCrit, pendingHitAnimDir);
+                if (fx != null) fx.EnemyHit(pendingHitAnimCrit);
+                if (audio != null) audio.PlayEnemyHit(pendingHitAnimCrit);
             }
 
             if (frozen)
@@ -241,35 +263,55 @@ namespace Duel
         }
 
         /// <summary>
-        /// 安排一次"延迟冻帧"：让受击动画先播 delaySeconds，再冻住——
-        /// 这样被冻住的是**受击动作本身**，而不是挥砍姿势。
+        /// 延迟敌人的受击反应：先让它把攻击动画继续播 delaySeconds，
+        /// 到点后冻帧（冻在攻击姿势上），冻帧结束才播受击动画。
         /// </summary>
-        void ScheduleHitStop(float delaySeconds, float stopSeconds)
+        void ScheduleEnemyReaction(int damage, bool crit, char dir, int stagger, float delaySeconds, float stopSeconds)
         {
-            ScheduleHitStopInternal(delaySeconds, stopSeconds, true);
-        }
-
-        /// <summary>同上，但只冻敌人（主角攻击命中时用）。</summary>
-        void ScheduleHitStopEnemy(float delaySeconds, float stopSeconds)
-        {
-            ScheduleHitStopInternal(delaySeconds, stopSeconds, false);
-        }
-
-        void ScheduleHitStopInternal(float delaySeconds, float stopSeconds, bool freezePlayer)
-        {
-            if (stopSeconds <= 0f) return;
+            pendingEnemyDamage = damage;
+            pendingEnemyCrit = crit;
+            pendingEnemyDir = dir;
+            pendingEnemyStagger = stagger;
+            pendingStopSeconds = stopSeconds;
 
             if (delaySeconds <= 0f)
             {
-                if (freezePlayer) HitStop(stopSeconds);
-                else HitStopEnemy(stopSeconds);
+                // 不延迟：按下就冻住当前动作
+                ResolveEnemyReaction();
                 return;
             }
 
-            pendingHitStopActive = true;
-            pendingHitStopAtUnscaled = Time.unscaledTime + delaySeconds;
-            pendingHitStopSeconds = stopSeconds;
-            pendingHitStopFreezePlayer = freezePlayer;
+            enemyReactionPending = true;
+            enemyReactionAtUnscaled = Time.unscaledTime + delaySeconds;
+        }
+
+        /// <summary>
+        /// 执行敌人受击反应：① 立刻冻帧（冻在敌人当前姿势上）② 结算伤害/状态
+        /// ③ 把受击动画排到冻帧结束后再播。
+        /// </summary>
+        void ResolveEnemyReaction()
+        {
+            if (Phase != RunPhase.Fight) return;
+
+            // ① 先冻帧：此刻敌人还停在挥砍姿势上，冻的就是那一刀
+            HitStop(pendingStopSeconds);
+
+            // ② 伤害、特效、震屏结算（受击动画要等冻帧结束）
+            DamageEnemy(pendingEnemyDamage, pendingEnemyCrit, pendingEnemyDir, false);
+
+            // ③ 敌人收招进位（僵直 / 恢复）
+            //    注意：这里不调 OnParried —— 它会立刻切回待机姿势，
+            //    把"冻在挥砍姿势上"破坏掉。等冻帧结束、要播受击时再调。
+            State = pendingEnemyStagger > 0 ? EnemyState.Stagger : EnemyState.Recover;
+            staggerMs = pendingEnemyStagger;
+            StateT = 0f;
+            Answered = false;
+
+            // ④ 冻帧结束后再播受击动画
+            pendingEnemyHitAnim = true;
+            pendingEnemyHitAnimAtUnscaled = hitstopEndUnscaled;
+            pendingHitAnimCrit = pendingEnemyCrit;
+            pendingHitAnimDir = pendingEnemyDir;
         }
 
         /// <summary>
@@ -315,6 +357,9 @@ namespace Duel
 
                     if (StateT >= WindupMs)
                     {
+                        // 敌人的受击反应还在延迟中：先让它把这一刀播完，别提前结算
+                        if (enemyReactionPending) break;
+
                         if (dodgedThisWindup)
                         {
                             // 玩家闪避成功：不结算伤害，让敌人把攻击动作播完再收招
@@ -402,6 +447,9 @@ namespace Duel
                 Banner("硬直");
                 return;
             }
+
+            // 敌人的受击反应还在延迟中（这一刀还没落地），先不吃新牌
+            if (enemyReactionPending) return;
 
             CardDef card = CurrentCard;
             if (card == null) return;
@@ -584,30 +632,20 @@ namespace Duel
 
             if (enemyWillBeHit)
             {
-                // ★ 敌人受击（制作人 2026-12-06 定）：
-                //   按键即让敌人进受击动画，等受击姿势摆出来（enemyHitStopDelayMs）再冻帧,
-                //   被冻住的是"受击动作本身"。
+                // ★ 延迟敌人反应（制作人 2026-12-06 定）：
+                //   敌人先继续把攻击动画播一段（最多 maxEnemyReactionDelayMs），
+                //   到"刀锋接触"的时刻才冻帧 —— 冻在攻击姿势上，冻帧结束才播受击动画。
                 int enemyDmg = 0;
                 if (kind == "clash") enemyDmg = clashDiff;
                 else if (kind == "trade") enemyDmg = card.Damage;
+
+                float delay = Mathf.Min(remaining / 1000f, Mathf.Max(0f, maxEnemyReactionDelayMs) / 1000f);
 
                 // 玩家侧反应立刻播（防御受击 / 换伤挨打）
                 if (kind == "guard" && armsRig != null) armsRig.PlayGuardImpact(dir);
                 if (kind == "trade") HurtPlayer(DuelData.EnemyPower, dir);
 
-                State = stagger > 0 ? EnemyState.Stagger : EnemyState.Recover;
-                staggerMs = stagger;
-                StateT = 0f;
-                Answered = false;
-                if (enemyRig != null) enemyRig.OnParried(stagger);
-
-                // 伤害 + 受击动画立刻开始
-                DamageEnemy(enemyDmg, true, dir);
-
-                // 受击动作先播一会儿再冻住；主角攻击（对拼/换伤）只冻敌人，格挡双方都冻
-                bool freezePlayer = kind == "guard";
-                if (freezePlayer) ScheduleHitStop(enemyHitStopDelayMs / 1000f, stopSeconds);
-                else ScheduleHitStopEnemy(enemyHitStopDelayMs / 1000f, stopSeconds);
+                ScheduleEnemyReaction(enemyDmg, true, dir, stagger, delay, stopSeconds);
             }
             else
             {
@@ -710,8 +748,9 @@ namespace Duel
             stunUntilGameMs = -1f;
             hitstopEndUnscaled = -1f;
             hitStopActive = false;
-            // 清掉还没触发的延迟冻帧，避免跨局残留
-            pendingHitStopActive = false;
+            // 清掉延迟中的敌人反应，避免跨局残留
+            enemyReactionPending = false;
+            pendingEnemyHitAnim = false;
             Time.timeScale = 1f;   // 重开时确保时间没被顿帧（hit stop）卡住
             hitAtGameMs = 0f;
             GameScale = 1f;

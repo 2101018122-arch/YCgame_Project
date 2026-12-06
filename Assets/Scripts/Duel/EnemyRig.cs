@@ -83,7 +83,7 @@ namespace Duel
 
         [Header("命中时刻提前量（毫秒，正数 = 判定更早）")]
         [Tooltip("左攻击提前多少毫秒结算：剑还没扫到身体就判定，避免\"剑已经过去了才响\")")]
-        public float attackContactAdvanceMsL = 50f;
+        public float attackContactAdvanceMsL = 150f;
         [Tooltip("右攻击提前多少毫秒结算")]
         public float attackContactAdvanceMsR = 0f;
 
