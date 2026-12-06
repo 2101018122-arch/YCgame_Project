@@ -226,18 +226,29 @@ namespace Duel
             // ---- 第一人称：水平锁在玩家根节点，垂直跟头部（保留上下起伏）----
             if (headBone != null)
             {
-                // ★ 水平方向：锁在"玩家根节点 + 头骨的固定水平偏移"上。
-                //   角色转身/挥砍时头骨会横向移动，跟着它走镜头就会绕圈，所以这里完全不理头骨的实时横向位移。
-                Vector3 anchor = basis.position;
+                // ★ 水平方向：pinCameraHorizontal 打开时锁在"玩家根节点 + 头骨的固定水平偏移"上，
+                //   关掉就恢复成完全跟头骨（角色转身时镜头会跟着绕）。
+                Vector3 position;
                 if (pinCameraHorizontal)
-                    anchor += basis.rotation * new Vector3(fixedHeadLocalOffset.x, 0f, fixedHeadLocalOffset.z);
+                {
+                    Vector3 anchor = basis.position
+                        + basis.rotation * new Vector3(fixedHeadLocalOffset.x, 0f, fixedHeadLocalOffset.z);
 
-                Vector3 position = anchor
-                    + basis.right * offset.x
-                    + basis.forward * offset.z;
+                    position = anchor
+                        + basis.right * offset.x
+                        + basis.forward * offset.z;
 
-                // ★ 高度仍然跟头骨，保留呼吸/挥砍时的上下起伏
-                position.y = headBone.position.y + offset.y * basis.up.y;
+                    // 高度仍然跟头骨，保留呼吸/挥砍时的上下起伏
+                    position.y = headBone.position.y + offset.y * basis.up.y;
+                }
+                else
+                {
+                    // 恢复成"完全贴头骨"：位置随头骨的横向移动/转身一起走
+                    position = headBone.position
+                        + basis.up * offset.y
+                        + basis.forward * offset.z
+                        + basis.right * offset.x;
+                }
 
                 if (game != null)
                     position += Random.insideUnitSphere * (game.ShakeAmount * 0.0016f);
