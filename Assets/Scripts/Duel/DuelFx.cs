@@ -30,9 +30,29 @@ namespace Duel
         Texture2D ringTexture;
         Shader additiveShader;
 
+        /// <summary>
+        /// 特效材质用的 shader。
+        /// ★ 不能只在 Awake 里取一次：进 Play 的瞬间有可能还取不到（取到 null），
+        ///   之后所有特效都会抛异常，把调用方的判定结算一起中断。
+        ///   所以这里做惰性获取 + 多个候选兜底。
+        /// </summary>
+        Shader AdditiveShader
+        {
+            get
+            {
+                if (additiveShader != null) return additiveShader;
+
+                additiveShader = Shader.Find("Sprites/Default");
+                if (additiveShader == null) additiveShader = Shader.Find("Particles/Standard Unlit");
+                if (additiveShader == null) additiveShader = Shader.Find("Unlit/Transparent");
+                if (additiveShader == null) additiveShader = Shader.Find("Legacy Shaders/Particles/Additive");
+                if (additiveShader == null) additiveShader = Shader.Find("UI/Default");
+                return additiveShader;
+            }
+        }
+
         void Awake()
         {
-            additiveShader = Shader.Find("Sprites/Default");
             ringTexture = MakeRingTexture(64);
             ringRoot = new GameObject("FX_Rings").transform;
             ringRoot.SetParent(transform, false);
@@ -104,13 +124,17 @@ namespace Duel
 
         void SpawnRing(Vector3 position, float startScale, float endScale, Color color, float life)
         {
+            // 拿不到 shader 就静默跳过：特效绝不能把判定结算带崩
+            Shader shader = AdditiveShader;
+            if (shader == null) return;
+
             GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
             quad.name = "Ring";
             Destroy(quad.GetComponent<Collider>());
             quad.transform.SetParent(ringRoot, false);
             quad.transform.position = position;
 
-            Material mat = new Material(additiveShader);
+            Material mat = new Material(shader);
             mat.mainTexture = ringTexture;
             mat.color = color;
             mat.renderQueue = 3000;
@@ -227,7 +251,11 @@ namespace Duel
             sizeOverLife.enabled = true;
             sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0.15f));
 
-            Material particleMaterial = new Material(additiveShader);
+            // 拿不到 shader 就不建粒子系统（调用方 EmitSparks 有 null 保护）
+            Shader particleShader = AdditiveShader;
+            if (particleShader == null) return;
+
+            Material particleMaterial = new Material(particleShader);
             particleMaterial.mainTexture = MakeDotTexture(32);
             particleMaterial.renderQueue = 3001;
 
