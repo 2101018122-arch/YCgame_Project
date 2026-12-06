@@ -369,6 +369,9 @@ namespace Duel
         [Tooltip("连砍/三联期间允许往前压的最大距离（米）。片段自带近 1m 的根位移，全放行会冲出决斗距离")]
         public float comboMaxAdvance = 0.20f;
 
+        [Tooltip("★ 完全自由：关掉一切位移与朝向修正（接缝补偿、朝向回正、待机回正、位移限位），用来复现旧 bug")]
+        public bool fullyFree = false;
+
         [Tooltip("★ 横向位移限制总开关：关掉后角色的根运动位移完全不限制（完全跟着动画走，可能跑出战场）")]
         public bool limitHorizontalDrift = true;
 
@@ -552,7 +555,7 @@ namespace Duel
 
             // ★ 横向位移限制（可用 limitHorizontalDrift 整体关掉，看动画原本的位移）
             bool inCombo = IsComboState();
-            if (limitHorizontalDrift)
+            if (!fullyFree && limitHorizontalDrift)
             {
                 Vector3 p = body.localPosition;
                 Vector2 flat = new Vector2(p.x - bodyHomeLocalPosition.x, p.z - bodyHomeLocalPosition.z);
@@ -587,24 +590,33 @@ namespace Duel
             ApplyFootGrounding(body);
 
             // 待机时把动作累积的转体缓慢拉回基准朝向（死亡后保持倒地姿态，不再拉）
-            if (returnYawSpeed > 0f && !dead && currentState == idleState)
+            // ★ 完全自由：朝向相关的所有修正也可以整体关掉，用来复现"人物方向乱动"的原始表现
+            if (!fullyFree)
             {
-                Vector3 e = body.localEulerAngles;
-                float yawOffset = Mathf.DeltaAngle(0f, e.y);
-                if (Mathf.Abs(yawOffset) > 0.3f)
+                // 待机时把动作累积的转体缓慢拉回基准朝向（死亡后保持倒地姿态，不再拉）
+                if (returnYawSpeed > 0f && !dead && currentState == idleState)
                 {
-                    float step = Mathf.Min(Mathf.Abs(yawOffset), returnYawSpeed * Time.deltaTime);
-                    body.localRotation = Quaternion.Euler(e.x, e.y - Mathf.Sign(yawOffset) * step, e.z);
+                    Vector3 e = body.localEulerAngles;
+                    float yawOffset = Mathf.DeltaAngle(0f, e.y);
+                    if (Mathf.Abs(yawOffset) > 0.3f)
+                    {
+                        float step = Mathf.Min(Mathf.Abs(yawOffset), returnYawSpeed * Time.deltaTime);
+                        body.localRotation = Quaternion.Euler(e.x, e.y - Mathf.Sign(yawOffset) * step, e.z);
+                    }
                 }
+
+                // ★ 连砍/三联接上时的朝向接缝补偿（放在最后，覆盖上面所有朝向写入）
+                ApplyYawSeam();
+
+                // ★ 连段/受击期间把朝向拉回正前方（面向敌人）。
+                //   单刀是旋身斩，接缝会把"接上那一刻的朝向"固定下来（可能已经 147°），
+                //   不拉回来的话连段期间就是背对敌人，而且角度随按键时机变化。
+                if (ShouldHomeFacing()) HomeFacing();
             }
-
-            // ★ 连砍/三联接上时的朝向接缝补偿（放在最后，覆盖上面所有朝向写入）
-            ApplyYawSeam();
-
-            // ★ 连段/受击期间把朝向拉回正前方（面向敌人）。
-            //   单刀是旋身斩，接缝会把"接上那一刻的朝向"固定下来（可能已经 147°），
-            //   不拉回来的话连段期间就是背对敌人，而且角度随按键时机变化。
-            if (ShouldHomeFacing()) HomeFacing();
+            else
+            {
+                yawSeamPending = false;   // 自由模式下不攒接缝补偿，避免关掉时突然补一刀
+            }
 
             // 调试记录：连段期间 yaw 最大偏离
             if (IsComboState())

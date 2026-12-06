@@ -939,6 +939,8 @@ namespace Duel.EditorTools
             //   这些片段的转体是给"整段从 0 播放"设计的，接进连段后根旋转会持续累积，
             //   三段打完角色会转向 90°。剥掉后身体朝向保持在接缝时的角度，
             //   挥砍的视觉转动仍由骨骼姿势（Hips）提供，正面始终对着敌人。
+            // ★ 复现旧 bug 用：把下面四行的最后一个参数改成 true（= 保留根旋转）再重建场景，
+            //   配合 PlayerAnimRig.fullyFree 就能看到当年"人物方向乱动、背对敌人"的表现。
             AnimationClip comboLClip = FilteredClip("Assets/Models/Anims/PaladinComboL.fbx", "PlayerComboL", false, false, false);
             AnimationClip comboRClip = FilteredClip("Assets/Models/Anims/PaladinComboR.fbx", "PlayerComboR", false, false, false);
             AnimationClip tripleLClip = FilteredClip("Assets/Models/Anims/PaladinTripleL.fbx", "PlayerTripleL", false, false, false);
@@ -961,8 +963,9 @@ namespace Duel.EditorTools
             // 动作过渡淡入时长（每次构建都固化，避免场景里残留旧值）
             // ★ 根运动：放开（不钉原位）。位置有 maxDrift 限位兜底，不会被推出战场
             rig.pinBodyInPlace = false;
-            // ★ 横向位移限制：制作人 2026-12-06 要求先全部解开，看动画原本的位移
-            //   （Tab 面板「主角位移」里可以随时勾回来）
+            // ★ 完全自由：制作人 2026-12-06 要求先全部解开（位移 + 朝向修正全关），
+            //   用来复现之前的 bug。Tab 面板「主角位移」里可以随时关掉恢复修正。
+            rig.fullyFree = true;
             rig.limitHorizontalDrift = false;
             rig.blendToIdle = 0.3f;
             rig.blendToAction = 0.2f;

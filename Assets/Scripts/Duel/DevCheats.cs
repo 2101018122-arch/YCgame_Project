@@ -165,10 +165,19 @@ namespace Duel
             {
                 GUILayout.Space(6);
                 GUILayout.Label("—— 主角位移 ——");
-                animRig.limitHorizontalDrift = GUILayout.Toggle(animRig.limitHorizontalDrift,
-                    " 限制横向位移（关掉 = 完全跟着动画走）");
-                if (!animRig.limitHorizontalDrift)
-                    GUILayout.Label("已放开：角色会随动画冲出原位");
+                animRig.fullyFree = GUILayout.Toggle(animRig.fullyFree,
+                    " 完全自由（关掉所有位移/朝向修正，复现旧bug）");
+                if (animRig.fullyFree)
+                {
+                    GUILayout.Label("已完全放开：动画怎么动就怎么动");
+                }
+                else
+                {
+                    animRig.limitHorizontalDrift = GUILayout.Toggle(animRig.limitHorizontalDrift,
+                        " 限制横向位移（关掉 = 完全跟着动画走）");
+                    if (!animRig.limitHorizontalDrift)
+                        GUILayout.Label("已放开：角色会随动画冲出原位");
+                }
             }
 
             // ---------------- 慢放 ----------------
