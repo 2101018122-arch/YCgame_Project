@@ -412,7 +412,10 @@ namespace Duel
                 hitStopFreezePlayer = true;
             }
 
-            hitstopEndUnscaled = Mathf.Max(hitstopEndUnscaled, Time.unscaledTime + seconds);
+            // 顿帧时长按"游戏时间"算：慢放时动画慢了 N 倍，冻结的真实时长也要跟着放大 N 倍，
+            // 这样看到的时间比例和正常速度下完全一致（否则慢放时顿帧会显得过长）
+            float realSeconds = seconds / Mathf.Max(0.01f, DevCheats.TimeScaleNow);
+            hitstopEndUnscaled = Mathf.Max(hitstopEndUnscaled, Time.unscaledTime + realSeconds);
         }
 
         /// <summary>
@@ -1069,7 +1072,8 @@ namespace Duel
             dodgedThisWindup = false;
             tradedThisWindup = false;
             pendingTradeHitActive = false;
-            Time.timeScale = 1f;   // 重开时确保时间没被顿帧（hit stop）卡住
+            // 重开时恢复时间：顿帧不会卡住 timeScale，但开发者菜单的"慢放"要保留
+            Time.timeScale = DevCheats.TimeScaleNow;
             hitAtGameMs = 0f;
             GameScale = 1f;
             WhiteFlash = 0f;

@@ -39,6 +39,17 @@ namespace Duel
         public static bool PlayerContactDebug;
         /// <summary>★ 动作左右互换：勾上后"按左播右动画"，用来确认左右是否接反（只影响动画，判定时间不变）</summary>
         public static bool SwapAttackSides;
+
+        /// <summary>★ 慢放：勾上后整个游戏按 SlowMotionScale 倍速跑（看动作衔接用）</summary>
+        public static bool SlowMotion;
+        /// <summary>慢放倍速（1 = 正常，0.25 = 四分之一速）。由面板滑条控制</summary>
+        public static float SlowMotionScale = 0.25f;
+
+        /// <summary>当前应该生效的时间缩放。慢放关掉时是 1</summary>
+        public static float TimeScaleNow
+        {
+            get { return SlowMotion ? Mathf.Clamp(SlowMotionScale, 0.01f, 1f) : 1f; }
+        }
         /// <summary>默认值（用于「恢复默认」按钮）</summary>
         public const float DefaultPlayerContactL = 0.42f;
         public const float DefaultPlayerContactR = 0.47f;
@@ -90,11 +101,26 @@ namespace Duel
             PlayerContactOverrideL = -1f;   // -1 = 不覆盖判定时机
             PlayerContactOverrideR = -1f;
             PlayerContactDebug = false;
+            SlowMotion = false;
+            SlowMotionScale = 0.25f;
+            Time.timeScale = 1f;
+        }
+
+        void OnDisable()
+        {
+            // 组件被关掉/退出时一定要把时间恢复正常，否则整个编辑器停在慢放
+            Time.timeScale = 1f;
         }
 
         void Update()
         {
             if (Input.GetKeyDown(toggleKey)) showPanel = !showPanel;
+
+            // ★ 慢放：每帧把时间缩放刷成目标值。
+            //   用 Time.timeScale（而不是只缩游戏逻辑）——动画、位移、顿帧之外的一切
+            //   都按同一比例慢下来，才看得出动作衔接。
+            //   顿帧用的是 animator.speed + unscaledTime，不受这里影响。
+            Time.timeScale = TimeScaleNow;
 
             // 局内随时可调镜头俯仰
             if (Input.GetKey(pitchUpKey)) CameraPitch += pitchSpeed * Time.unscaledDeltaTime;
@@ -132,6 +158,27 @@ namespace Duel
             EnemyAlwaysDodge = GUILayout.Toggle(EnemyAlwaysDodge, " 敌人 100% 闪避（发呆窗口）");
             ThirdPersonCamera = GUILayout.Toggle(ThirdPersonCamera, " 第三人称俯视（看主角动画）");
             EnemyCamera = GUILayout.Toggle(EnemyCamera, " 敌人视角（从敌人看主角）");
+
+            // ---------------- 慢放 ----------------
+            GUILayout.Space(6);
+            GUILayout.Label("—— 慢放（看动作衔接）——");
+            SlowMotion = GUILayout.Toggle(SlowMotion, " 启用慢放");
+
+            if (SlowMotion)
+            {
+                GUILayout.Label("速度：" + (SlowMotionScale * 100f).ToString("F0") + "%  （" +
+                                (SlowMotionScale <= 0f ? "-" : (1f / SlowMotionScale).ToString("F1")) + " 倍慢）");
+                SlowMotionScale = GUILayout.HorizontalSlider(SlowMotionScale, 0.02f, 1f);
+
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("50%")) SlowMotionScale = 0.5f;
+                if (GUILayout.Button("25%")) SlowMotionScale = 0.25f;
+                if (GUILayout.Button("10%")) SlowMotionScale = 0.1f;
+                if (GUILayout.Button("正常")) { SlowMotion = false; SlowMotionScale = 0.25f; }
+                GUILayout.EndHorizontal();
+
+                GUILayout.Label("当前 timeScale = " + Time.timeScale.ToString("F2"));
+            }
 
             // ---------------- 镜头 ----------------
             GUILayout.Space(6);
