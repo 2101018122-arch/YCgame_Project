@@ -648,7 +648,9 @@ namespace Duel
                 Answered = true;              // 这一刀已经接过招，别再吃牌
                 HurtPlayer(DuelData.EnemyPower, dir);
                 DamageEnemy(card.Damage, true, dir, false);
-                // 不改 State / 不调 OnParried / 不冻帧
+                // 不改 State / 不调 OnParried
+                // 但双方都要冻帧：（制作人 2026-12-06）两把刀交错的撞击感
+                HitStop(stopSeconds);
             }
             else if (enemyWillBeHit)
             {
