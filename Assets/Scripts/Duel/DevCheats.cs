@@ -274,6 +274,18 @@ namespace Duel
                 LabeledContactRow(ref duelGame, "第三刀", true);
                 LabeledContactRow(ref duelGame, "第三刀", false);
 
+                // ---------------- 敌人判定时机（调试） ----------------
+                EnemyRig enemyRig = Object.FindObjectOfType<EnemyRig>();
+                if (enemyRig != null)
+                {
+                    GUILayout.Space(8);
+                    GUILayout.Label("—— 敌人判定时机（一刀）——");
+                    enemyRig.contactLMs = EnemyContactRow("左劈", enemyRig.contactLMs);
+                    enemyRig.contactRMs = EnemyContactRow("右劈", enemyRig.contactRMs);
+                    GUILayout.Label("左劈动画 " + enemyRig.GetAttackClipLengthPublic('L').ToString("F2") + "s ／ 右劈 " +
+                                    enemyRig.GetAttackClipLengthPublic('R').ToString("F2") + "s");
+                }
+
                 // 一键连击（也可以用小键盘 2/3/5/6）
                 GUILayout.Space(8);
                 GUILayout.Label("—— 一键连击（小键盘 2/3 = 左，5/6 = 右）——");
@@ -310,6 +322,22 @@ namespace Duel
             GUILayout.EndHorizontal();
 
             return Mathf.Clamp(value, 0f, 1.2f);
+        }
+
+        /// <summary>敌人判定时机的一行：滑条 + 毫秒步进（直接改 EnemyRig 上的毫秒值）。返回新值。</summary>
+        static float EnemyContactRow(string label, float ms)
+        {
+            GUILayout.Label(label + "：" + ms.ToString("F0") + " ms");
+            float v = GUILayout.HorizontalSlider(ms, 0f, 3200f);
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("-50")) v -= 50f;
+            if (GUILayout.Button("-10")) v -= 10f;
+            if (GUILayout.Button("+10")) v += 10f;
+            if (GUILayout.Button("+50")) v += 50f;
+            GUILayout.EndHorizontal();
+
+            return Mathf.Clamp(v, 0f, 3200f);
         }
 
         /// <summary>

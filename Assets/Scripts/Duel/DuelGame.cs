@@ -41,18 +41,18 @@ namespace Duel
 
         [Header("主角攻击判定时机")]
         [Tooltip("左斩：从出招到剑尖接近敌人（结算伤害）的延迟秒数。制作人 2026-12-06 定为 420ms")]
-        public float playerContactTimeL = 0.42f;
+        public float playerContactTimeL = 0.425f;
         [Tooltip("右斩：从出招到剑尖接近敌人（结算伤害）的延迟秒数。制作人 2026-12-06 定为 470ms")]
-        public float playerContactTimeR = 0.47f;
+        public float playerContactTimeR = 0.465f;
         [Tooltip("主角攻击命中时，主角自己的挥砍动画是否也顿帧（命中瞬间双方一起定住）")]
         public bool playerAttackFreezesSelf = true;
 
         [Header("连砍 / 三联砍")]
         [Tooltip("连砍两刀：两个判定时刻（秒，从连砍动画开始算）。实测剑尖速度峰值")]
         public float comboContact1L = 0.42f;
-        public float comboContact2L = 1.00f;
+        public float comboContact2L = 0.910f;
         public float comboContact1R = 0.50f;
-        public float comboContact2R = 0.85f;
+        public float comboContact2R = 0.860f;
         [Tooltip("连砍第二刀的伤害倍率")]
         public float comboSecondHitMultiplier = 1.2f;
 
@@ -415,7 +415,34 @@ namespace Duel
             // 顿帧时长按"游戏时间"算：慢放时动画慢了 N 倍，冻结的真实时长也要跟着放大 N 倍，
             // 这样看到的时间比例和正常速度下完全一致（否则慢放时顿帧会显得过长）
             float realSeconds = ToRealSeconds(seconds);
-            hitstopEndUnscaled = Mathf.Max(hitstopEndUnscaled, Time.unscaledTime + realSeconds);
+            float before = Mathf.Max(hitstopEndUnscaled, Time.unscaledTime);
+            float after = Mathf.Max(before, Time.unscaledTime + realSeconds);
+            hitstopEndUnscaled = after;
+
+            // ★ 冻结期间动画停住（animator.speed = 0），但 unscaledTime 照走。
+            //   所有排队的判定/反应时刻必须一起往后推，否则会出现
+            //   "动作还没到位、判定就响了"——连砍第二刀提前触发就是这么来的。
+            ShiftPendingDeadlines(after - before);
+        }
+
+        /// <summary>
+        /// 把排队中的一切"真实时间"截止点往后推 delta 秒。
+        /// 顿帧冻结了动画，但这些计时器走的是 unscaledTime，不推就会在冻结期间继续倒数。
+        /// </summary>
+        void ShiftPendingDeadlines(float delta)
+        {
+            if (delta <= 0.0001f) return;
+
+            for (int i = 0; i < pendingPlayerHits.Count; i++)
+            {
+                PendingPlayerHit h = pendingPlayerHits[i];
+                h.AtUnscaled += delta;
+                pendingPlayerHits[i] = h;
+            }
+
+            if (enemyReactionPending) enemyReactionAtUnscaled += delta;
+            if (pendingEnemyHitAnim) pendingEnemyHitAnimAtUnscaled += delta;
+            if (pendingTradeHitActive) pendingTradeHitAtUnscaled += delta;
         }
 
         /// <summary>
@@ -686,7 +713,7 @@ namespace Duel
 
             // 判定时刻 = 这一刀"真正砍到"的时间点（实测剑尖最接近玩家躯干的那一帧），
             // 而不是整段动画播完——那样伤害和特效会晚 1 秒多。
-            // 没有对应动画时退回默认 800ms。
+            // 敌人每次攻击只有一刀（制作人 2026-12-06 确认）。
             float contactSeconds = enemyRig != null ? enemyRig.GetAttackContactTime(AttackDir) : 0f;
             WindupMs = contactSeconds > 0.05f ? contactSeconds * 1000f : DuelData.EnemyWindupMs;
 
@@ -706,6 +733,7 @@ namespace Duel
         {
             HurtPlayer(DuelData.EnemyPower, AttackDir);   // 被砍中：扣血 + 硬直 + 受击动画
             HitStop(HitStopSecondsForDamage(DuelData.EnemyPower));   // 挨打顿帧（hit stop），按敌人攻击力 17 → 175ms
+            // 敌人每刀只有一次判定：结算完直接收招
             State = EnemyState.Recover;
             StateT = 0f;
             Answered = false;

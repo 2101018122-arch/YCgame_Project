@@ -93,6 +93,12 @@ namespace Duel
         public string[] stateNames = new string[0];
         public float[] stateLengths = new float[0];
 
+        [Header("判定时机（毫秒，从攻击动画开头算）")]
+        [Tooltip("左攻击真正砍到玩家的时刻（敌人只有一刀）")]
+        public float contactLMs = 910f;
+        [Tooltip("右攻击真正砍到玩家的时刻（敌人只有一刀）")]
+        public float contactRMs = 1051f;
+
         [Header("命中时刻（占动画长度的比例，实测剑尖最近玩家的那一刻）")]
         [Range(0f, 1f)] public float attackContactFractionL = 0.400f;
         [Range(0f, 1f)] public float attackContactFractionR = 0.316f;
@@ -582,8 +588,19 @@ namespace Duel
         ///   SlashR 3.17s → 1.00s（占 31.6%）
         /// 伤害应该在这一刻结算，而不是等整段动画播完（那样会晚 1 秒多）。
         /// </summary>
+        /// <summary>给开发者菜单用：这一方向攻击动画的总时长（秒）。</summary>
+        public float GetAttackClipLengthPublic(char dir)
+        {
+            return GetAttackClipLength(dir);
+        }
+
         public float GetAttackContactTime(char dir)
         {
+            // ★ 优先用直接配置的毫秒值（可在开发者菜单里实时调）。
+            //   敌人每次攻击只有一刀，所以每个方向只有一个判定点。
+            float ms = dir == 'L' ? contactLMs : contactRMs;
+            if (ms > 0.01f) return ms / 1000f;
+
             float length = GetAttackClipLength(dir);
             if (length <= 0.01f) return 0f;
 
