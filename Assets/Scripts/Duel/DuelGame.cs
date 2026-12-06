@@ -326,7 +326,12 @@ namespace Duel
 
                 // ★ 连砍 / 三联就在这里切动作：顿帧刚结束的瞬间，观众刚看完"定格"，
                 //   这时从对应片段的对应进度接上，几乎察觉不到换了动作。
-                if (swingTargetHits > swingDeliveredHits) AdvanceSwingToNextSection();
+                // ★ 必须要求"当前没有排队的刀"：否则只要中间夹进第二个顿帧
+                //   （被打中、相杀、卡顿导致连续两段冻结），
+                //   swingDeliveredHits 还没涨，就会把同一刀重复排进队列 →
+                //   一刀打出两三次伤害，俗称"三联砍打出四五下"。
+                if (pendingPlayerHits.Count == 0 && swingTargetHits > swingDeliveredHits)
+                    AdvanceSwingToNextSection();
             }
 
             // ★ 顿帧（hit stop）只冻动画，游戏逻辑不再跳过：
@@ -506,6 +511,11 @@ namespace Duel
         /// </summary>
         void AdvanceSwingToNextSection()
         {
+            // ★ 双保险：已经有刀在排队就不要再排一次。
+            //   这个函数只在顿帧结束时被调用，而顿帧可能由别的事情触发
+            //   （被敌人打中、相杀、掉帧卡顿），不拦的话同一刀会被排进队列 2~3 次。
+            if (pendingPlayerHits.Count > 0) return;
+
             bool left = firstSwingDir == 'L';
             int delivered = swingDeliveredHits;
             int target = swingTargetHits;
