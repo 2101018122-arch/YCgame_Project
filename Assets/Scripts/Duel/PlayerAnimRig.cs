@@ -62,8 +62,8 @@ namespace Duel
         public float baseYaw = 45f;
 
         [Header("根运动限位")]
-        [Tooltip("钉死主角的轴：位置和朝向都不让根运动带走。摄像机挂在头骨上，钉住后镜头不会再被整体位移/转身拖着晃")]
-        public bool pinBodyInPlace = true;
+        [Tooltip("钉死主角的轴：位置和朝向都不让根运动带走。★ 默认关闭：钉住位置会连高度一起钉死，动画想跃起时腿就会折叠")]
+        public bool pinBodyInPlace = false;
         [Tooltip("动画根运动会让身体挪开；离原位超过这个距离就开始往回拉（未钉死时生效）")]
         public float maxDrift = 0.25f;
         [Tooltip("轻微超距时的拉回速度（米/秒）")]
@@ -382,9 +382,6 @@ namespace Duel
         Transform[] footBones;
         float groundRefY;
         bool groundRefValid;
-
-        [Tooltip("连砍/三联期间允许离地的最大高度（米）。片段的根 Y 会抬高身体，放太开人会飘在空中")]
-        public float comboMaxRise = 0.03f;
 
         [Tooltip("连砍/三联/受击时，把朝向快速拉回正前方（面向敌人）的速度，度/秒。0 = 不拉")]
         public float facingReturnSpeed = 1440f;

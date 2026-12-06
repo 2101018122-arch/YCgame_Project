@@ -834,8 +834,9 @@ namespace Duel.EditorTools
             headCamera.cameraTransform = cameraTransform;
             headCamera.bodyRoot = player.transform;
             headCamera.offset = new Vector3(0f, 0.06f, 0.20f);
-            // 相机高度：固定在 1.50m，不跟头骨上下起伏（制作人要求）
-            headCamera.pinCameraHeight = true;
+            // 相机高度：制作人 2026-12-06 决定去掉高度限制，让镜头跟着头骨一起升降
+            //（之前的固定高度会在角色跃起/下蹲时把人"甩出画面"，也掩盖了动画本身的起伏）
+            headCamera.pinCameraHeight = false;
             headCamera.fixedCameraHeight = 1.50f;
             // 相机水平位置：false = 完全跟头骨（制作人 2026-12-06 选定：回到原来的手感）
             headCamera.pinCameraHorizontal = false;
