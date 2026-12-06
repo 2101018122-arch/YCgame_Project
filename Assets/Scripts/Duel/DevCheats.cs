@@ -98,6 +98,16 @@ namespace Duel
             if (Input.GetKey(pitchUpKey)) CameraPitch += pitchSpeed * Time.unscaledDeltaTime;
             if (Input.GetKey(pitchDownKey)) CameraPitch -= pitchSpeed * Time.unscaledDeltaTime;
             CameraPitch = Mathf.Clamp(CameraPitch, -pitchLimit, pitchLimit);
+
+            // 一键连击调试：小键盘 2/3 = 左二连/左三联，5/6 = 右二连/右三联
+            if (cachedGame == null) cachedGame = Object.FindObjectOfType<DuelGame>();
+            if (cachedGame != null)
+            {
+                if (Input.GetKeyDown(KeyCode.Keypad2)) cachedGame.DevForceCombo('L', 2);
+                else if (Input.GetKeyDown(KeyCode.Keypad3)) cachedGame.DevForceCombo('L', 3);
+                else if (Input.GetKeyDown(KeyCode.Keypad5)) cachedGame.DevForceCombo('R', 2);
+                else if (Input.GetKeyDown(KeyCode.Keypad6)) cachedGame.DevForceCombo('R', 3);
+            }
         }
 
         void OnGUI()
@@ -212,6 +222,18 @@ namespace Duel
                 // 第三刀（三联砍片段的第 3 个判定点）
                 LabeledContactRow(ref duelGame, "第三刀", true);
                 LabeledContactRow(ref duelGame, "第三刀", false);
+
+                // 一键连击（也可以用小键盘 2/3/5/6）
+                GUILayout.Space(8);
+                GUILayout.Label("—— 一键连击（小键盘 2/3 = 左，5/6 = 右）——");
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("左二连 (2)")) duelGame.DevForceCombo('L', 2);
+                if (GUILayout.Button("左三联 (3)")) duelGame.DevForceCombo('L', 3);
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("右二连 (5)")) duelGame.DevForceCombo('R', 2);
+                if (GUILayout.Button("右三联 (6)")) duelGame.DevForceCombo('R', 3);
+                GUILayout.EndHorizontal();
             }
 
             GUILayout.Space(10);

@@ -66,6 +66,42 @@ namespace Duel
         [Tooltip("三联砍第三刀的伤害倍率")]
         public float comboThirdHitMultiplier = 1.5f;
 
+        /// <summary>
+        /// 【开发者】一键连击：直接按指定刀数打一套，不消耗手牌、不走敌人闪避判定。
+        /// hits=2 → 连砍两刀；hits=3 → 三联砍。伤害一律按"斩击牌 + 未破防"折算。
+        /// </summary>
+        public void DevForceCombo(char dir, int hits)
+        {
+            if (Phase != RunPhase.Fight) return;
+
+            hits = Mathf.Clamp(hits, 1, 3);
+
+            // 清掉上一套还没结算的刀，避免叠加
+            pendingPlayerHits.Clear();
+            swingTargetHits = hits;
+            swingDeliveredHits = 0;
+            firstSwingDir = dir;
+
+            bool exposed = State == EnemyState.Stagger || State == EnemyState.Recover;
+            int baseDmg = exposed ? DuelData.Slash.Damage : DuelData.JsRound(DuelData.Slash.Damage * 0.5f);
+
+            swingHitDamage[1] = baseDmg;
+            swingHitCrit[1] = exposed;
+            swingHitDir[1] = dir;
+            swingHitDamage[2] = Mathf.Max(1, DuelData.JsRound(baseDmg * comboSecondHitMultiplier));
+            swingHitCrit[2] = exposed;
+            swingHitDir[2] = dir;
+            swingHitDamage[3] = Mathf.Max(1, DuelData.JsRound(baseDmg * comboThirdHitMultiplier));
+            swingHitCrit[3] = exposed;
+            swingHitDir[3] = dir;
+
+            // 第 1 刀照常延迟到剑尖接近敌人
+            SchedulePlayerHit(baseDmg, exposed, dir);
+            if (armsRig != null) armsRig.PlayAction(CardKind.Attack, dir);
+
+            Banner("调试：" + (hits == 3 ? "三联砍" : "连砍") + (dir == 'L' ? "（左）" : "（右）"));
+        }
+
         /// <summary>某个方向实际生效的判定延迟（秒）：开发者菜单开了覆盖就用覆盖值。</summary>
         public float GetPlayerContactTime(char dir)
         {
