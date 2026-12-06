@@ -40,9 +40,12 @@ namespace Duel
 
         [Header("面板外观")]
         public float panelWidth = 300f;
+        [Tooltip("面板期望高度；实际会按屏幕高度自动缩短，避免跑出屏幕外")]
         public float panelHeight = 430f;
-        public float panelTop = 150f;
+        public float panelTop = 120f;
         public float panelLeft = 14f;
+        [Tooltip("面板底部离屏幕下边缘留多少像素")]
+        public float bottomMargin = 12f;
 
         Vector2 scroll;
 
@@ -83,8 +86,12 @@ namespace Duel
         {
             if (!showPanel) return;
 
-            GUILayout.BeginArea(new Rect(panelLeft, panelTop, panelWidth, panelHeight), GUI.skin.box);
-            scroll = GUILayout.BeginScrollView(scroll);
+            // 面板高度按屏幕自适应：游戏视口只有 424 高时，固定 430 会把底部挤出屏幕
+            float available = Screen.height - panelTop - bottomMargin;
+            float height = Mathf.Max(120f, Mathf.Min(panelHeight, available));
+
+            GUILayout.BeginArea(new Rect(panelLeft, panelTop, panelWidth, height), GUI.skin.box);
+            scroll = GUILayout.BeginScrollView(scroll, GUILayout.ExpandHeight(true));
 
             GUILayout.Label("开发者菜单（Tab 隐藏）");
 
