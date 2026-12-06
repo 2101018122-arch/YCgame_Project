@@ -847,8 +847,11 @@ namespace Duel.EditorTools
             // 材质（贴图是从 FBX 里提取出来的 Paladin_diffuse/normal/specular）
             ApplyPaladinMaterial(instance);
 
-            // 去掉盾：制作人要求只拿剑
+            // 去掉盾：制作人要求双剑
             RemoveShieldMesh(instance);
+
+            // 左手补一把剑（双剑）
+            AddLeftSword(instance);
 
             // 剑是独立蒙皮网格、绑在 Sword_joint 上，不会再被手臂动画拉弯，
             // 所以不再需要给旧模型做的"手部刚体化"。
@@ -1003,6 +1006,96 @@ namespace Duel.EditorTools
             PlayerAnimRig rig = player.GetComponent<PlayerAnimRig>();
             if (rig == null) rig = player.AddComponent<PlayerAnimRig>();
             return rig;
+        }
+
+        /// <summary>
+        /// 双剑：把右手的剑烘焙一份、挂到左手上。
+        ///
+        /// 做法：剑网格 100% 绑在 Sword_joint 上（等于刚体），所以直接把顶点
+        /// 用"绑定姿势 × 从剑渲染器到右手的变换"烘焙进**右手局部空间**，
+        /// 再把这块网格挂到 LeftHand 下（本地变换为单位矩阵）——
+        /// 左右手骨骼是镜像的，于是左手的剑自动是镜像姿态，不需要额外调角度。
+        /// </summary>
+        static void AddLeftSword(GameObject instance)
+        {
+            Transform swordJoint = FindBone(instance.transform, "Sword_joint");
+            Transform leftHand = FindBone(instance.transform, "LeftHand");
+            if (swordJoint == null || leftHand == null)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 双剑：找不到 Sword_joint 或 LeftHand");
+                return;
+            }
+
+            // 找剑的渲染器：主导骨骼 = Sword_joint 的那块
+            SkinnedMeshRenderer swordSmr = null;
+            foreach (var smr in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var m = smr.sharedMesh;
+                if (m == null || smr.bones == null) continue;
+                var w = m.boneWeights;
+                int total = 0, bySword = 0;
+                for (int v = 0; v < w.Length; v++)
+                {
+                    int dom = w[v].boneIndex0; float mx = w[v].weight0;
+                    if (w[v].weight1 > mx) { mx = w[v].weight1; dom = w[v].boneIndex1; }
+                    if (w[v].weight2 > mx) { mx = w[v].weight2; dom = w[v].boneIndex2; }
+                    if (dom < 0 || dom >= smr.bones.Length || smr.bones[dom] == null) continue;
+                    total++;
+                    if (smr.bones[dom] == swordJoint) bySword++;
+                }
+                if (total > 0 && bySword * 2 > total) { swordSmr = smr; break; }
+            }
+            if (swordSmr == null) { Debug.LogWarning("[DuelSceneBuilder] 双剑：没找到剑网格"); return; }
+
+            int jointIndex = System.Array.IndexOf(swordSmr.bones, swordJoint);
+            if (jointIndex < 0) { Debug.LogWarning("[DuelSceneBuilder] 双剑：剑网格里没有 Sword_joint"); return; }
+
+            Mesh src = swordSmr.sharedMesh;
+            Matrix4x4 bind = src.bindposes[jointIndex];
+            Transform rightHand = swordJoint.parent;
+
+            // ★ 顶点烘焙进 **Sword_joint 局部空间**（只乘绑定姿势的逆矩阵）。
+            //   这样左手只要有一个"和右手剑关节姿态相同"的关节，把同一块网格挂上去就行，
+            //   不需要知道左手骨骼的坐标系朝向。
+            Matrix4x4 normalMatrix = bind.inverse.transpose;
+
+            Vector3[] verts = src.vertices;
+            for (int i = 0; i < verts.Length; i++) verts[i] = bind.MultiplyPoint3x4(verts[i]);
+            Vector3[] normals = src.normals;
+            for (int i = 0; i < normals.Length; i++) normals[i] = normalMatrix.MultiplyVector(normals[i]).normalized;
+
+            Mesh baked = Object.Instantiate(src);
+            baked.name = "LeftSwordMesh";
+            baked.vertices = verts;
+            if (normals.Length == verts.Length) baked.normals = normals;
+            baked.bindposes = new Matrix4x4[0];
+            baked.boneWeights = new BoneWeight[0];
+
+            EnsureFolder("Assets/Meshes");
+            const string meshPath = "Assets/Meshes/LeftSword.asset";
+            if (AssetDatabase.LoadAssetAtPath<Mesh>(meshPath) != null) AssetDatabase.DeleteAsset(meshPath);
+            AssetDatabase.CreateAsset(baked, meshPath);
+
+            // 左手挂点：复制右手剑关节相对"右手"的局部变换，X 轴取反做镜像
+            GameObject leftJointGo = new GameObject("LeftSword_joint");
+            Transform leftJoint = leftJointGo.transform;
+            leftJoint.SetParent(leftHand, false);
+            Vector3 jp = swordJoint.localPosition;
+            leftJoint.localPosition = new Vector3(-jp.x, jp.y, jp.z);
+            leftJoint.localRotation = swordJoint.localRotation;
+            leftJoint.localScale = Vector3.one;
+
+            GameObject leftSword = new GameObject("LeftSword");
+            leftSword.transform.SetParent(leftJoint, false);
+            leftSword.transform.localPosition = Vector3.zero;
+            leftSword.transform.localRotation = Quaternion.identity;
+            leftSword.transform.localScale = Vector3.one;
+            leftSword.AddComponent<MeshFilter>().sharedMesh = baked;
+            MeshRenderer mr = leftSword.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = swordSmr.sharedMaterial;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+
+            Debug.Log("[DuelSceneBuilder] 双剑：左手剑已生成（" + verts.Length + " 顶点）");
         }
 
         /// <summary>
@@ -1724,9 +1817,21 @@ namespace Duel.EditorTools
             {
                 Vector3 tipLocal = FindFarthestVertexOfBone(instance, swordJoint);
                 if (tipLocal.sqrMagnitude > 0.0001f)
-                    AddTrailObject(swordJoint, "BladeTrail_Tip", tipLocal, trailMat);
+                {
+                    AddTrailObject(swordJoint, "BladeTrailR_Tip", tipLocal, trailMat);
+
+                    // 左手剑（AddLeftSword 生成的普通网格，挂在 LeftHand 下）
+                    // 顶点是烘焙进右手空间的，所以剑尖的局部坐标和右手那把完全一样
+                    Transform leftSword = null;
+                    foreach (Transform t in instance.GetComponentsInChildren<Transform>(true))
+                        if (t.name == "LeftSword") { leftSword = t; break; }
+                    if (leftSword != null)
+                        AddTrailObject(leftSword.transform, "BladeTrailL_Tip", tipLocal, trailMat);
+                }
                 else
+                {
                     Debug.LogWarning("[DuelSceneBuilder] 找到 Sword_joint 但没算到剑尖位置");
+                }
                 return;
             }
 
