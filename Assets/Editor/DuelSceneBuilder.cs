@@ -961,6 +961,9 @@ namespace Duel.EditorTools
             // 动作过渡淡入时长（每次构建都固化，避免场景里残留旧值）
             // ★ 根运动：放开（不钉原位）。位置有 maxDrift 限位兜底，不会被推出战场
             rig.pinBodyInPlace = false;
+            // ★ 横向位移限制：制作人 2026-12-06 要求先全部解开，看动画原本的位移
+            //   （Tab 面板「主角位移」里可以随时勾回来）
+            rig.limitHorizontalDrift = false;
             rig.blendToIdle = 0.3f;
             rig.blendToAction = 0.2f;
             rig.blendToHit = 0.1f;

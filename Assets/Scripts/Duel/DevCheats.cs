@@ -159,6 +159,18 @@ namespace Duel
             ThirdPersonCamera = GUILayout.Toggle(ThirdPersonCamera, " 第三人称俯视（看主角动画）");
             EnemyCamera = GUILayout.Toggle(EnemyCamera, " 敌人视角（从敌人看主角）");
 
+            // ---------------- 位移限制 ----------------
+            PlayerAnimRig animRig = Object.FindObjectOfType<PlayerAnimRig>();
+            if (animRig != null)
+            {
+                GUILayout.Space(6);
+                GUILayout.Label("—— 主角位移 ——");
+                animRig.limitHorizontalDrift = GUILayout.Toggle(animRig.limitHorizontalDrift,
+                    " 限制横向位移（关掉 = 完全跟着动画走）");
+                if (!animRig.limitHorizontalDrift)
+                    GUILayout.Label("已放开：角色会随动画冲出原位");
+            }
+
             // ---------------- 慢放 ----------------
             GUILayout.Space(6);
             GUILayout.Label("—— 慢放（看动作衔接）——");

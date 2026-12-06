@@ -369,6 +369,9 @@ namespace Duel
         [Tooltip("连砍/三联期间允许往前压的最大距离（米）。片段自带近 1m 的根位移，全放行会冲出决斗距离")]
         public float comboMaxAdvance = 0.20f;
 
+        [Tooltip("★ 横向位移限制总开关：关掉后角色的根运动位移完全不限制（完全跟着动画走，可能跑出战场）")]
+        public bool limitHorizontalDrift = true;
+
         [Tooltip("跨片段切换（单刀→连砍、连砍→三联）的融合时间（秒）。越长越平滑，但腿部插值越糊")]
         public float crossClipBlend = 0.15f;
 
@@ -547,12 +550,9 @@ namespace Duel
                 return;
             }
 
-            // ★ 连砍/三联期间：水平位移限制在 comboMaxAdvance 内，垂直起伏完全放行。
-            //   这两段片段自带 RootT（三联水平最大 0.845m / 垂直 0.229m）：
-            //     · 全部钉死 → 腿"原地空跑"，脚乱动
-            //     · 全部放行 → 人会冲出去近 1m，决斗距离被打乱
-            //   折中：允许小幅前压，垂直随动画走（腿的屈伸/起伏才自然）。
+            // ★ 横向位移限制（可用 limitHorizontalDrift 整体关掉，看动画原本的位移）
             bool inCombo = IsComboState();
+            if (limitHorizontalDrift)
             {
                 Vector3 p = body.localPosition;
                 Vector2 flat = new Vector2(p.x - bodyHomeLocalPosition.x, p.z - bodyHomeLocalPosition.z);
@@ -576,10 +576,6 @@ namespace Duel
                     p.z = Mathf.MoveTowards(p.z, bodyHomeLocalPosition.z + target.y, speed * Time.deltaTime);
                     changed = true;
                 }
-
-                // Y 轴交给"自动贴地"处理（见下面 ApplyFootGrounding）：
-                // 片段的根 Y 起伏很大（三联第3刀根会下沉 20cm、同时脚尖抬到 40cm），
-                // 用"每帧挪一点"的限位根本压不住——动画器每帧会用绝对值覆盖根位置。
 
                 if (changed) body.localPosition = p;
             }
