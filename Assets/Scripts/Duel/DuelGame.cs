@@ -64,7 +64,7 @@ namespace Duel
         public float tripleContact2R = 0.82f;
         public float tripleContact3R = 1.34f;
         [Tooltip("三联砍第三刀的伤害倍率")]
-        public float comboThirdHitMultiplier = 1.2f;
+        public float comboThirdHitMultiplier = 1.5f;
 
         /// <summary>某个方向实际生效的判定延迟（秒）：开发者菜单开了覆盖就用覆盖值。</summary>
         public float GetPlayerContactTime(char dir)
@@ -147,19 +147,17 @@ namespace Duel
         }
         readonly List<PendingPlayerHit> pendingPlayerHits = new List<PendingPlayerHit>();
         char firstSwingDir;            // 本次挥砍第一刀的方向（连砍/三联动画按它选左右）
-        int comboStage;                // 0=单刀 1=已升级连砍 2=已升级三联
-        // 连砍预约（第2刀）：第一刀落地前又出攻击牌 → 记账，等顿帧结束再换动作
-        bool comboUpgradePending;
-        bool comboSwapAtStopEnd;
-        int comboSecondDamage;
-        bool comboSecondCrit;
-        char comboSecondDir;
-        // 三联预约（第3刀）：第二刀落地前又出攻击牌 → 记账，等第二刀的顿帧结束再换动作
-        bool tripleUpgradePending;
-        bool tripleSwapAtStopEnd;
-        int tripleThirdDamage;
-        bool tripleThirdCrit;
-        char tripleThirdDir;
+        int swingTargetHits;           // ★ 本次挥砍"想要打几刀"（1~3）：按键一次加一
+        int swingDeliveredHits;        // 本次挥砍已经落地几刀
+        readonly int[] swingHitDamage = new int[4];   // 下标 1~3：每刀的伤害
+        readonly bool[] swingHitCrit = new bool[4];
+        readonly char[] swingHitDir = new char[4];
+
+        /// <summary>这一刀还没打完（还有判定没落地，或正准备换下一段动画）。</summary>
+        bool SwingInProgress
+        {
+            get { return pendingPlayerHits.Count > 0 || swingTargetHits > swingDeliveredHits; }
+        }
 
         // ---- 敌人受击反应延迟 ----
         // 敌人被打中时不立刻播受击，而是让它把攻击动画再播一小段（最多 maxEnemyReactionDelayMs），
@@ -229,22 +227,16 @@ namespace Duel
                         HitStopEnemy(HitStopSecondsForDamage(hit.Damage));
                     frozen = Time.unscaledTime < hitstopEndUnscaled;
 
-                    // ★ 连砍 / 三联：这一刀落地了，如果之前已经预约了下一段，
-                    //   就等这次顿帧结束再切动作（顿帧期间换姿势几乎看不出来）
-                    if (hit.Stage == 1 && comboUpgradePending) comboSwapAtStopEnd = true;
-                    else if (hit.Stage == 2 && tripleUpgradePending) tripleSwapAtStopEnd = true;
+                    // 记下这一刀已经落地（用来决定顿帧结束后要不要换下一段动画）
+                    if (hit.Stage > swingDeliveredHits) swingDeliveredHits = hit.Stage;
                 }
             }
-            else
+
+            // ---- 刀全部落地、也没有后续：本次挥砍结束，清空连击状态 ----
+            if (pendingPlayerHits.Count == 0 && swingTargetHits <= swingDeliveredHits)
             {
-                // 刀全部落地了，下一刀重新算阶段和额度
-                if (!comboSwapAtStopEnd && !tripleSwapAtStopEnd)
-                {
-                    comboUpgradePending = false;
-                    tripleUpgradePending = false;
-                    // 三联已经打完（第三刀落地）→ 回到单刀阶段
-                    if (comboStage == 2) comboStage = 0;
-                }
+                swingTargetHits = 0;
+                swingDeliveredHits = 0;
             }
 
             // ---- 敌人受击反应：到点就冻帧，冻帧结束才播受击 ----
@@ -291,16 +283,7 @@ namespace Duel
 
                 // ★ 连砍 / 三联就在这里切动作：顿帧刚结束的瞬间，观众刚看完"定格"，
                 //   这时从对应片段的对应进度接上，几乎察觉不到换了动作。
-                if (tripleSwapAtStopEnd)
-                {
-                    tripleSwapAtStopEnd = false;
-                    ApplyTripleSwap();
-                }
-                else if (comboSwapAtStopEnd)
-                {
-                    comboSwapAtStopEnd = false;
-                    ApplyComboSwap();
-                }
+                if (swingTargetHits > swingDeliveredHits) AdvanceSwingToNextSection();
             }
 
             // ★ 顿帧（hit stop）只冻动画，游戏逻辑不再跳过：
@@ -424,88 +407,67 @@ namespace Duel
         /// 到点才 DamageEnemy + 顿帧。timeOffset 用来把连砍的第二刀排到更晚。
         /// </summary>
         /// <summary>
-        /// 连砍两刀（第一下）：第一刀判定落地前又出了攻击牌（左右都算），
-        /// 先只记账——不打断当前挥砍，等第一刀落地、顿帧结束再偷偷换成连砍动作。
+        /// <summary>
+        /// 本次挥砍再多要一刀（第一刀判定落地前，出攻击牌左右都算）。
+        /// 只记账，不打断当前挥砍；等这一刀落地、顿帧结束再偷偷换动作。
+        /// 第一刀前连按两下 → 目标 3 刀（直接三联）；按一下 → 目标 2 刀（连砍）。
         /// </summary>
-        void QueueComboUpgrade(CardDef secondCard, char secondDir)
+        void AddSwingHit(CardDef card, char dir)
         {
-            comboUpgradePending = true;
-            comboSecondDir = secondDir;
+            int stage = Mathf.Clamp(swingTargetHits + 1, 1, 3);
+            swingTargetHits = stage;
+
             bool exposed = State == EnemyState.Stagger || State == EnemyState.Recover;
-            int dmg2 = exposed ? secondCard.Damage : DuelData.JsRound(secondCard.Damage * 0.5f);
-            // ★ 连砍第二刀加成
-            comboSecondDamage = Mathf.Max(1, DuelData.JsRound(dmg2 * comboSecondHitMultiplier));
-            comboSecondCrit = exposed;
+            int baseDmg = exposed ? card.Damage : DuelData.JsRound(card.Damage * 0.5f);
+            float mul = stage == 2 ? comboSecondHitMultiplier : comboThirdHitMultiplier;
+            swingHitDamage[stage] = Mathf.Max(1, DuelData.JsRound(baseDmg * mul));
+            swingHitCrit[stage] = exposed;
+            swingHitDir[stage] = dir;
         }
 
         /// <summary>
-        /// 连砍两刀（第二下）：顿帧刚结束时执行——
-        /// 从连砍片段的"第 1 个判定点"接上（那一帧正好是第一刀收尾的姿势，接得最顺），
-        /// 再把第二刀排到连砍片段的第 2 个判定点上。
+        /// 某一刀的顿帧刚结束：如果本次挥砍还想要更多刀，就在这里无缝换下一段动画。
+        ///  已打 1 刀、想要 2 刀 → 接连砍动画（从第 1 个判定点）
+        ///  已打 1 刀、想要 3 刀 → 接三联动画（从第 1 个判定点）
+        ///  已打 2 刀、想要 3 刀 → 接三联动画（从第 2 个判定点）
         /// </summary>
-        void ApplyComboSwap()
+        void AdvanceSwingToNextSection()
         {
-            if (!comboUpgradePending) return;
-            comboUpgradePending = false;
-            comboStage = 1;
+            bool left = firstSwingDir == 'L';
+            int delivered = swingDeliveredHits;
+            int target = swingTargetHits;
 
-            float c1 = firstSwingDir == 'L' ? comboContact1L : comboContact1R;
-            float c2 = firstSwingDir == 'L' ? comboContact2L : comboContact2R;
+            if (target == 2 && delivered == 1)
+            {
+                float c1 = left ? comboContact1L : comboContact1R;
+                float c2 = left ? comboContact2L : comboContact2R;
+                if (armsRig != null) armsRig.PlayCombo(firstSwingDir, c1);
+                EnqueuePlayerHitAt(swingHitDamage[2], swingHitCrit[2], swingHitDir[2], Mathf.Max(0.05f, c2 - c1), 2);
+                Banner("连砍");
+                StatsCombo++;
+                return;
+            }
 
-            // 从连砍动画的第 1 个判定点接上（第一刀已经打完了，正好从这里接第二刀）
-            if (armsRig != null) armsRig.PlayCombo(firstSwingDir, c1);
+            if (target >= 3)
+            {
+                float c1 = left ? tripleContact1L : tripleContact1R;
+                float c2 = left ? tripleContact2L : tripleContact2R;
+                float c3 = left ? tripleContact3L : tripleContact3R;
 
-            // 第二刀：从"现在"起算，落在连砍片段的第 2 个判定点上
-            float delay = Mathf.Max(0.05f, c2 - c1);
-            EnqueuePlayerHitAt(comboSecondDamage, comboSecondCrit, comboSecondDir, delay, 2);
-
-            Banner("连砍");
-            StatsCombo++;
-        }
-
-        /// <summary>
-        /// 三联砍（第一下）：第二刀判定落地前又出了攻击牌（左右都算），先记账，
-        /// 等第二刀落地、顿帧结束再偷偷换成三联砍动作。
-        /// </summary>
-        void QueueTripleUpgrade(CardDef thirdCard, char thirdDir)
-        {
-            tripleUpgradePending = true;
-            tripleThirdDir = thirdDir;
-            bool exposed = State == EnemyState.Stagger || State == EnemyState.Recover;
-            int dmg3 = exposed ? thirdCard.Damage : DuelData.JsRound(thirdCard.Damage * 0.5f);
-            tripleThirdDamage = Mathf.Max(1, DuelData.JsRound(dmg3 * comboThirdHitMultiplier));
-            tripleThirdCrit = exposed;
-        }
-
-        /// <summary>
-        /// 三联砍（第二下）：第二刀的顿帧刚结束时执行——
-        /// 从三联砍片段的"第 2 个判定点"接上（前两刀已经打完），
-        /// 再把第三刀排到三联砍片段的第 3 个判定点上。
-        /// </summary>
-        void ApplyTripleSwap()
-        {
-            if (!tripleUpgradePending) return;
-            tripleUpgradePending = false;
-            comboStage = 2;
-
-            float c2 = firstSwingDir == 'L' ? tripleContact2L : tripleContact2R;
-            float c3 = firstSwingDir == 'L' ? tripleContact3L : tripleContact3R;
-
-            if (armsRig != null) armsRig.PlayTriple(firstSwingDir, c2);
-
-            float delay = Mathf.Max(0.05f, c3 - c2);
-            EnqueuePlayerHitAt(tripleThirdDamage, tripleThirdCrit, tripleThirdDir, delay, 3);
-
-            Banner("三联砍");
-            StatsTriple++;
-        }
-
-        /// <summary>队列里是否还有指定阶段的刀（2=连砍第二刀，3=三联第三刀）。</summary>
-        bool HasPendingStage(int stage)
-        {
-            for (int i = 0; i < pendingPlayerHits.Count; i++)
-                if (pendingPlayerHits[i].Stage == stage) return true;
-            return false;
+                if (delivered == 1)
+                {
+                    if (armsRig != null) armsRig.PlayTriple(firstSwingDir, c1);
+                    EnqueuePlayerHitAt(swingHitDamage[2], swingHitCrit[2], swingHitDir[2], Mathf.Max(0.05f, c2 - c1), 2);
+                    Banner("三联砍");
+                }
+                else if (delivered == 2)
+                {
+                    if (armsRig != null) armsRig.PlayTriple(firstSwingDir, c2);
+                    EnqueuePlayerHitAt(swingHitDamage[3], swingHitCrit[3], swingHitDir[3], Mathf.Max(0.05f, c3 - c2), 3);
+                    Banner("三联砍");
+                    StatsTriple++;
+                }
+            }
         }
 
         void EnqueuePlayerHitAt(int damage, bool crit, char dir, float atSeconds, int stage = 1)
@@ -542,7 +504,8 @@ namespace Duel
                 Crit = crit,
                 Dir = dir,
                 FreezeBoth = freezeBoth,
-                PlayHitAnim = playHitAnim
+                PlayHitAnim = playHitAnim,
+                Stage = 1          // ★ 这是本次挥砍的第 1 刀（连砍/三联靠它统计已落地刀数）
             });
         }
 
@@ -759,25 +722,15 @@ namespace Duel
             {
                 if (card.Kind == CardKind.Attack)
                 {
-                    // ★ 连砍 / 三联砍：还有刀没落地时又出一张攻击牌（左右都算）
-                    //   连砍阶段 → 预约第 2 刀；已升级连砍 → 预约第 3 刀（三联）
-                    //   先只记账，等当前这刀落地、顿帧结束再偷偷换动作。
-                    if (pendingPlayerHits.Count > 0)
+                    // ★ 连砍 / 三联砍：这一刀还没打完（判定没落地）时又出一张攻击牌（左右都算）
+                    //   → 给本次挥砍"多加一刀"，先只记账，等当前这刀落地、顿帧结束再偷偷换动作。
+                    //   第一刀落地前连按两下 = 目标 3 刀，直接三联。
+                    if (SwingInProgress && swingTargetHits < 3)
                     {
-                        if (comboStage == 0 && !comboUpgradePending)
-                        {
-                            QueueComboUpgrade(card, dir);
-                            if (cardHand != null) cardHand.PlayCard(dir);
-                            AdvanceCard();
-                            return;
-                        }
-                        if (comboStage == 1 && !tripleUpgradePending && HasPendingStage(2))
-                        {
-                            QueueTripleUpgrade(card, dir);
-                            if (cardHand != null) cardHand.PlayCard(dir);
-                            AdvanceCard();
-                            return;
-                        }
+                        AddSwingHit(card, dir);
+                        if (cardHand != null) cardHand.PlayCard(dir);
+                        AdvanceCard();
+                        return;
                     }
 
                     // 敌人正在「发呆」（Idle 待机窗口）时，有几率闪掉这一击
@@ -797,11 +750,11 @@ namespace Duel
                     int dmg = exposed ? card.Damage : DuelData.JsRound(card.Damage * 0.5f);
                     // ★ 延迟到剑尖接近敌人时再结算
                     firstSwingDir = dir;
-                    comboStage = 0;
-                    comboUpgradePending = false;
-                    tripleUpgradePending = false;
-                    comboSwapAtStopEnd = false;
-                    tripleSwapAtStopEnd = false;
+                    swingTargetHits = 1;
+                    swingDeliveredHits = 0;
+                    swingHitDamage[1] = dmg;
+                    swingHitCrit[1] = exposed;
+                    swingHitDir[1] = dir;
                     SchedulePlayerHit(dmg, exposed, dir);
                     if (armsRig != null) armsRig.PlayAction(card.Kind, dir);
                     if (cardHand != null) cardHand.PlayCard(dir);
@@ -1087,11 +1040,8 @@ namespace Duel
             StatsCombo = 0;
             StatsTriple = 0;
             pendingPlayerHits.Clear();
-            comboStage = 0;
-            comboUpgradePending = false;
-            comboSwapAtStopEnd = false;
-            tripleUpgradePending = false;
-            tripleSwapAtStopEnd = false;
+            swingTargetHits = 0;
+            swingDeliveredHits = 0;
             firstSwingDir = '\0';
             BannerText = null;
             BannerAlpha = 0f;

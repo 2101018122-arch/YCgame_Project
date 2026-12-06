@@ -128,7 +128,7 @@ namespace Duel.EditorTools
                 game.tripleContact1R = 0.52f;
                 game.tripleContact2R = 0.82f;
                 game.tripleContact3R = 1.34f;
-                game.comboThirdHitMultiplier = 1.2f;
+                game.comboThirdHitMultiplier = 1.5f;
             }
 
             EditorSceneManager.MarkSceneDirty(scene);
