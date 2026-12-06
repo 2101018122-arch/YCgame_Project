@@ -918,13 +918,12 @@ namespace Duel.EditorTools
 
             // 过滤掉手腕/手指/面部曲线：主角手里绑着剑，手腕动了剑就变形
             AnimationClip idleClip = FilteredClip("Assets/Models/Anims/WarriorIdle_Fencer.fbx", "PlayerIdle", false);
-            // 受击：保留根旋转（这两段是"从头播到尾"，根旋转累计会自己回到 0，
-            // ★ 受击片段：剥掉根旋转（keepRootRotation = false）。
-            //   实测每播一次受击会残留约 18° 的朝向旋转，挨几刀角色就慢慢转过去，
-            //   看起来像"有一股力在让角色缓慢旋转"。剥掉后挨打的转身/踉跄仍由骨骼姿势提供，
-            //   但身体朝向不会被带着走、也不会累加。
-            AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL", false, true, false);
-            AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR", false, true, false);
+            // ★ 受击片段：与源文件保持一致（保留根旋转 + 根位移）。
+            //   实测这两个片段的 RootQ 首末值相同（转出去会转回来，不会累积），
+            //   RootT 也是踏步后回位，所以完整保留才是原动画的样子。
+            //   残留旋转由 PlayerAnimRig 的"待机回正"统一收尾（已改为永远生效）。
+            AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL");
+            AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR");
             // ★ 攻击动作：用制作人给的「男骑士左斩 / 右斩」（各 1.2s，与男圣骑士模型配套）
             AnimationClip slashLClip = FilteredClip("Assets/Models/Anims/PaladinSlashL.fbx", "PlayerSlashL");
             if (slashLClip == null) slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Spin.fbx", "PlayerSlashL_Spin");
