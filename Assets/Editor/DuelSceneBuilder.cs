@@ -1076,13 +1076,18 @@ namespace Duel.EditorTools
             if (AssetDatabase.LoadAssetAtPath<Mesh>(meshPath) != null) AssetDatabase.DeleteAsset(meshPath);
             AssetDatabase.CreateAsset(baked, meshPath);
 
-            // 左手挂点：复制右手剑关节相对"右手"的局部变换，X 轴取反做镜像
+            // 左手挂点：把右剑关节的**世界姿态**关于身体中轴做镜像，再塞进左手。
+            // 直接复制 localRotation 是错的——左右手的骨骼朝向差很多（前面量过：一个 258° 一个 165°）。
             GameObject leftJointGo = new GameObject("LeftSword_joint");
             Transform leftJoint = leftJointGo.transform;
             leftJoint.SetParent(leftHand, false);
-            Vector3 jp = swordJoint.localPosition;
-            leftJoint.localPosition = new Vector3(-jp.x, jp.y, jp.z);
-            leftJoint.localRotation = swordJoint.localRotation;
+
+            Vector3 mirrorAxis = instance.transform.right;   // 模型的左右轴（世界）≈ 身体中轴法线
+            Vector3 center = instance.transform.position;
+            leftJoint.position = Vector3.Reflect(swordJoint.position - center, mirrorAxis) + center;
+            Vector3 mf = Vector3.Reflect(swordJoint.forward, mirrorAxis);
+            Vector3 mu = Vector3.Reflect(swordJoint.up, mirrorAxis);
+            leftJoint.rotation = Quaternion.LookRotation(mf, mu);
             leftJoint.localScale = Vector3.one;
 
             GameObject leftSword = new GameObject("LeftSword");
