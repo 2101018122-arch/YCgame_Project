@@ -47,7 +47,3 @@ crashlytics-build.properties
 /Temp/
 /_import_*/
 
-# ===== A2 导出产物（体积很大，单独分发，不进版本库）=====
-# 156MB / 75MB 的 FBX 超过 GitHub 单文件 100MB 限制，用 Tools/A2/导出 FBX 可随时重新生成
-Assets/Models/A2/Export/
-Assets/Models/A2/Export.meta
