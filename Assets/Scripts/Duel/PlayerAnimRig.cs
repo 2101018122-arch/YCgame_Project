@@ -274,8 +274,25 @@ namespace Duel
             //   摄像机挂在头骨上，身体一动镜头就跟着晃——钉住之后镜头只跟头部动画，不再被整体位移/转身拖走。
             if (pinBodyInPlace)
             {
+                // 位置钉死：根运动不能把身体推走（否则镜头会跟着飘、被打几下就跑出战场）
                 body.localPosition = bodyHomeLocalPosition;
-                body.localRotation = Quaternion.identity;
+
+                // ★ 朝向交给根运动：旋身斩要真的转起来。
+                //   只保留 Y 轴，防止根运动里的 X/Z 歪斜慢慢累积把角色转歪。
+                Vector3 e = body.localEulerAngles;
+                float yaw = e.y;
+                body.localRotation = Quaternion.Euler(0f, yaw, 0f);
+
+                // 待机时把动作累积的转体缓慢拉回基准朝向
+                if (returnYawSpeed > 0f && currentState == idleState)
+                {
+                    float yawOffset = Mathf.DeltaAngle(0f, yaw);
+                    if (Mathf.Abs(yawOffset) > 0.3f)
+                    {
+                        float step = Mathf.Min(Mathf.Abs(yawOffset), returnYawSpeed * Time.deltaTime);
+                        body.localRotation = Quaternion.Euler(0f, yaw - Mathf.Sign(yawOffset) * step, 0f);
+                    }
+                }
                 return;
             }
 
