@@ -254,7 +254,14 @@ namespace Duel
                     pendingPlayerHits.RemoveAt(i);
                     if (Phase != RunPhase.Fight) continue;
 
-                    DamageEnemy(hit.Damage, hit.Crit, hit.Dir, hit.PlayHitAnim);
+                    // ★ 敌人受击方向按刀序交替：
+                    //   第一刀按玩家出牌方向（按左 → 左受击），第二刀反向（左二连第二刀 → 右受击），
+                    //   第三刀再转回来。连砍是回撩/反手，从另一侧砍进去，受击动作跟着反才自然。
+                    char enemyHitDir = (hit.Stage % 2 == 0)
+                        ? (hit.Dir == 'L' ? 'R' : 'L')
+                        : hit.Dir;
+
+                    DamageEnemy(hit.Damage, hit.Crit, enemyHitDir, hit.PlayHitAnim);
                     // ★ 命中顿帧：默认双方一起冻（playerAttackFreezesSelf），
                     //   只冻敌人时主角的挥砍会继续播完，第一人称下看不出"停"。
                     if (hit.FreezeBoth || playerAttackFreezesSelf)
