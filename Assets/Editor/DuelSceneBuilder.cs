@@ -899,8 +899,8 @@ namespace Duel.EditorTools
 
             // 过滤掉手腕/手指/面部曲线：主角手里绑着剑，手腕动了剑就变形
             AnimationClip idleClip = FilteredClip("Assets/Models/Anims/WarriorIdle_Fencer.fbx", "PlayerIdle", false);
-            AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL", false, true);
-            AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR", false, true);
+            AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL", false, true, false);
+            AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR", false, true, false);
             // ★ 攻击动作：用制作人给的「男骑士左斩 / 右斩」（各 1.2s，与男圣骑士模型配套）
             AnimationClip slashLClip = FilteredClip("Assets/Models/Anims/PaladinSlashL.fbx", "PlayerSlashL");
             if (slashLClip == null) slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Spin.fbx", "PlayerSlashL_Spin");
@@ -908,8 +908,8 @@ namespace Duel.EditorTools
             if (slashRClip == null) slashRClip = FilteredClip("Assets/Models/Anims/WarriorSlashR_Spin.fbx", "PlayerSlashR_Spin");
             AnimationClip guardLClip = FilteredClip("Assets/Models/Anims/WarriorGuardL_Fencer.fbx", "PlayerGuardL");
             AnimationClip guardRClip = FilteredClip("Assets/Models/Anims/WarriorGuardR_Fencer.fbx", "PlayerGuardR");
-            AnimationClip guardHitLClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitL_Fencer.fbx", "PlayerGuardHitL");
-            AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitR_Fencer.fbx", "PlayerGuardHitR");
+            AnimationClip guardHitLClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitL_Fencer.fbx", "PlayerGuardHitL", false, false, false);
+            AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitR_Fencer.fbx", "PlayerGuardHitR", false, false, false);
             AnimationClip deathClip = FilteredClip("Assets/Models/Anims/WarriorDeath_Fencer.fbx", "PlayerDeath");
             // 闪避：制作人给的左右两段（各 1.433s）。保留根位移，让角色真的侧移闪开
             AnimationClip dodgeLClip = FilteredClip("Assets/Models/Anims/PlayerDodgeL.fbx", "PlayerDodgeL", false, false);
@@ -960,6 +960,9 @@ namespace Duel.EditorTools
             rig.comboStateR = "ComboR";
             rig.tripleStateL = "TripleL";
             rig.tripleStateR = "TripleR";
+            // 连段/受击期间把朝向拉回正前方的速度（度/秒）。1440 ≈ 0.03s 转正 115°，
+            // 基本是"瞬转"，靠击中顿帧把这一下藏在定格里。
+            rig.facingReturnSpeed = 1440f;
             rig.stateNames = new string[] { "Idle", "HitL", "HitR", "SlashL", "SlashR", "GuardL", "GuardR", "GuardHitL", "GuardHitR", "Death", "DodgeL", "DodgeR", "ComboL", "ComboR", "TripleL", "TripleR" };
             rig.stateLengths = new float[]
             {

@@ -115,7 +115,8 @@ namespace Duel
         public bool IsAttacking()
         {
             if (currentState == idleState || string.IsNullOrEmpty(currentState)) return false;
-            return currentState == attackStateL || currentState == attackStateR;
+            // 连砍/三联也算"攻击中"：被打断会让角色停在半截姿势上，而且已经排好的判定还会照常落地
+            return currentState == attackStateL || currentState == attackStateR || IsComboState();
         }
 
         [Tooltip("刀光残影（出牌时通知它，用来计算连打速度）")]
@@ -276,6 +277,35 @@ namespace Duel
         // 调试记录：连砍/三联期间身体 yaw 相对 0° 的最大偏离（验证"方向乱动"是否还在）
         float comboYawMaxAbs;
         public float DebugComboYawMax { get { return comboYawMaxAbs; } }
+
+        [Tooltip("连砍/三联/受击时，把朝向快速拉回正前方（面向敌人）的速度，度/秒。0 = 不拉")]
+        public float facingReturnSpeed = 1440f;
+
+        /// <summary>
+        /// 这些状态下把朝向拉回正前方。
+        /// 为什么需要：单刀是旋身斩（会转到 147°），连砍接缝会把"接上那一刻的朝向"固定下来，
+        /// 于是按键时机不同 → 连段期间的朝向就不同，甚至背对敌人。
+        /// 连段期间不拉回来的话，朝向会成为随机值。
+        /// </summary>
+        bool ShouldHomeFacing()
+        {
+            return IsComboState() || IsHitState()
+                || currentState == guardHitStateL || currentState == guardHitStateR;
+        }
+
+        void HomeFacing()
+        {
+            if (facingReturnSpeed <= 0f) return;
+            if (animator == null) return;
+
+            Transform body = animator.transform;
+            Vector3 e = body.localEulerAngles;
+            float off = Mathf.DeltaAngle(0f, e.y);
+            if (Mathf.Abs(off) <= 0.5f) return;
+
+            float step = Mathf.Min(Mathf.Abs(off), facingReturnSpeed * Time.deltaTime);
+            body.localRotation = Quaternion.Euler(e.x, e.y - Mathf.Sign(off) * step, e.z);
+        }
 
         void MarkYawSeam()
         {
@@ -461,7 +491,12 @@ namespace Duel
             // ★ 连砍/三联接上时的朝向接缝补偿（放在最后，覆盖上面所有朝向写入）
             ApplyYawSeam();
 
-            // 调试记录：连砍/三联期间 yaw 最大偏离
+            // ★ 连段/受击期间把朝向拉回正前方（面向敌人）。
+            //   单刀是旋身斩，接缝会把"接上那一刻的朝向"固定下来（可能已经 147°），
+            //   不拉回来的话连段期间就是背对敌人，而且角度随按键时机变化。
+            if (ShouldHomeFacing()) HomeFacing();
+
+            // 调试记录：连段期间 yaw 最大偏离
             if (IsComboState())
             {
                 float absYaw = Mathf.Abs(Mathf.DeltaAngle(0f, body.localEulerAngles.y));

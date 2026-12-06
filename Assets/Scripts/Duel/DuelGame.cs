@@ -1055,6 +1055,14 @@ namespace Duel
             stunUntilGameMs = -1f;
             hitstopEndUnscaled = -1f;
             hitStopActive = false;
+            // ★ 重开时必须把动画器速度恢复：
+            //   如果在顿帧（animator.speed=0）当中重开一局，清掉 hitStopActive 之后
+            //   就再也没有代码去恢复速度了 —— 主角/敌人会永久卡在静止姿势，
+            //   连带根运动也不再驱动朝向（表现：人物不转/不动）。
+            if (armsRig != null && armsRig.animator != null) armsRig.animator.speed = 1f;
+            if (enemyRig != null && enemyRig.modelAnimator != null) enemyRig.modelAnimator.speed = 1f;
+            playerSpeedBefore = 1f;
+            enemySpeedBefore = 1f;
             // 清掉延迟中的敌人反应，避免跨局残留
             enemyReactionPending = false;
             pendingEnemyHitAnim = false;
