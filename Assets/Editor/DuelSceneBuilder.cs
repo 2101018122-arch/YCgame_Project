@@ -113,6 +113,8 @@ namespace Duel.EditorTools
                 // 主角攻击判定时机：剑尖接近敌人才结算（实测右剑尖前伸峰值：左斩 0.60s / 右斩 0.47s，制作人要求再提早 50ms）
                 game.playerContactTimeL = 0.55f;
                 game.playerContactTimeR = 0.42f;
+                // 主角攻击命中时，主角自己的挥砍也顿帧（命中瞬间双方一起定住）
+                game.playerAttackFreezesSelf = true;
             }
 
             EditorSceneManager.MarkSceneDirty(scene);
