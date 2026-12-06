@@ -815,7 +815,8 @@ namespace Duel.EditorTools
         /// </summary>
         static void AttachPlayerModel(Transform playerRoot)
         {
-            const string modelPath = "Assets/Models/Character/Player_Fencer_Hands.fbx";
+            // ★ 主角模型：男圣骑士（标准 Mixamo 骨架，单位=米，自带剑/盾专用骨骼）
+            const string modelPath = "Assets/Models/Character/MalePaladin.fbx";
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             if (prefab == null)
             {
@@ -826,12 +827,6 @@ namespace Duel.EditorTools
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             instance.name = "PlayerBody";
 
-            // 原始 Head 骨骼在 Y=11365.6，缩放到 1.52m 让头顶正好落在摄像机高度；
-            // 网格脚底在原始 Y=-1203.8，缩放后需要抬高约 0.161m 才贴地。
-            const float rawHeadY = 11365.6f;
-            const float targetHeadY = 1.52f;
-            float baseScale = targetHeadY / rawHeadY;
-
             // ★ 朝向放在外面一层 wrapper 上，模型自身的旋转交给根运动：
             //   这样挥砍动画里的转体（旋身斩）才能真正作用到模型上，
             //   而制作人定的 45° 基准朝向不会和根运动打架。
@@ -839,18 +834,23 @@ namespace Duel.EditorTools
             yawNode.transform.SetParent(playerRoot, false);
             yawNode.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
 
+            // 新模型是真实米制：身体高 1.724、脚底正好在 0
+            const float targetHeight = 1.80f;                     // 目测比旧模型高一点更威武
+            const float rawHeight = 1.724f;
+            float baseScale = targetHeight / rawHeight;
+
             instance.transform.SetParent(yawNode.transform, false);
             instance.transform.localScale = Vector3.one * baseScale;
-            instance.transform.localPosition = new Vector3(0f, 0.161f, 0f);
+            instance.transform.localPosition = Vector3.zero;       // 脚底就在 0，不用抬
             instance.transform.localRotation = Quaternion.identity;
 
-            // 材质（贴图单独给的文件，FBX 里没有）
-            ApplyPlayerMaterial(instance);
+            // 材质（贴图是从 FBX 里提取出来的 Paladin_diffuse/normal/specular）
+            ApplyPaladinMaterial(instance);
 
-            // 手和剑刚体化：只保留手骨单根绑定，避免手臂一动剑就弯
-            MakeHandsRigid(instance);
+            // 剑是独立蒙皮网格、绑在 Sword_joint 上，不会再被手臂动画拉弯，
+            // 所以不再需要给旧模型做的"手部刚体化"。
 
-            // 两把刀各挂一条橙色残影
+            // 剑尖挂一条橙色残影（新模型剑在右手，盾在左小臂，不要给盾加）
             BuildSwordTrails(instance);
 
             // ★ 主角目前只有待机动画（女战士待机.fbx，11.25s）。
@@ -878,7 +878,7 @@ namespace Duel.EditorTools
             AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitR_Fencer.fbx", "PlayerGuardHitR");
             AnimationClip deathClip = FilteredClip("Assets/Models/Anims/WarriorDeath_Fencer.fbx", "PlayerDeath");
 
-            animator.avatar = LoadAvatar("Assets/Models/Character/Player_Fencer_Hands.fbx");
+            animator.avatar = LoadAvatar("Assets/Models/Character/MalePaladin.fbx");
             animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip,
                 guardLClip, guardRClip, guardHitLClip, guardHitRClip, deathClip);
             // ★ 开启根运动：待机动画里脚会横向移动，身体必须跟着走，否则脚在地上打滑。
@@ -1001,6 +1001,51 @@ namespace Duel.EditorTools
             PlayerAnimRig rig = player.GetComponent<PlayerAnimRig>();
             if (rig == null) rig = player.AddComponent<PlayerAnimRig>();
             return rig;
+        }
+
+        /// <summary>
+        /// 男圣骑士的材质：贴图是运行时从 FBX 里提取出来的
+        /// （Assets/Models/Character/PaladinTextures/Paladin_diffuse|normal|specular.png）
+        /// </summary>
+        static void ApplyPaladinMaterial(GameObject instance)
+        {
+            EnsureFolder("Assets/Materials");
+            EnsureFolder(MaterialFolder);
+
+            const string materialPath = "Assets/Materials/Duel/PlayerPaladin.mat";
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(materialPath);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Standard"));
+                AssetDatabase.CreateAsset(mat, materialPath);
+            }
+
+            Texture2D diffuse = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Character/PaladinTextures/Paladin_diffuse.png");
+            Texture2D normal = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Character/PaladinTextures/Paladin_normal.png");
+            Texture2D specular = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/Character/PaladinTextures/Paladin_specular.png");
+
+            mat.mainTexture = diffuse;
+            if (normal != null)
+            {
+                mat.SetTexture("_BumpMap", normal);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+            if (specular != null)
+            {
+                // 原模型的 specular 贴图当金属/光滑度遮罩用
+                mat.SetTexture("_MetallicGlossMap", specular);
+                mat.EnableKeyword("_METALLICGLOSSMAP");
+            }
+            mat.SetFloat("_Glossiness", 0.45f);
+            mat.SetFloat("_Metallic", 0.25f);
+            EditorUtility.SetDirty(mat);
+
+            foreach (var renderer in instance.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] mats = renderer.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = mat;
+                renderer.sharedMaterials = mats;
+            }
         }
 
         /// <summary>用 Project 里的 PBR 贴图建材质并赋予模型。</summary>
@@ -1624,11 +1669,30 @@ namespace Duel.EditorTools
         }
 
         /// <summary>
-        /// 给两把刀各挂一条橙色残影（TrailRenderer），锚点用网格分析算出的"剑尖"位置。
+        /// 给剑尖挂一条橙色残影（TrailRenderer），锚点用网格分析算出的"剑尖"位置。
         /// emitting / 存活时长由运行时的 SwordTrail 组件控制。
+        ///
+        /// ★ 新模型（男圣骑士）：剑是独立蒙皮网格、绑在 mixamorig:Sword_joint（右手子骨）上，
+        ///   所以直接以这根骨骼为父、算出网格里离它最远的顶点当剑尖。
+        ///   左手是盾（Shield_joint），不给它加残影。
         /// </summary>
         static void BuildSwordTrails(GameObject instance)
         {
+            Material trailMat = EnsureTrailMaterial();
+
+            // ---- 优先：新模型有专用剑骨骼 ----
+            Transform swordJoint = FindBone(instance.transform, "Sword_joint");
+            if (swordJoint != null)
+            {
+                Vector3 tipLocal = FindFarthestVertexOfBone(instance, swordJoint);
+                if (tipLocal.sqrMagnitude > 0.0001f)
+                    AddTrailObject(swordJoint, "BladeTrail_Tip", tipLocal, trailMat);
+                else
+                    Debug.LogWarning("[DuelSceneBuilder] 找到 Sword_joint 但没算到剑尖位置");
+                return;
+            }
+
+            // ---- 兜底：旧模型（剑和身体同一块网格）按左右手分析 ----
             var smr = instance.GetComponentInChildren<SkinnedMeshRenderer>(true);
             if (smr == null || smr.sharedMesh == null) return;
 
@@ -1637,8 +1701,6 @@ namespace Duel.EditorTools
             var weights = mesh.boneWeights;
             var verts = mesh.vertices;
             Matrix4x4 toWorld = smr.transform.localToWorldMatrix;
-
-            Material trailMat = EnsureTrailMaterial();
 
             foreach (var spec in new[] { new { prefix = "LeftHand", name = "BladeTrailL" },
                                          new { prefix = "RightHand", name = "BladeTrailR" } })
@@ -1670,6 +1732,43 @@ namespace Duel.EditorTools
                 // 只保留最远端那一条（剑尖），片状刀光
                 AddTrailObject(hand, spec.name + "_Tip", bestLocal, trailMat);
             }
+        }
+
+        /// <summary>
+        /// 找出"由指定骨骼主导"的所有顶点里、离这块骨骼最远的那个（=剑尖），
+        /// 返回它在骨骼局部空间里的坐标。
+        /// </summary>
+        static Vector3 FindFarthestVertexOfBone(GameObject instance, Transform bone)
+        {
+            float bestD = 0f;
+            Vector3 bestLocal = Vector3.zero;
+
+            foreach (var smr in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var mesh = smr.sharedMesh;
+                if (mesh == null || smr.bones == null) continue;
+
+                var bones = smr.bones;
+                var weights = mesh.boneWeights;
+                var verts = mesh.vertices;
+                Matrix4x4 toWorld = smr.transform.localToWorldMatrix;
+
+                for (int v = 0; v < verts.Length && v < weights.Length; v++)
+                {
+                    var w = weights[v];
+                    int dom = w.boneIndex0; float mx = w.weight0;
+                    if (w.weight1 > mx) { mx = w.weight1; dom = w.boneIndex1; }
+                    if (w.weight2 > mx) { mx = w.weight2; dom = w.boneIndex2; }
+                    if (dom < 0 || dom >= bones.Length || bones[dom] != bone) continue;
+
+                    Vector3 world = toWorld.MultiplyPoint3x4(verts[v]);
+                    Vector3 local = bone.InverseTransformPoint(world);
+                    float d = local.magnitude;
+                    if (d > bestD) { bestD = d; bestLocal = local; }
+                }
+            }
+
+            return bestLocal;
         }
 
         static void AddTrailObject(Transform parent, string name, Vector3 localPosition, Material material)
