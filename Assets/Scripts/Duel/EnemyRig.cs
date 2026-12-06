@@ -81,6 +81,12 @@ namespace Duel
         [Range(0f, 1f)] public float attackContactFractionL = 0.400f;
         [Range(0f, 1f)] public float attackContactFractionR = 0.316f;
 
+        [Header("命中时刻提前量（毫秒，正数 = 判定更早）")]
+        [Tooltip("左攻击提前多少毫秒结算：剑还没扫到身体就判定，避免\"剑已经过去了才响\")")]
+        public float attackContactAdvanceMsL = 150f;
+        [Tooltip("右攻击提前多少毫秒结算")]
+        public float attackContactAdvanceMsR = 0f;
+
         [Header("朝向修正（可在 Play 模式里实时拖）")]
         [Tooltip("模型外层容器（EnemyHolder），朝向写在它上面")]
         public Transform modelHolder;
@@ -450,7 +456,13 @@ namespace Duel
             float fraction = dir == 'L' ? attackContactFractionL : attackContactFractionR;
             if (fraction <= 0.001f) return length;   // 没配就退回整段
 
-            return length * Mathf.Clamp01(fraction);
+            float time = length * Mathf.Clamp01(fraction);
+
+            // 提前量：正数让判定更早（剑还没扫到身体就响）
+            float advanceMs = dir == 'L' ? attackContactAdvanceMsL : attackContactAdvanceMsR;
+            time -= advanceMs / 1000f;
+
+            return Mathf.Max(0.05f, time);
         }
 
         float GetClipLength(string stateName)
