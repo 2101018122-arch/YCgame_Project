@@ -84,8 +84,8 @@ namespace Duel
         [Header("命中时刻提前量（毫秒，正数 = 判定更早）")]
         [Tooltip("左攻击提前多少毫秒结算：剑还没扫到身体就判定，避免\"剑已经过去了才响\")")]
         public float attackContactAdvanceMsL = 50f;
-        [Tooltip("右攻击提前多少毫秒结算")]
-        public float attackContactAdvanceMsR = 0f;
+        [Tooltip("右攻击提前多少毫秒结算：负数 = 更晚（剑已经扫过一点才响）")]
+        public float attackContactAdvanceMsR = -50f;
 
         [Header("朝向修正（可在 Play 模式里实时拖）")]
         [Tooltip("模型外层容器（EnemyHolder），朝向写在它上面")]
