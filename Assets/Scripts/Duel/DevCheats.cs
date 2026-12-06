@@ -99,14 +99,16 @@ namespace Duel
             if (Input.GetKey(pitchDownKey)) CameraPitch -= pitchSpeed * Time.unscaledDeltaTime;
             CameraPitch = Mathf.Clamp(CameraPitch, -pitchLimit, pitchLimit);
 
-            // 一键连击调试：小键盘 2/3 = 左二连/左三联，5/6 = 右二连/右三联
+            // 一键连击调试：小键盘 2/3 = 左二连/左三联，5/6 = 右二连/右三联。
+            // ★ 主键盘数字 2/3/5/6 也可以触发（小键盘在 NumLock 关掉时会被系统
+            //   当成方向键/Home/End 发出来，按了没反应多半是这个原因）
             if (cachedGame == null) cachedGame = Object.FindObjectOfType<DuelGame>();
             if (cachedGame != null)
             {
-                if (Input.GetKeyDown(KeyCode.Keypad2)) cachedGame.DevForceCombo('L', 2);
-                else if (Input.GetKeyDown(KeyCode.Keypad3)) cachedGame.DevForceCombo('L', 3);
-                else if (Input.GetKeyDown(KeyCode.Keypad5)) cachedGame.DevForceCombo('R', 2);
-                else if (Input.GetKeyDown(KeyCode.Keypad6)) cachedGame.DevForceCombo('R', 3);
+                if (Input.GetKeyDown(KeyCode.Keypad2) || Input.GetKeyDown(KeyCode.Alpha2)) cachedGame.DevForceCombo('L', 2);
+                else if (Input.GetKeyDown(KeyCode.Keypad3) || Input.GetKeyDown(KeyCode.Alpha3)) cachedGame.DevForceCombo('L', 3);
+                else if (Input.GetKeyDown(KeyCode.Keypad5) || Input.GetKeyDown(KeyCode.Alpha5)) cachedGame.DevForceCombo('R', 2);
+                else if (Input.GetKeyDown(KeyCode.Keypad6) || Input.GetKeyDown(KeyCode.Alpha6)) cachedGame.DevForceCombo('R', 3);
             }
         }
 

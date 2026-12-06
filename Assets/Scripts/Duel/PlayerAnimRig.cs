@@ -262,6 +262,7 @@ namespace Duel
             body.localRotation = Quaternion.identity;
             // 新一刀从头开始：接缝标记清掉（朝向已经被重置成 0）
             yawSeamPending = false;
+            comboYawMaxAbs = 0f;
         }
 
         // ---- 连砍/三联接上时的朝向接缝补偿 ----
@@ -271,6 +272,10 @@ namespace Duel
         //   之后根运动是"乘"上去的，偏移自然保留，不能再每帧叠加（否则会越转越快）。
         bool yawSeamPending;
         float yawAtSeam;
+
+        // 调试记录：连砍/三联期间身体 yaw 相对 0° 的最大偏离（验证"方向乱动"是否还在）
+        float comboYawMaxAbs;
+        public float DebugComboYawMax { get { return comboYawMaxAbs; } }
 
         void MarkYawSeam()
         {
@@ -455,6 +460,19 @@ namespace Duel
 
             // ★ 连砍/三联接上时的朝向接缝补偿（放在最后，覆盖上面所有朝向写入）
             ApplyYawSeam();
+
+            // 调试记录：连砍/三联期间 yaw 最大偏离
+            if (IsComboState())
+            {
+                float absYaw = Mathf.Abs(Mathf.DeltaAngle(0f, body.localEulerAngles.y));
+                if (absYaw > comboYawMaxAbs) comboYawMaxAbs = absYaw;
+            }
+        }
+
+        bool IsComboState()
+        {
+            return currentState == comboStateL || currentState == comboStateR
+                || currentState == tripleStateL || currentState == tripleStateR;
         }
     }
 }
