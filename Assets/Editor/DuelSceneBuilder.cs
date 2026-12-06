@@ -883,6 +883,12 @@ namespace Duel.EditorTools
             instance.transform.localPosition = Vector3.zero;       // 脚底就在 0，不用抬
             instance.transform.localRotation = Quaternion.identity;
 
+            // ★ 蒙皮渲染器必须每帧重算包围盒：
+            //   默认 updateWhenOffscreen = false 时会用一份"固定"的包围盒做视锥剔除，
+            //   挥砍/三联把胳膊甩到包围盒外时，剑就会整个消失（第一人称下尤其明显）。
+            foreach (var smrFix in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                smrFix.updateWhenOffscreen = true;
+
             // 材质（贴图是从 FBX 里提取出来的 Paladin_diffuse/normal/specular）
             ApplyPaladinMaterial(instance);
 

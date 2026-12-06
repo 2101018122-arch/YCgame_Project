@@ -372,8 +372,8 @@ namespace Duel
         [Tooltip("跨片段切换（单刀→连砍、连砍→三联）的融合时间（秒）。越长越平滑，但腿部插值越糊")]
         public float crossClipBlend = 0.15f;
 
-        [Tooltip("自动贴地：按最低的脚骨把整个人抬/降到脚踩地面，防止某些片段把人抬到空中")]
-        public bool autoGroundFeet = true;
+        [Tooltip("自动贴地（默认关闭）。制作人确认：限制模型高度会让腿折叠、脚翘起，所以默认不限制，让片段自己决定升降")]
+        public bool autoGroundFeet = false;
         [Tooltip("自动贴地的跟随速度（米/秒）。太小会跟不上，太大会抖")]
         public float groundFollowSpeed = 8f;
         [Tooltip("脚底与地面的额外微调（米），正 = 整体抬高")]
