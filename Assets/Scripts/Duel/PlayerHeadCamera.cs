@@ -22,6 +22,12 @@ namespace Duel
         [Tooltip("默认的前后偏移（米）：开发者面板的「默认」按钮会回到这个值")]
         public const float DefaultOffsetZ = 0.03f;
 
+        [Tooltip("是否把相机的水平位置锁死（不跟头骨的横向移动，只保留高度起伏）")]
+        public bool pinCameraHorizontal = true;
+
+        [Tooltip("头骨相对玩家根节点的固定水平偏移（构建器写入，静止姿态的头骨位置）")]
+        public Vector3 fixedHeadLocalOffset;
+
         [Tooltip("是否隐藏头部网格（把头部骨骼缩到很小）")]
         public bool hideHeadModel = true;
 
@@ -217,13 +223,21 @@ namespace Duel
                 return;
             }
 
-            // ---- 第一人称：贴头部骨骼，并始终朝向敌人胸口 ----
+            // ---- 第一人称：水平锁在玩家根节点，垂直跟头部（保留上下起伏）----
             if (headBone != null)
             {
-                Vector3 position = headBone.position
-                    + basis.up * offset.y
-                    + basis.forward * offset.z
-                    + basis.right * offset.x;
+                // ★ 水平方向：锁在"玩家根节点 + 头骨的固定水平偏移"上。
+                //   角色转身/挥砍时头骨会横向移动，跟着它走镜头就会绕圈，所以这里完全不理头骨的实时横向位移。
+                Vector3 anchor = basis.position;
+                if (pinCameraHorizontal)
+                    anchor += basis.rotation * new Vector3(fixedHeadLocalOffset.x, 0f, fixedHeadLocalOffset.z);
+
+                Vector3 position = anchor
+                    + basis.right * offset.x
+                    + basis.forward * offset.z;
+
+                // ★ 高度仍然跟头骨，保留呼吸/挥砍时的上下起伏
+                position.y = headBone.position.y + offset.y * basis.up.y;
 
                 if (game != null)
                     position += Random.insideUnitSphere * (game.ShakeAmount * 0.0016f);

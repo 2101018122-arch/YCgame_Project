@@ -805,6 +805,14 @@ namespace Duel.EditorTools
             headCamera.cameraTransform = cameraTransform;
             headCamera.bodyRoot = player.transform;
             headCamera.offset = new Vector3(0f, 0.06f, 0.20f);
+            // 相机水平位置锁死在"根节点 + 头骨的固定偏移"上：
+            // 记下静止姿态下头骨相对根节点的水平位置，运行时不再跟着头骨横向漂移
+            headCamera.pinCameraHorizontal = true;
+            if (headCamera.headBone != null)
+            {
+                Vector3 headLocal = player.transform.InverseTransformPoint(headCamera.headBone.position);
+                headCamera.fixedHeadLocalOffset = new Vector3(headLocal.x, 0f, headLocal.z);
+            }
 
             return player.transform;
         }
