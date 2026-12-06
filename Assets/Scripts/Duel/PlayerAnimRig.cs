@@ -136,6 +136,7 @@ namespace Duel
             if (dead) return;
             if (!force && currentState == idleState) return;
 
+            if (currentState != idleState) RebaselineVertical();   // 动作结束回待机，高度归位
             animator.CrossFadeInFixedTime(idleState, Mathf.Max(0.01f, blendToIdle), 0, 0f);
             currentState = idleState;
             actionEndTime = 0f;
@@ -152,6 +153,7 @@ namespace Duel
 
             string state = (dir == 'L') ? hitStateL : hitStateR;
             if (string.IsNullOrEmpty(state)) return;
+            RebaselineVertical();   // 打断上一段动作前先把高度对齐，否则下沉量会累积
             animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToHit), 0, 0f);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
@@ -222,6 +224,7 @@ namespace Duel
             //   把朝向清零会让角色瞬间转头（表现就是"人物方向在乱动"）。
             //   改为记下接缝朝向，下一帧把跳变量补回去。
             MarkYawSeam();
+            RebaselineVertical();   // 只对齐高度，避免跨片段累积下沉
             // CrossFadeInFixedTime 的第 4 个参数 = 从目标片段的这一秒开始播。
             // ★ 融合时间分两种：
             //   · 同一片段内重接（三联→三联）→ 0.06s 短融合，几乎无感
@@ -267,6 +270,7 @@ namespace Duel
             float offset = Mathf.Clamp(startSeconds, 0f, Mathf.Max(0f, length - 0.05f));
             // ★ 同 PlayCombo：不归零朝向，用接缝补偿抵消切换瞬间的转向；跨片段用长融合
             MarkYawSeam();
+            RebaselineVertical();   // 只对齐高度，避免跨片段累积下沉
             float blend = (currentState == state) ? 0.06f : crossClipBlend;
             animator.CrossFadeInFixedTime(state, blend, 0, offset);
             currentState = state;
@@ -274,6 +278,21 @@ namespace Duel
 
             if (swordTrail == null) swordTrail = GetComponentInChildren<SwordTrail>(true);
             if (swordTrail != null) swordTrail.NotifyCardPlayed();
+        }
+
+        /// <summary>
+        /// 把身体高度重新对齐到基准（只动 Y，不动横向和朝向）。
+        /// 为什么需要：根运动的 Y 是按帧增量叠加的，动作**播到一半被打断**时
+        /// （例如连续挨打），片段里"还没回来"的那段下沉量会永久留在身上，
+        /// 一刀一刀累积下来人就慢慢沉进地里。这里在每次换动作前重新对齐，
+        /// 片段内部该升该降仍然自由，只是不让跨片段的偏移累积。
+        /// </summary>
+        void RebaselineVertical()
+        {
+            if (animator == null) return;
+            Vector3 p = animator.transform.localPosition;
+            p.y = bodyHomeLocalPosition.y;
+            animator.transform.localPosition = p;
         }
 
         void ResetBodyToHome()
