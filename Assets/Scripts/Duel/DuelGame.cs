@@ -32,7 +32,7 @@ namespace Duel
         public float hitStopMediumMs = 175f;
         [Tooltip("重档：伤害 ≥ highDamageMin 用这个（毫秒）")]
         public float hitStopHeavyMs = 200f;
-        [Tooltip("伤害小于等于多少算轻（含 0 伤害的完美格挡/硬挡/对拼平手）")]
+        [Tooltip("伤害小于等于多少算轻（含 0 伤害的完美格挡/普通格挡/对拼平手）")]
         public float lowDamageCap = 8f;
         [Tooltip("伤害大于等于多少算重")]
         public float highDamageMin = 20f;
@@ -199,7 +199,7 @@ namespace Duel
 
         /// <summary>
         /// 按实际伤害选档（制作人 2026-12-06 定）：
-        ///   伤害 ≤ 8   → 150ms（含 0 伤害的完美格挡/硬挡/对拼平手）
+        ///   伤害 ≤ 8   → 150ms（含 0 伤害的完美格挡/普通格挡/对拼平手）
         ///   9 ~ 19      → 175ms
         ///   ≥ 20        → 200ms
         /// 面板里选了预设档位时，预设优先（用于快速试手感）。
@@ -440,7 +440,7 @@ namespace Duel
 
             // 格挡：防御值 = 卡牌 Damage，能无伤挡下「2 倍防御值」
             //   敌方攻击 ≤ 防御      → 完美格挡：敌人受击，玩家不掉血
-            //   敌方攻击 ≤ 2×防御    → 硬挡：玩家不掉血，敌人也受击（伤害 0），不再砍完
+            //   敌方攻击 ≤ 2×防御    → 普通格挡：玩家不掉血，敌人也受击（伤害 0），不再砍完
             //   敌方攻击 >  2×防御   → 破防：玩家吃超出部分
             int guardBlocked = -1;
             if (kind == "guard")
@@ -448,7 +448,7 @@ namespace Duel
                 int defense = card.Damage;
                 guardBlocked = defense * 2 - DuelData.EnemyPower;   // ≥0 表示没被破防
                 if (DuelData.EnemyPower <= defense) Banner("完美格挡");
-                else if (guardBlocked >= 0) Banner("硬挡");
+                else if (guardBlocked >= 0) Banner("普通格挡");
                 else Banner("破防 " + (-guardBlocked));
             }
 
@@ -533,7 +533,7 @@ namespace Duel
                 }
                 else
                 {
-                    // 硬挡：挡住了但不完美——玩家不掉血，但敌人会受击（伤害 0），
+                    // 普通格挡：挡住了但不完美——玩家不掉血，但敌人会受击（伤害 0），
                     // 不再把这刀砍完（制作人 2026-12-06 指定）
                     DamageEnemy(0, true, dir);
                     if (armsRig != null) armsRig.PlayGuardImpact(dir);
@@ -546,7 +546,7 @@ namespace Duel
             // 按"这次判定的实际伤害"分档顿帧（hit stop），以实际掉血判定：
             //   对拼：|clashDiff|（平手=0 → 150）
             //   换伤：玩家吃敌人攻击力
-            //   格挡：完美/硬挡 0 → 150；破防 = -guardBlocked
+            //   格挡：完美/普通格挡 0 → 150；破防 = -guardBlocked
             float stopDamage = 0f;
             if (kind == "clash") stopDamage = Mathf.Abs(clashDiff);
             else if (kind == "trade") stopDamage = DuelData.EnemyPower;
