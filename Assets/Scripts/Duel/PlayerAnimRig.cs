@@ -590,21 +590,24 @@ namespace Duel
             ApplyFootGrounding(body);
 
             // 待机时把动作累积的转体缓慢拉回基准朝向（死亡后保持倒地姿态，不再拉）
-            // ★ 完全自由：朝向相关的所有修正也可以整体关掉，用来复现"人物方向乱动"的原始表现
+            // ★ 待机回正：永远生效（不受 fullyFree 影响）。
+            //   原因：单刀旋身斩带根旋转，若在旋转中途被受击/连段打断，
+            //   累积的角度永远不会自己回来——连续战斗下来角色会"被一股力缓慢转走"。
+            //   这里在待机时把它慢慢拉回正前方，是唯一能清掉残留旋转的地方。
+            if (returnYawSpeed > 0f && !dead && currentState == idleState)
+            {
+                Vector3 e = body.localEulerAngles;
+                float yawOffset = Mathf.DeltaAngle(0f, e.y);
+                if (Mathf.Abs(yawOffset) > 0.3f)
+                {
+                    float step = Mathf.Min(Mathf.Abs(yawOffset), returnYawSpeed * Time.deltaTime);
+                    body.localRotation = Quaternion.Euler(e.x, e.y - Mathf.Sign(yawOffset) * step, e.z);
+                }
+            }
+
+            // ★ 完全自由：朝向相关的修正可以整体关掉，用来复现"人物方向乱动"的原始表现
             if (!fullyFree)
             {
-                // 待机时把动作累积的转体缓慢拉回基准朝向（死亡后保持倒地姿态，不再拉）
-                if (returnYawSpeed > 0f && !dead && currentState == idleState)
-                {
-                    Vector3 e = body.localEulerAngles;
-                    float yawOffset = Mathf.DeltaAngle(0f, e.y);
-                    if (Mathf.Abs(yawOffset) > 0.3f)
-                    {
-                        float step = Mathf.Min(Mathf.Abs(yawOffset), returnYawSpeed * Time.deltaTime);
-                        body.localRotation = Quaternion.Euler(e.x, e.y - Mathf.Sign(yawOffset) * step, e.z);
-                    }
-                }
-
                 // ★ 连砍/三联接上时的朝向接缝补偿（放在最后，覆盖上面所有朝向写入）
                 ApplyYawSeam();
 
