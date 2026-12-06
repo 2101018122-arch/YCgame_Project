@@ -137,7 +137,7 @@ namespace Duel.EditorTools
                 game.tripleContact2R = 0.820f;
                 game.tripleContact3R = 1.260f;
                 game.comboThirdHitMultiplier = 1.5f;
-                // 实验：右三联的第三段借用左三联的第三段收尾
+                // ★ 已定案：右三联的第三段借用左三联的第三段收尾（制作人实测衔接最好）
                 game.useLeftTailForRightTriple = true;
             }
 
