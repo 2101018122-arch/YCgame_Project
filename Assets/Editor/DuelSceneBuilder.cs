@@ -891,6 +891,12 @@ namespace Duel.EditorTools
             rig.modelRoot = yawNode.transform;                 // 朝向修正作用在 wrapper 上
             rig.baseYaw = 45f;                                // 构建器给模型设的基准朝向
             rig.bodyHomeLocalPosition = instance.transform.localPosition;   // 模型原位（出招前归位用）
+            // 动作过渡淡入时长（每次构建都固化，避免场景里残留旧值）
+            rig.pinBodyInPlace = true;
+            rig.blendToIdle = 0.3f;
+            rig.blendToAction = 0.2f;
+            rig.blendToHit = 0.1f;
+            rig.blendToDeath = 0.2f;
             rig.idleState = "Idle";
             rig.hitStateL = "HitL";
             rig.hitStateR = "HitR";

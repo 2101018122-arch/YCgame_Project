@@ -63,13 +63,13 @@ namespace Duel
 
         [Header("动作过渡（切段不硬切，避免抽帧感）")]
         [Tooltip("回到待机的淡入时间（秒）")]
-        public float blendToIdle = 0.15f;
+        public float blendToIdle = 0.3f;
         [Tooltip("进入攻击/防御动作的淡入时间（秒）")]
-        public float blendToAction = 0.1f;
+        public float blendToAction = 0.2f;
         [Tooltip("进入受击/防御受击的淡入时间（秒），要快")]
-        public float blendToHit = 0.05f;
+        public float blendToHit = 0.1f;
         [Tooltip("死亡的淡入时间（秒）")]
-        public float blendToDeath = 0.1f;
+        public float blendToDeath = 0.2f;
 
         Vector3 homeLocalPosition;
         [Tooltip("模型原点位置（构建器写入；不要靠 Start 抓，那时可能已被动画改过）")]
