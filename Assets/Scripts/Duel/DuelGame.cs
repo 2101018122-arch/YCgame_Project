@@ -605,6 +605,8 @@ namespace Duel
 
                 if (fx != null) fx.Clash(tip, dir);
                 if (audio != null) audio.PlayClash(1f);
+                // 拼刀：敌人上半身被磕开扭一下（纯视觉，每次重置不叠加）
+                if (enemyRig != null) enemyRig.OnClashDeflected(dir);
             }
             else if (kind == "trade")
             {

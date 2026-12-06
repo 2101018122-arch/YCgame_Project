@@ -73,6 +73,20 @@ namespace Duel
         [Tooltip("敌人向右侧闪避时播放的动画状态名")]
         public string dodgeStateRight = "";
 
+        [Header("拼刀扭身（被磕开）")]
+        [Tooltip("扭身用的骨骼（构建器写入 Spine2；空则不起作用）")]
+        public Transform torsoTwistBone;
+        [Tooltip("扭转角度（度）")]
+        public float torsoTwistAngle = 30f;
+        [Tooltip("扭向左边时的符号：1 或 -1，拨错了就能反方向")]
+        public float torsoTwistSignForLeft = 1f;
+        [Tooltip("弹入时长（秒）：被磕开的那一下要快")]
+        public float torsoTwistInTime = 0.08f;
+        [Tooltip("保持时长（秒）")]
+        public float torsoTwistHoldTime = 0.12f;
+        [Tooltip("回正时长（秒）：僵直期间慢慢回正")]
+        public float torsoTwistOutTime = 0.35f;
+
         [Header("状态时长（构建器写入：状态名 → 片段秒数）")]
         public string[] stateNames = new string[0];
         public float[] stateLengths = new float[0];
@@ -109,6 +123,11 @@ namespace Duel
         string currentModelState;
         string pendingAttackState;
         float actionEndTime;
+
+        // 拼刀扭身状态
+        float torsoTwistT;
+        float torsoTwistSign = 1f;
+        bool torsoTwistActive;
 
         [Tooltip("顿帧（hit stop）期间为 true：EnemyRig 自己不许再把 animator.speed 写回 1，否则冻结会被顶掉")]
         public bool animationFrozen;
@@ -243,6 +262,57 @@ namespace Duel
             }
         }
 
+        /// <summary>
+        /// 拼刀（clash）时调用：上半身被磕开扭一下。
+        /// 纯视觉，不参与判定；每次调用都从头开始（连续拼刀会重置角度，不叠加）。
+        /// </summary>
+        public void OnClashDeflected(char dir)
+        {
+            if (torsoTwistBone == null) return;
+
+            torsoTwistSign = dir == 'L' ? torsoTwistSignForLeft : -torsoTwistSignForLeft;
+            torsoTwistT = 0f;
+            torsoTwistActive = true;
+        }
+
+        /// <summary>按"弹入 → 保持 → 回正"算当前该扭的角度。</summary>
+        float EvaluateTorsoTwist(float t)
+        {
+            float total = Mathf.Max(0.01f, torsoTwistInTime + torsoTwistHoldTime + torsoTwistOutTime);
+
+            if (t >= total) return 0f;
+
+            // ① 弹入
+            if (t < torsoTwistInTime)
+            {
+                float k = Mathf.Clamp01(t / Mathf.Max(0.001f, torsoTwistInTime));
+                return torsoTwistAngle * Mathf.Sin(k * Mathf.PI * 0.5f);   // ease-out
+            }
+
+            // ② 保持
+            float holdEnd = torsoTwistInTime + torsoTwistHoldTime;
+            if (t < holdEnd) return torsoTwistAngle;
+
+            // ③ 回正
+            float k2 = Mathf.Clamp01((t - holdEnd) / Mathf.Max(0.001f, torsoTwistOutTime));
+            return torsoTwistAngle * (1f - Mathf.SmoothStep(0f, 1f, k2));
+        }
+
+        /// <summary>叠加上半身扭身（在 LateUpdate、动画求值之后调用，所以是叠加不是累积）。</summary>
+        void ApplyTorsoTwist()
+        {
+            if (torsoTwistBone == null || !torsoTwistActive) return;
+
+            torsoTwistT += Time.deltaTime;
+            float angle = EvaluateTorsoTwist(torsoTwistT) * torsoTwistSign;
+
+            if (Mathf.Abs(angle) > 0.001f)
+                torsoTwistBone.localRotation = torsoTwistBone.localRotation * Quaternion.Euler(0f, angle, 0f);
+
+            float total = torsoTwistInTime + torsoTwistHoldTime + torsoTwistOutTime;
+            if (torsoTwistT >= total) torsoTwistActive = false;
+        }
+
         public void OnHit(bool crit, char dir)
         {
             hitFlash = crit ? 1f : 0.7f;
@@ -272,6 +342,9 @@ namespace Duel
         {
             staggerPose = hitFlash = weaponHeat = 0f;
             deathPlayed = false;
+            // 清掉拼刀扭身，避免跨局残留
+            torsoTwistActive = false;
+            torsoTwistT = 0f;
 
             if (modelAnimator != null)
             {
@@ -491,6 +564,9 @@ namespace Duel
 
         void LateUpdate()
         {
+            // 拼刀扭身：必须放在动画求值之后，叠加到刚写好的姿势上
+            ApplyTorsoTwist();
+
             // 攻击首帧：Root Motion 会把片段自带的初始根旋转一次性叠到模型上，
             // 表现为"一开播 Y 轴突然离开 0"。这里把它抹平，后续旋转照常累积。
             if (zeroModelYawOnNextFrame && modelAnimator != null)

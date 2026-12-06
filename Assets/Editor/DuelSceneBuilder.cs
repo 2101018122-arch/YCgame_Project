@@ -453,6 +453,8 @@ namespace Duel.EditorTools
             rig.attackYawOffsetL = AttackYawOffsetL;
             rig.attackYawOffsetR = AttackYawOffsetR;
             rig.idleState = "Idle";
+            // 拼刀扭身用的骨骼：Spine2 下面挂着双肩/双臂/脖子，扭它等于上半身整体被磕开
+            rig.torsoTwistBone = FindBone(animator.transform, "Spine2");
             // 左劈砍接上；右劈砍仍暂时关闭
             rig.attackStateL = slashClip != null ? "SlashL" : string.Empty;
             rig.attackStateR = slashRightClip != null ? "SlashR" : string.Empty;
@@ -1302,10 +1304,18 @@ namespace Duel.EditorTools
 
         static Transform FindBone(Transform root, string boneName)
         {
+            if (root == null) return null;
+
             Transform[] all = root.GetComponentsInChildren<Transform>(true);
+            // 先精确匹配
             for (int i = 0; i < all.Length; i++)
             {
                 if (all[i].name == boneName) return all[i];
+            }
+            // 再按后缀匹配（Mixamo 的骨骼叫 "mixamorig:Spine2" 这种）
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i].name.EndsWith(":" + boneName)) return all[i];
             }
 
             return null;
