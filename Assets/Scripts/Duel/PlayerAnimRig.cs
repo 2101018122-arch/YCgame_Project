@@ -55,6 +55,14 @@ namespace Duel
         public string[] stateNames = new string[0];
         public float[] stateLengths = new float[0];
 
+        /// <summary>
+        /// 每个状态"根旋转带来的朝向变化"（度，按片段进度采样，首尾为 0）。
+        /// 因为主角关掉了 Animator 的 Apply Root Motion（避免下沉/漂移累积），
+        /// 动画原本靠根旋转做的转身就丢了；这里把它单独烘焙成曲线、
+        /// 运行时按片段进度施加到身体朝向（只转不位移、绝对角度不累积）。
+        /// </summary>
+        public AnimationCurve[] stateRootYaw = new AnimationCurve[0];
+
         [Tooltip("模型根节点（朝向修正作用在它身上）")]
         public Transform modelRoot;
 
@@ -494,6 +502,17 @@ namespace Duel
             return GetClipLength(stateName);
         }
 
+        /// <summary>取某状态的"根旋转朝向曲线"；没有就返回 null。</summary>
+        AnimationCurve GetRootYawCurve(string stateName)
+        {
+            if (string.IsNullOrEmpty(stateName)) return null;
+            if (stateRootYaw == null || stateNames == null) return null;
+            int count = Mathf.Min(stateNames.Length, stateRootYaw.Length);
+            for (int i = 0; i < count; i++)
+                if (stateNames[i] == stateName) return stateRootYaw[i];
+            return null;
+        }
+
         /// <summary>
         /// 当前动作已经播了多少秒（跟着动画自己的时间走，顿帧期间会停住）。
         /// 连砍切换时用它算出"该从连砍动画的哪一秒接上"。
@@ -632,6 +651,19 @@ namespace Duel
             else
             {
                 yawSeamPending = false;   // 自由模式下不攒接缝补偿，避免关掉时突然补一刀
+            }
+
+            // ★ 把动画原本的"根旋转转身"重放回身体（只转、不位移、不累积）。
+            //   主角关掉了 Apply Root Motion，否则受击被打断时会把下沉量累积起来；
+            //   但关掉之后动画本该有的转身也一起没了（表现为"只有脚在转"）。
+            //   这里用构建器烘焙好的朝向曲线按片段进度驱动 body 的 Y 轴旋转：
+            //   曲线首尾都是 0，所以永远不会残留。
+            AnimationCurve rootYaw = GetRootYawCurve(currentState);
+            if (rootYaw != null && rootYaw.length > 0)
+            {
+                float yaw = rootYaw.Evaluate(GetCurrentStateTime());
+                Vector3 e = body.localEulerAngles;
+                body.localRotation = Quaternion.Euler(e.x, yaw, e.z);
             }
 
             // 调试记录：连段期间 yaw 最大偏离

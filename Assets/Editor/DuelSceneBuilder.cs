@@ -1021,6 +1021,27 @@ namespace Duel.EditorTools
             };
             rig.enabled = true;                               // 保险：组件被禁用会导致更新不跑
 
+            // ★ 根旋转朝向曲线：主角关了根运动，动画靠根旋转的转身要靠这条曲线补回来
+            rig.stateRootYaw = new AnimationCurve[]
+            {
+                BuildRootYawCurve(idleClip),
+                BuildRootYawCurve(hitLClip),
+                BuildRootYawCurve(hitRClip),
+                BuildRootYawCurve(slashLClip),
+                BuildRootYawCurve(slashRClip),
+                BuildRootYawCurve(guardLClip),
+                BuildRootYawCurve(guardRClip),
+                BuildRootYawCurve(guardHitLClip),
+                BuildRootYawCurve(guardHitRClip),
+                BuildRootYawCurve(deathClip),
+                BuildRootYawCurve(dodgeLClip),
+                BuildRootYawCurve(dodgeRClip),
+                BuildRootYawCurve(comboLClip),
+                BuildRootYawCurve(comboRClip),
+                BuildRootYawCurve(tripleLClip),
+                BuildRootYawCurve(tripleRClip)
+            };
+
             // 刀光残影：挂在 Player 上，它自己找子节点里的两条 TrailRenderer
             SwordTrail trail = playerRoot.GetComponent<SwordTrail>();
             if (trail == null) trail = playerRoot.gameObject.AddComponent<SwordTrail>();
@@ -1444,6 +1465,43 @@ namespace Duel.EditorTools
         ///   连砍/三联砍是从单刀中途接上的，两段动画的根旋转累积量对不上，
         ///   接上那一帧角色会突然转头（"人物方向乱动"）。剥掉根旋转后朝向就连续了。
         /// </summary>
+        /// <summary>
+        /// 把片段里的根旋转（RootQ）烘焙成一条"朝向变化曲线"（度，Y 轴，首尾为 0）。
+        /// 用途：主角关了 Apply Root Motion，动画靠根旋转做的转身会丢，
+        ///       用这条曲线在运行时单独把转身补回去（只转不位移、绝对角度不累积）。
+        /// 没有 RootQ 曲线的片段返回 null。
+        /// </summary>
+        static AnimationCurve BuildRootYawCurve(AnimationClip clip)
+        {
+            if (clip == null) return null;
+
+            AnimationCurve cx = null, cy = null, cz = null, cw = null;
+            foreach (var b in AnimationUtility.GetCurveBindings(clip))
+            {
+                if (b.path != "") continue;
+                if (b.propertyName == "RootQ.x") cx = AnimationUtility.GetEditorCurve(clip, b);
+                else if (b.propertyName == "RootQ.y") cy = AnimationUtility.GetEditorCurve(clip, b);
+                else if (b.propertyName == "RootQ.z") cz = AnimationUtility.GetEditorCurve(clip, b);
+                else if (b.propertyName == "RootQ.w") cw = AnimationUtility.GetEditorCurve(clip, b);
+            }
+            if (cx == null || cy == null || cz == null || cw == null) return null;
+
+            Quaternion q0 = new Quaternion(cx.Evaluate(0f), cy.Evaluate(0f), cz.Evaluate(0f), cw.Evaluate(0f));
+            float baseYaw = q0.eulerAngles.y;
+
+            int frames = Mathf.Clamp(Mathf.CeilToInt(clip.length * 60f), 8, 600);
+            var keys = new Keyframe[frames + 1];
+            for (int i = 0; i <= frames; i++)
+            {
+                float t = clip.length * i / frames;
+                Quaternion q = new Quaternion(cx.Evaluate(t), cy.Evaluate(t), cz.Evaluate(t), cw.Evaluate(t));
+                float yaw = Mathf.DeltaAngle(baseYaw, q.eulerAngles.y);
+                if (i == 0 || i == frames) yaw = 0f;   // 首尾归零：绝不残留
+                keys[i] = new Keyframe(t, yaw);
+            }
+            return new AnimationCurve(keys);
+        }
+
         static AnimationClip FilteredClip(string fbxPath, string assetName, bool loop, bool stripRootMoveXZ,
             bool keepRootRotation = true)
         {
