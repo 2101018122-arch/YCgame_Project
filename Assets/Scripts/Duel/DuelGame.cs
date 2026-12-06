@@ -84,6 +84,10 @@ namespace Duel
         float stunUntilGameMs;
         bool dodgedThisWindup;
         bool tradedThisWindup;     // 相杀：这一刀双方已互吃伤害，敌人继续播完、不再重复结算
+
+        // 相杀第二段：敌人的刀砍到主角的时刻（到点才让玩家吃伤害 + 再冻一次帧）
+        bool pendingTradeHitActive;
+        float pendingTradeHitAtUnscaled;
         float staggerMs;
         float hitstopEndUnscaled;
         bool hitStopActive;
@@ -126,6 +130,18 @@ namespace Duel
         {
             float dtReal = Time.deltaTime;
             bool frozen = Time.unscaledTime < hitstopEndUnscaled;
+
+            // ---- 相杀第二段：敌人的刀砍到主角的时刻，才让玩家吃伤害 + 再冻一次帧 ----
+            if (pendingTradeHitActive && Time.unscaledTime >= pendingTradeHitAtUnscaled)
+            {
+                pendingTradeHitActive = false;
+                if (Phase == RunPhase.Fight)
+                {
+                    HurtPlayer(DuelData.EnemyPower, AttackDir);
+                    HitStop(HitStopSecondsForDamage(DuelData.EnemyPower));
+                    frozen = Time.unscaledTime < hitstopEndUnscaled;
+                }
+            }
 
             // ---- 敌人受击反应：到点就冻帧，冻帧结束才播受击 ----
             if (enemyReactionPending && Time.unscaledTime >= enemyReactionAtUnscaled)
@@ -419,6 +435,7 @@ namespace Duel
             Answered = false;
             dodgedThisWindup = false;
             tradedThisWindup = false;
+            pendingTradeHitActive = false;
             flashShown = false;
             hitAtGameMs = GameTime + WindupMs;
 
@@ -641,16 +658,20 @@ namespace Duel
 
             if (kind == "trade")
             {
-                // ★ 相杀（制作人 2026-12-06 定）：双方各砍各的。
-                //   敌人继续把这一刀播完 —— 不中断、不播受击、不进僵直；
-                //   但伤害照常互吃（敌人掉血，只是不播受击动画）。
+                // ★ 相杀（制作人 2026-12-06 定）：两把刀**分别**落下，不是同时结算。
+                //   ① 按键瞬间 = 主角的刀先到：敌人吃伤害（不播受击、不中断）+ 立刻冻帧
+                //   ② 过 remaining 毫秒 = 敌人的刀砍到主角：玩家才吃伤害 + 再一次冻帧
                 tradedThisWindup = true;      // 让 Windup 结束时不再重复结算这一刀
                 Answered = true;              // 这一刀已经接过招，别再吃牌
-                HurtPlayer(DuelData.EnemyPower, dir);
+
+                // ① 主角这一刀
                 DamageEnemy(card.Damage, true, dir, false);
-                // 不改 State / 不调 OnParried
-                // 但双方都要冻帧：（制作人 2026-12-06）两把刀交错的撞击感
-                HitStop(stopSeconds);
+                HitStop(HitStopSecondsForDamage(card.Damage));
+
+                // ② 敌人这一刀，排到接触时刻
+                pendingTradeHitActive = true;
+                pendingTradeHitAtUnscaled = Time.unscaledTime + Mathf.Max(0f, remaining) / 1000f;
+                // 不改 State / 不调 OnParried（敌人继续把这一刀砍完）
             }
             else if (enemyWillBeHit)
             {
@@ -772,6 +793,7 @@ namespace Duel
             pendingEnemyHitAnim = false;
             dodgedThisWindup = false;
             tradedThisWindup = false;
+            pendingTradeHitActive = false;
             Time.timeScale = 1f;   // 重开时确保时间没被顿帧（hit stop）卡住
             hitAtGameMs = 0f;
             GameScale = 1f;
