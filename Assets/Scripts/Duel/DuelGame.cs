@@ -551,6 +551,16 @@ namespace Duel
             CardDef card = CurrentCard;
             if (card == null) return;
 
+            // ★ 上一刀还在挥（伤害延迟中、尚未结算）：不允许再出攻击牌。
+            //   否则第二次调度会覆盖掉 pendingPlayerDamage / 方向 / 顿帧标记，
+            //   第一刀的伤害会凭空消失，而且挥砍动画会被重启。
+            //   防御 / 闪避不受影响（它们不会覆盖待结算的攻击数据）。
+            if (card.Kind == CardKind.Attack && pendingPlayerHitActive)
+            {
+                Banner("挥砍中");
+                return;
+            }
+
             // 先判断这一下按键有没有意义：已经接过招的抬手不再吃牌，
             // 不能在没出牌的情况下白扣体力。
             bool inWindup = State == EnemyState.Windup;
