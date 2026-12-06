@@ -198,8 +198,9 @@ namespace Duel
         /// <summary>
         /// 连砍两刀：第一刀判定落地前又出了一张攻击牌，就从这里切到「连砍两刀」动画。
         /// 方向由**第一刀**决定（先左斩 → 左连砍），和第二次按的键无关。
+        /// startSeconds：从连砍动画的第几秒接上（保留第一刀已播的进度，不回到起手）。
         /// </summary>
-        public void PlayCombo(char firstDir)
+        public void PlayCombo(char firstDir, float startSeconds = 0f)
         {
             if (animator == null) return;
             if (dead) return;
@@ -209,9 +210,13 @@ namespace Duel
             if (string.IsNullOrEmpty(state)) return;
 
             ResetBodyToHome();
-            animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToAction), 0, 0f);
+
+            float length = Mathf.Max(0.1f, GetClipLength(state));
+            float offset = Mathf.Clamp(startSeconds, 0f, Mathf.Max(0f, length - 0.05f));
+            // CrossFadeInFixedTime 的第 4 个参数 = 从目标片段的这一秒开始播
+            animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToAction), 0, offset);
             currentState = state;
-            actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
+            actionEndTime = Time.time + Mathf.Max(0.1f, length - offset);
 
             if (swordTrail == null) swordTrail = GetComponentInChildren<SwordTrail>(true);
             if (swordTrail != null) swordTrail.NotifyCardPlayed();
@@ -264,6 +269,24 @@ namespace Duel
                     if (stateNames[i] == stateName) return stateLengths[i];
             }
             return 0.5f;
+        }
+
+        /// <summary>公开版的片段长度查询（连砍换算进度要用）。</summary>
+        public float GetStateLength(string stateName)
+        {
+            return GetClipLength(stateName);
+        }
+
+        /// <summary>
+        /// 当前动作已经播了多少秒（跟着动画自己的时间走，顿帧期间会停住）。
+        /// 连砍切换时用它算出"该从连砍动画的哪一秒接上"。
+        /// </summary>
+        public float GetCurrentStateTime()
+        {
+            if (animator == null || string.IsNullOrEmpty(currentState)) return 0f;
+            AnimatorStateInfo info = animator.GetCurrentAnimatorStateInfo(0);
+            float length = Mathf.Max(0.01f, GetClipLength(currentState));
+            return Mathf.Clamp01(info.normalizedTime) * length;
         }
 
         void Update()

@@ -120,6 +120,7 @@ namespace Duel.EditorTools
                 game.comboContact2L = 0.78f;
                 game.comboContact1R = 0.50f;
                 game.comboContact2R = 0.85f;
+                game.comboSecondHitMultiplier = 1.2f;
             }
 
             EditorSceneManager.MarkSceneDirty(scene);

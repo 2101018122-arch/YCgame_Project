@@ -53,6 +53,8 @@ namespace Duel
         public float comboContact2L = 0.78f;
         public float comboContact1R = 0.50f;
         public float comboContact2R = 0.85f;
+        [Tooltip("连砍第二刀的伤害倍率")]
+        public float comboSecondHitMultiplier = 1.2f;
 
         /// <summary>某个方向实际生效的判定延迟（秒）：开发者菜单开了覆盖就用覆盖值。</summary>
         public float GetPlayerContactTime(char dir)
@@ -136,6 +138,12 @@ namespace Duel
         int firstSwingDamage;          // 第一刀的伤害（升级成连砍时要用它重排判定）
         bool firstSwingCrit;
         bool comboUsedThisSwing;       // 这次挥砍已经升级成连砍，避免无限叠
+        // 连砍预约：第一刀落地前又出攻击牌时先记账，等顿帧结束再换动作
+        bool comboUpgradePending;
+        bool comboSwapAtStopEnd;
+        int comboSecondDamage;
+        bool comboSecondCrit;
+        char comboSecondDir;
 
         // ---- 敌人受击反应延迟 ----
         // 敌人被打中时不立刻播受击，而是让它把攻击动画再播一小段（最多 maxEnemyReactionDelayMs），
@@ -204,12 +212,19 @@ namespace Duel
                     else
                         HitStopEnemy(HitStopSecondsForDamage(hit.Damage));
                     frozen = Time.unscaledTime < hitstopEndUnscaled;
+
+                    // ★ 连砍：这一刀落地了，如果之前已经预约了连砍，
+                    //   就等这次顿帧结束再切动作（顿帧期间换姿势几乎看不出来）
+                    if (comboUpgradePending)
+                        comboSwapAtStopEnd = true;
                 }
             }
             else
             {
                 // 这一刀全部落地了，下一刀重新算"第一刀方向"和连砍额度
                 comboUsedThisSwing = false;
+                // 第一刀没能落地（比如被敌人闪避）→ 连砍预约作废
+                if (!comboSwapAtStopEnd) comboUpgradePending = false;
             }
 
             // ---- 敌人受击反应：到点就冻帧，冻帧结束才播受击 ----
@@ -252,6 +267,14 @@ namespace Duel
                 {
                     enemyRig.animationFrozen = false;
                     if (enemyRig.modelAnimator != null) enemyRig.modelAnimator.speed = enemySpeedBefore;
+                }
+
+                // ★ 连砍就在这里切动作：顿帧刚结束的瞬间，观众刚看完"定格"，
+                //   这时从连砍片段的对应进度接上，几乎察觉不到换了动作。
+                if (comboSwapAtStopEnd)
+                {
+                    comboSwapAtStopEnd = false;
+                    ApplyComboSwap();
                 }
             }
 
@@ -376,29 +399,40 @@ namespace Duel
         /// 到点才 DamageEnemy + 顿帧。timeOffset 用来把连砍的第二刀排到更晚。
         /// </summary>
         /// <summary>
-        /// 连砍两刀：第一刀的判定还没落地就再出攻击牌（左右都算），
-        /// 就把这次挥砍升级成「连砍两刀」动画，并重新排两个判定点。
-        /// 方向取**第一刀**的方向（先左斩 → 左连砍）。
+        /// 连砍两刀（第一下）：第一刀判定落地前又出了攻击牌（左右都算），
+        /// 先只记账——不打断当前挥砍，等第一刀落地、顿帧结束再偷偷换成连砍动作。
         /// </summary>
-        void TriggerCombo(CardDef secondCard, char secondDir)
+        void QueueComboUpgrade(CardDef secondCard, char secondDir)
         {
-            comboUsedThisSwing = true;
-
-            // 原来的单刀判定作废，按连砍动画重新排
-            pendingPlayerHits.Clear();
-
-            if (armsRig != null) armsRig.PlayCombo(firstSwingDir);
-
+            comboUpgradePending = true;
+            comboSecondDir = secondDir;
             bool exposed = State == EnemyState.Stagger || State == EnemyState.Recover;
             int dmg2 = exposed ? secondCard.Damage : DuelData.JsRound(secondCard.Damage * 0.5f);
+            // ★ 连砍第二刀加成
+            comboSecondDamage = Mathf.Max(1, DuelData.JsRound(dmg2 * comboSecondHitMultiplier));
+            comboSecondCrit = exposed;
+        }
+
+        /// <summary>
+        /// 连砍两刀（第二下）：顿帧刚结束时执行——
+        /// 从连砍片段的"第 1 个判定点"接上（那一帧正好是第一刀收尾的姿势，接得最顺），
+        /// 再把第二刀排到连砍片段的第 2 个判定点上。
+        /// </summary>
+        void ApplyComboSwap()
+        {
+            if (!comboUpgradePending) return;
+            comboUpgradePending = false;
+            comboUsedThisSwing = true;
 
             float c1 = firstSwingDir == 'L' ? comboContact1L : comboContact1R;
             float c2 = firstSwingDir == 'L' ? comboContact2L : comboContact2R;
 
-            // 第 1 刀（用第一张牌的伤害）
-            EnqueuePlayerHitAt(firstSwingDamage, firstSwingCrit, firstSwingDir, c1);
-            // 第 2 刀（用第二张牌的伤害）
-            EnqueuePlayerHitAt(dmg2, exposed, secondDir, c2);
+            // 从连砍动画的第 1 个判定点接上（第一刀已经打完了，正好从这里接第二刀）
+            if (armsRig != null) armsRig.PlayCombo(firstSwingDir, c1);
+
+            // 第二刀：从"现在"起算，落在连砍片段的第 2 个判定点上
+            float delay = Mathf.Max(0.05f, c2 - c1);
+            EnqueuePlayerHitAt(comboSecondDamage, comboSecondCrit, comboSecondDir, delay);
 
             Banner("连砍");
             StatsCombo++;
@@ -655,10 +689,10 @@ namespace Duel
                 if (card.Kind == CardKind.Attack)
                 {
                     // ★ 连砍两刀：第一刀的判定还没落地，又出了一张攻击牌（左右都算）
-                    //   → 把这次挥砍升级成「连砍两刀」动画，重新排两个判定点。
-                    if (!comboUsedThisSwing && pendingPlayerHits.Count > 0)
+                    //   → 先记账，等第一刀落地、顿帧结束再偷偷换成连砍动作。
+                    if (!comboUsedThisSwing && !comboUpgradePending && pendingPlayerHits.Count > 0)
                     {
-                        TriggerCombo(card, dir);
+                        QueueComboUpgrade(card, dir);
                         if (cardHand != null) cardHand.PlayCard(dir);
                         AdvanceCard();
                         return;
@@ -970,6 +1004,8 @@ namespace Duel
             pendingPlayerHits.Clear();
             comboUsedThisSwing = false;
             firstSwingDir = '\0';
+            comboUpgradePending = false;
+            comboSwapAtStopEnd = false;
             BannerText = null;
             BannerAlpha = 0f;
             bannerUntilUnscaled = 0f;
