@@ -109,8 +109,7 @@ namespace Duel.EditorTools
                 game.externalCameraControl = true;
                 // 判定瞬间的顿帧（打击感）：0.1 秒完全静止
                 game.enableHitStop = true;
-                game.hitStopSeconds = 0.1f;
-                game.hitStopScale = 0f;
+                // 分档数值用组件默认：150 / 175 / 200ms（按伤害 ≤8 / 9~19 / ≥20 自动选档）
             }
 
             EditorSceneManager.MarkSceneDirty(scene);

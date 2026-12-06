@@ -20,6 +20,11 @@ namespace Duel
         public static float PlayerModelYaw;
         /// <summary>镜头俯仰微调（度），正数 = 抬头</summary>
         public static float CameraPitch;
+        /// <summary>
+        /// 顿帧预设档位（调试用）：0 = 按伤害自动分档；1/2/3 = 全局用 150/175/200ms。
+        /// 面板里三个按钮互斥，再点一下选中的那个 = 回到自动分档。
+        /// </summary>
+        public static int HitStopPreset;
 
         [Tooltip("俯仰调节的按键：上=抬头，下=低头")]
         public KeyCode pitchUpKey = KeyCode.PageUp;
@@ -49,10 +54,6 @@ namespace Duel
 
         Vector2 scroll;
 
-        // 顿帧调节范围（毫秒）
-        const float HitStopMinMs = 0f;
-        const float HitStopMaxMs = 300f;
-
         DuelGame game;
 
         void Awake()
@@ -65,6 +66,7 @@ namespace Duel
             EnemyCamera = false;
             PlayerModelYaw = 0f;
             CameraPitch = 0f;
+            HitStopPreset = 0;
         }
 
         void Start()
@@ -107,21 +109,19 @@ namespace Duel
             {
                 GUILayout.Space(6);
                 GUILayout.Label("—— 判定顿帧 ——");
-                game.enableHitStop = GUILayout.Toggle(game.enableHitStop, " 启用顿帧（判定瞬间停滞）");
+                game.enableHitStop = GUILayout.Toggle(game.enableHitStop, " 启用顿帧（只停角色动画）");
 
-                float ms = game.hitStopSeconds * 1000f;
-                GUILayout.Label("停滞时长：" + ms.ToString("F0") + " ms");
-                ms = GUILayout.HorizontalSlider(ms, HitStopMinMs, HitStopMaxMs);
-                game.hitStopSeconds = ms / 1000f;
-
+                GUILayout.Label("档位（单选；再点一下 = 按伤害自动分档）：");
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("-10ms")) game.hitStopSeconds = Mathf.Max(HitStopMinMs / 1000f, game.hitStopSeconds - 0.01f);
-                if (GUILayout.Button("归零")) game.hitStopSeconds = 0f;
-                if (GUILayout.Button("+10ms")) game.hitStopSeconds = Mathf.Min(HitStopMaxMs / 1000f, game.hitStopSeconds + 0.01f);
+                int sel = HitStopPreset;
+                if (GUILayout.Toggle(sel == 1, "150ms")) HitStopPreset = (sel == 1) ? 0 : 1;
+                if (GUILayout.Toggle(sel == 2, "175ms")) HitStopPreset = (sel == 2) ? 0 : 2;
+                if (GUILayout.Toggle(sel == 3, "200ms")) HitStopPreset = (sel == 3) ? 0 : 3;
                 GUILayout.EndHorizontal();
 
-                GUILayout.Label("停滞程度：" + game.hitStopScale.ToString("F2") + "（0 = 完全静止）");
-                game.hitStopScale = GUILayout.HorizontalSlider(game.hitStopScale, 0f, 0.2f);
+                GUILayout.Label("当前模式：" + (HitStopPreset == 0
+                    ? "自动（≤8→150 / 9~19→175 / ≥20→200）"
+                    : "全局 " + (HitStopPreset == 1 ? 150 : HitStopPreset == 2 ? 175 : 200) + "ms"));
             }
 
             // ---------------- 镜头俯仰 ----------------

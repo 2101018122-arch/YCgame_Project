@@ -103,6 +103,22 @@ namespace Duel
         string currentModelState;
         string pendingAttackState;
         float actionEndTime;
+
+        [Tooltip("顿帧期间为 true：EnemyRig 自己不许再把 animator.speed 写回 1，否则冻结会被顶掉")]
+        public bool animationFrozen;
+
+        /// <summary>顿帧时调用：动画被冻了 N 秒，把动作结束计时同步顺延。</summary>
+        public void ExtendActionBy(float seconds)
+        {
+            actionEndTime += seconds;
+        }
+
+        /// <summary>统一设置动画速度：冻结期间强制为 0。</summary>
+        void SetAnimatorSpeed(float speed)
+        {
+            if (modelAnimator == null) return;
+            modelAnimator.speed = animationFrozen ? 0f : speed;
+        }
         float activeYawOffset;
         float displayYawOffset;
         bool lockPositionNow;
@@ -164,7 +180,7 @@ namespace Duel
             lockRotationNow = lockRotationWhileAttacking;
             lockPositionNow = lockPositionWhileAttacking;
             RestoreModelHome();
-            modelAnimator.speed = speed;
+            SetAnimatorSpeed(speed);
             modelAnimator.applyRootMotion = true;
             if (hitLayer > 0) modelAnimator.SetLayerWeight(hitLayer, 0f);
             if (maskedLayer > 0 && maskedLayer < modelAnimator.layerCount) modelAnimator.SetLayerWeight(maskedLayer, 0f);
@@ -237,7 +253,7 @@ namespace Duel
             // 打断上一段动作：立刻归位，再播受击
             ResetToHome();
 
-            modelAnimator.speed = 1f;
+            SetAnimatorSpeed(1f);
             // 受击也开 Root Motion：被打退的脚步由动画驱动
             modelAnimator.applyRootMotion = true;
             if (hitLayer > 0) modelAnimator.SetLayerWeight(hitLayer, 1f);
@@ -253,7 +269,7 @@ namespace Duel
 
             if (modelAnimator != null)
             {
-                modelAnimator.speed = 1f;
+                SetAnimatorSpeed(1f);
                 PlayModelState(idleState, false);
             }
         }
@@ -397,11 +413,11 @@ namespace Duel
             if (syncToWindup && game != null && length > 0.01f)
             {
                 float window = Mathf.Max(0.05f, game.WindupMs / 1000f);
-                modelAnimator.speed = Mathf.Clamp(length / window, 0.2f, 3f);
+                SetAnimatorSpeed(Mathf.Clamp(length / window, 0.2f, 3f));
             }
             else
             {
-                modelAnimator.speed = 1f;
+                SetAnimatorSpeed(1f);
             }
 
             modelAnimator.Play(stateName, 0, 0f);

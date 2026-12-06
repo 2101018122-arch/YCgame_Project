@@ -48,13 +48,13 @@ namespace Duel
 
     /// <summary>
     /// 竖切版数据层：1 名敌人（王城守卫）+ 3 张基础牌（斩击 / 格挡 / 闪避）。
-    /// 所有数字来自 m0/game.js：DIFFS[1]、ENEMIES[0]、Core.CARDS。
+    /// 数值在 m0/game.js 基础上由制作人调整：主角斩击 8→15、敌人攻击 10→17（2026-12-06）。
     /// </summary>
     public static class DuelData
     {
         public const int PlayerHpMax = 100;
         public const int EnemyHp = 75;      // DIFFS[1].hp(75) * hpMul(1.00)
-        public const int EnemyPower = 10;   // ENEMIES[0].power + (10 - 10)
+        public const int EnemyPower = 17;   // 制作人调整：10 → 17
 
         public const float EnemyIdleMs = 1500f;
         public const float EnemyWindupMs = 800f;
@@ -66,7 +66,6 @@ namespace Duel
 
         public const float SlowScale = 0.35f;
         public const float SlowMs = 0f;              // 默认关闭慢放
-        public const float HitstopMs = 100f;
         public const float WhiffStunMs = 300f;
         public const float PlayerHitStunMs = 500f;   // 玩家被打中后的硬直（不能出牌）
         public const float EnemyDodgeChance = 0.25f; // 敌人在待机窗口被攻击时闪避的概率
@@ -75,8 +74,8 @@ namespace Duel
 
         public static readonly CardDef Slash = new CardDef
         {
-            Id = "slash", Name = "斩击", Hint = "伤害 8", Kind = CardKind.Attack,
-            Damage = 8, Cost = 3, Color = Hex("#e05a4a")
+            Id = "slash", Name = "斩击", Hint = "伤害 15", Kind = CardKind.Attack,
+            Damage = 15, Cost = 3, Color = Hex("#e05a4a")   // 制作人调整：8 → 15
         };
 
         public static readonly CardDef Guard = new CardDef

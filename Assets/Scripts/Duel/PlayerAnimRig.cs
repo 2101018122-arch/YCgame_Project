@@ -184,6 +184,13 @@ namespace Duel
             body.localRotation = Quaternion.identity;
         }
 
+        /// <summary>顿帧时调用：动画被冻了 N 秒，把"播完回待机"的计时同步顺延，招式不会被吃掉。</summary>
+        public void ExtendActionBy(float seconds)
+        {
+            actionEndTime += seconds;
+            idleRestartTime += seconds;
+        }
+
         /// <summary>输掉时：停掉一切动画，播死亡动作，然后保持最后一帧。</summary>
         public void PlayDeath()
         {

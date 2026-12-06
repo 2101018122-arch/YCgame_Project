@@ -24,12 +24,18 @@ namespace Duel
         public bool externalCameraControl;
 
         [Header("顿帧（打击感）")]
-        [Tooltip("总开关：每次判定瞬间让整个游戏停滞一下。构建器会把它打开")]
+        [Tooltip("总开关：判定瞬间只把角色动画停一下。构建器会把它打开")]
         public bool enableHitStop;
-        [Tooltip("停滞时长（秒）")]
-        public float hitStopSeconds = 0.1f;
-        [Tooltip("停滞时的时间缩放，0 = 完全静止")]
-        [Range(0f, 1f)] public float hitStopScale = 0f;
+        [Tooltip("轻档：伤害 ≤ lowDamageCap 用这个（毫秒）")]
+        public float hitStopLightMs = 150f;
+        [Tooltip("中档：伤害在中间段用这个（毫秒）")]
+        public float hitStopMediumMs = 175f;
+        [Tooltip("重档：伤害 ≥ highDamageMin 用这个（毫秒）")]
+        public float hitStopHeavyMs = 200f;
+        [Tooltip("伤害小于等于多少算轻（含 0 伤害的完美格挡/硬挡/对拼平手）")]
+        public float lowDamageCap = 8f;
+        [Tooltip("伤害大于等于多少算重")]
+        public float highDamageMin = 20f;
 
         // ---------------- 只读状态（视图每帧读取） ----------------
         public RunPhase Phase { get; private set; }
@@ -78,7 +84,8 @@ namespace Duel
         float staggerMs;
         float hitstopEndUnscaled;
         bool hitStopActive;
-        float scaleBeforeHitStop = 1f;
+        float playerSpeedBefore = 1f;
+        float enemySpeedBefore = 1f;
         float bannerUntilUnscaled;
         bool flashShown;
         int sequence;
@@ -99,37 +106,51 @@ namespace Duel
             float dtReal = Time.deltaTime;
             bool frozen = Time.unscaledTime < hitstopEndUnscaled;
 
-            // 顿帧结束：把时间缩放还回去
-            if (!frozen && hitStopActive)
+            if (frozen)
+            {
+                // 每帧重申冻结：EnemyRig 在别处会自己改 animator.speed，
+                // 不重新压 0 的话敌人动画会被它的状态机顶掉
+                if (armsRig != null && armsRig.animator != null) armsRig.animator.speed = 0f;
+                if (enemyRig != null)
+                {
+                    enemyRig.animationFrozen = true;
+                    if (enemyRig.modelAnimator != null) enemyRig.modelAnimator.speed = 0f;
+                }
+            }
+            else if (hitStopActive)
             {
                 hitStopActive = false;
-                Time.timeScale = scaleBeforeHitStop;
+                if (armsRig != null && armsRig.animator != null) armsRig.animator.speed = playerSpeedBefore;
+                if (enemyRig != null)
+                {
+                    enemyRig.animationFrozen = false;
+                    if (enemyRig.modelAnimator != null) enemyRig.modelAnimator.speed = enemySpeedBefore;
+                }
             }
 
-            if (!frozen)
+            // ★ 顿帧只冻动画，游戏逻辑不再跳过：
+            //   敌人状态机、输入、体力回复、飞出的牌全部照常运行
+            if (Phase == RunPhase.Fight)
             {
-                if (Phase == RunPhase.Fight)
-                {
-                    float scale = TargetScale();
-                    GameScale = scale;
-                    float dtGame = dtReal * 1000f * scale;
-                    GameTime += dtGame;
+                float scale = TargetScale();
+                GameScale = scale;
+                float dtGame = dtReal * 1000f * scale;
+                GameTime += dtGame;
 
-                    // 原作：体力按真实时间回复
-                    if (DevCheats.InfiniteStamina) staminaFloat = DuelData.StaminaMax;
-                    else staminaFloat = Mathf.Min(DuelData.StaminaMax, staminaFloat + DuelData.StaminaRegenPerSec * dtReal);
-                    StaminaValue = staminaFloat;
+                // 原作：体力按真实时间回复
+                if (DevCheats.InfiniteStamina) staminaFloat = DuelData.StaminaMax;
+                else staminaFloat = Mathf.Min(DuelData.StaminaMax, staminaFloat + DuelData.StaminaRegenPerSec * dtReal);
+                StaminaValue = staminaFloat;
 
-                    StateT += dtGame;
-                    TickEnemy();
-                }
-                else
-                {
-                    GameScale = 1f;
-                }
-
-                HandleInput();
+                StateT += dtGame;
+                TickEnemy();
             }
+            else
+            {
+                GameScale = 1f;
+            }
+
+            HandleInput();
 
             float bannerLife = bannerUntilUnscaled - Time.unscaledTime;
             BannerAlpha = Mathf.Clamp01(bannerLife / 0.35f);
@@ -150,9 +171,9 @@ namespace Duel
 
         // ---------------- 敌人状态机 ----------------
         /// <summary>
-        /// 顿帧：判定命中的瞬间把整个游戏（含动画/特效）停滞一下，砸出打击感。
-        /// 用 unscaledTime 计时，所以时间缩放为 0 时也能正常结束。
-        /// 连续触发时取"更晚的结束时间"，避免互相覆盖。
+        /// 顿帧：判定命中的瞬间只把"角色动画"停一下（animator.speed = 0），砸出打击感。
+        /// 游戏逻辑、物理（飞出的牌）、输入、体力回复全部照常运行。
+        /// 用 unscaledTime 计时；连续触发取"更晚的结束时间"。
         /// </summary>
         void HitStop(float seconds)
         {
@@ -160,12 +181,44 @@ namespace Duel
 
             if (!hitStopActive)
             {
-                // 记住原来的时间缩放（比如慢动作 0.35），结束后恢复
-                scaleBeforeHitStop = Time.timeScale > 0.01f ? Time.timeScale : 1f;
                 hitStopActive = true;
+                // 记住当前速度，结束恢复；动作计时顺延，别让招式被"吃掉"这零点几秒
+                if (armsRig != null)
+                {
+                    if (armsRig.animator != null) playerSpeedBefore = armsRig.animator.speed;
+                    armsRig.ExtendActionBy(seconds);
+                }
+                if (enemyRig != null)
+                {
+                    if (enemyRig.modelAnimator != null) enemySpeedBefore = enemyRig.modelAnimator.speed;
+                    enemyRig.ExtendActionBy(seconds);
+                }
             }
-            Time.timeScale = hitStopScale;
             hitstopEndUnscaled = Mathf.Max(hitstopEndUnscaled, Time.unscaledTime + seconds);
+        }
+
+        /// <summary>
+        /// 按实际伤害选档（制作人 2026-12-06 定）：
+        ///   伤害 ≤ 8   → 150ms（含 0 伤害的完美格挡/硬挡/对拼平手）
+        ///   9 ~ 19      → 175ms
+        ///   ≥ 20        → 200ms
+        /// 面板里选了预设档位时，预设优先（用于快速试手感）。
+        /// </summary>
+        float HitStopSecondsForDamage(float damage)
+        {
+            if (DevCheats.HitStopPreset > 0)
+            {
+                switch (DevCheats.HitStopPreset)
+                {
+                    case 1: return hitStopLightMs / 1000f;
+                    case 2: return hitStopMediumMs / 1000f;
+                    case 3: return hitStopHeavyMs / 1000f;
+                }
+            }
+
+            if (damage <= lowDamageCap) return hitStopLightMs / 1000f;
+            if (damage >= highDamageMin) return hitStopHeavyMs / 1000f;
+            return hitStopMediumMs / 1000f;
         }
 
         float TargetScale()
@@ -250,7 +303,7 @@ namespace Duel
         void ResolveHit()
         {
             HurtPlayer(DuelData.EnemyPower, AttackDir);   // 被砍中：扣血 + 硬直 + 受击动画
-            HitStop(hitStopSeconds);                       // 挨打也要卡一下，打击感
+            HitStop(HitStopSecondsForDamage(DuelData.EnemyPower));   // 挨打顿帧，按敌人攻击力 17 → 175ms
             State = EnemyState.Recover;
             StateT = 0f;
             Answered = false;
@@ -331,6 +384,7 @@ namespace Duel
                     bool exposed = State == EnemyState.Stagger || State == EnemyState.Recover;
                     int dmg = exposed ? card.Damage : DuelData.JsRound(card.Damage * 0.5f);
                     DamageEnemy(dmg, exposed, dir);
+                    HitStop(HitStopSecondsForDamage(dmg));   // ★ 修 bug：敌人非抬手时被打也要顿帧
                     if (armsRig != null) armsRig.PlayAction(card.Kind, dir);
                     if (cardHand != null) cardHand.PlayCard(dir);
                 }
@@ -486,8 +540,16 @@ namespace Duel
 
             WhiteFlash = Mathf.Max(WhiteFlash, 0.16f);
             ShakeAmount = Mathf.Max(ShakeAmount, 9f);
-            // 出牌应对判定的瞬间：整个游戏停滞 0.1 秒
-            HitStop(hitStopSeconds);
+
+            // 按"这次判定的实际伤害"分档顿帧（以实际掉血判定）：
+            //   对拼：|clashDiff|（平手=0 → 150）
+            //   换伤：玩家吃敌人攻击力
+            //   格挡：完美/硬挡 0 → 150；破防 = -guardBlocked
+            float stopDamage = 0f;
+            if (kind == "clash") stopDamage = Mathf.Abs(clashDiff);
+            else if (kind == "trade") stopDamage = DuelData.EnemyPower;
+            else if (kind == "guard") stopDamage = guardBlocked < 0 ? -guardBlocked : 0f;
+            HitStop(HitStopSecondsForDamage(stopDamage));
 
             if (stagger > StatsBestStagger) StatsBestStagger = stagger;
             if (stagger > 0) Banner("僵直 " + stagger + "ms");
