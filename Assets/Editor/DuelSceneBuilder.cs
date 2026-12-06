@@ -914,12 +914,14 @@ namespace Duel.EditorTools
             // 闪避：制作人给的左右两段（各 1.433s）。保留根位移，让角色真的侧移闪开
             AnimationClip dodgeLClip = FilteredClip("Assets/Models/Anims/PlayerDodgeL.fbx", "PlayerDodgeL", false, false);
             AnimationClip dodgeRClip = FilteredClip("Assets/Models/Anims/PlayerDodgeR.fbx", "PlayerDodgeR", false, false);
-            // 连砍两刀 / 三联砍：保留根旋转（动画自己的转体才自然），
-            //   切换瞬间的朝向接缝由 PlayerAnimRig 的 yaw 补偿处理
-            AnimationClip comboLClip = FilteredClip("Assets/Models/Anims/PaladinComboL.fbx", "PlayerComboL", false, false);
-            AnimationClip comboRClip = FilteredClip("Assets/Models/Anims/PaladinComboR.fbx", "PlayerComboR", false, false);
-            AnimationClip tripleLClip = FilteredClip("Assets/Models/Anims/PaladinTripleL.fbx", "PlayerTripleL", false, false);
-            AnimationClip tripleRClip = FilteredClip("Assets/Models/Anims/PaladinTripleR.fbx", "PlayerTripleR", false, false);
+            // 连砍两刀 / 三联砍：剥掉根旋转（keepRootRotation=false）。
+            //   这些片段的转体是给"整段从 0 播放"设计的，接进连段后根旋转会持续累积，
+            //   三段打完角色会转向 90°。剥掉后身体朝向保持在接缝时的角度，
+            //   挥砍的视觉转动仍由骨骼姿势（Hips）提供，正面始终对着敌人。
+            AnimationClip comboLClip = FilteredClip("Assets/Models/Anims/PaladinComboL.fbx", "PlayerComboL", false, false, false);
+            AnimationClip comboRClip = FilteredClip("Assets/Models/Anims/PaladinComboR.fbx", "PlayerComboR", false, false, false);
+            AnimationClip tripleLClip = FilteredClip("Assets/Models/Anims/PaladinTripleL.fbx", "PlayerTripleL", false, false, false);
+            AnimationClip tripleRClip = FilteredClip("Assets/Models/Anims/PaladinTripleR.fbx", "PlayerTripleR", false, false, false);
 
             animator.avatar = LoadAvatar("Assets/Models/Character/MalePaladin.fbx");
             animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip,
