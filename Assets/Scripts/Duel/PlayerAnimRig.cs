@@ -183,7 +183,7 @@ namespace Duel
             string state;
             if (kind == CardKind.Guard) state = (dir == 'L') ? guardStateR : guardStateL;   // 防御动画左右对调（制作人 2026-12-06）
             else if (kind == CardKind.Dodge) state = (dir == 'L') ? dodgeStateL : dodgeStateR;
-            else state = (dir == 'L') ? attackStateL : attackStateR;
+            else { char d = ResolveDir(dir); state = (d == 'L') ? attackStateL : attackStateR; }
 
             if (string.IsNullOrEmpty(state)) return;
 
@@ -210,8 +210,9 @@ namespace Duel
             if (animator == null) return;
             if (dead) return;
 
-            string state = (firstDir == 'L') ? comboStateL : comboStateR;
-            if (string.IsNullOrEmpty(state)) state = (firstDir == 'L') ? attackStateL : attackStateR;
+            char comboDir = ResolveDir(firstDir);
+            string state = (comboDir == 'L') ? comboStateL : comboStateR;
+            if (string.IsNullOrEmpty(state)) state = (comboDir == 'L') ? attackStateL : attackStateR;
             if (string.IsNullOrEmpty(state)) return;
 
             float length = Mathf.Max(0.1f, GetClipLength(state));
@@ -239,8 +240,9 @@ namespace Duel
             if (animator == null) return;
             if (dead) return;
 
-            string state = (firstDir == 'L') ? tripleStateL : tripleStateR;
-            if (string.IsNullOrEmpty(state)) state = (firstDir == 'L') ? comboStateL : comboStateR;
+            char tripleDir = ResolveDir(firstDir);
+            string state = (tripleDir == 'L') ? tripleStateL : tripleStateR;
+            if (string.IsNullOrEmpty(state)) state = (tripleDir == 'L') ? comboStateL : comboStateR;
             if (string.IsNullOrEmpty(state)) return;
 
             float length = Mathf.Max(0.1f, GetClipLength(state));
@@ -277,6 +279,13 @@ namespace Duel
         // 调试记录：连砍/三联期间身体 yaw 相对 0° 的最大偏离（验证"方向乱动"是否还在）
         float comboYawMaxAbs;
         public float DebugComboYawMax { get { return comboYawMaxAbs; } }
+
+        /// <summary>开发者菜单勾了"动作左右互换"时，把方向翻一下（只影响动画选择）。</summary>
+        char ResolveDir(char dir)
+        {
+            if (!DevCheats.SwapAttackSides) return dir;
+            return dir == 'L' ? 'R' : 'L';
+        }
 
         [Tooltip("连砍/三联/受击时，把朝向快速拉回正前方（面向敌人）的速度，度/秒。0 = 不拉")]
         public float facingReturnSpeed = 1440f;

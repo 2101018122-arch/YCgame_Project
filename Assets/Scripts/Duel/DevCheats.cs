@@ -37,6 +37,8 @@ namespace Duel
         public static float PlayerContactOverrideR = -1f;
         /// <summary>是否正在调试判定时机（关掉就清空覆盖，用默认值）</summary>
         public static bool PlayerContactDebug;
+        /// <summary>★ 动作左右互换：勾上后"按左播右动画"，用来确认左右是否接反（只影响动画，判定时间不变）</summary>
+        public static bool SwapAttackSides;
         /// <summary>默认值（用于「恢复默认」按钮）</summary>
         public const float DefaultPlayerContactL = 0.42f;
         public const float DefaultPlayerContactR = 0.47f;
@@ -236,6 +238,10 @@ namespace Duel
                 if (GUILayout.Button("右二连 (5)")) duelGame.DevForceCombo('R', 2);
                 if (GUILayout.Button("右三联 (6)")) duelGame.DevForceCombo('R', 3);
                 GUILayout.EndHorizontal();
+
+                // 左右动作是否接反的对照开关
+                GUILayout.Space(6);
+                SwapAttackSides = GUILayout.Toggle(SwapAttackSides, " 动作左右互换（按左播右动画，用于对照）");
             }
 
             GUILayout.Space(10);
