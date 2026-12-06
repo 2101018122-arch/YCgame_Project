@@ -659,9 +659,8 @@ namespace Duel
                 Answered = false;
                 if (enemyRig != null) enemyRig.OnParried(stagger);
 
-                // 主角在主动攻击（对拼/换伤）→ 只冻敌人；格挡/挨打 → 双方都冻
-                if (kind == "clash" || kind == "trade") HitStopEnemy(stopSeconds);
-                else HitStop(stopSeconds);
+                // 双方都冻：主角自己的动作也要停，否则第一人称下看不出"停"（对拼最常见）
+                HitStop(stopSeconds);
             }
 
             if (stagger > StatsBestStagger) StatsBestStagger = stagger;
