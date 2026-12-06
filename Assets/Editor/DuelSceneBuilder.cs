@@ -107,8 +107,13 @@ namespace Duel.EditorTools
                 headCamera.game = game;
                 game.headCamera = headCamera;
                 game.externalCameraControl = true;
-                // 顿帧（hit stop）分档数值用组件默认：150 / 175 / 200ms（按伤害 ≤8 / 9~19 / ≥20 自动选档）
-                // 敌人受击反应延迟：0 = 按下立刻冻住敌人当前动作，冻完才播受击
+                // 顿帧（hit stop）分档：轻 125 / 中 150 / 重 175ms（制作人 2026-12-06 调短）
+                game.hitStopLightMs = 125f;
+                game.hitStopMediumMs = 150f;
+                game.hitStopHeavyMs = 175f;
+                // 分档门槛：伤害 ≤8 轻，9~19 中，≥20 重
+                game.lowDamageCap = 8f;
+                game.highDamageMin = 20f;
                 game.maxEnemyReactionDelayMs = 0f;
                 // 主角攻击判定时机：剑尖接近敌人才结算（制作人 2026-12-06 定：左斩 420ms / 右斩 470ms）
                 game.playerContactTimeL = 0.42f;

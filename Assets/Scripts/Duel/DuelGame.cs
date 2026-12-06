@@ -25,11 +25,11 @@ namespace Duel
 
         [Header("顿帧（hit stop）")]
         [Tooltip("轻档：伤害 ≤ lowDamageCap 用这个（毫秒）")]
-        public float hitStopLightMs = 150f;
+        public float hitStopLightMs = 125f;
         [Tooltip("中档：伤害在中间段用这个（毫秒）")]
-        public float hitStopMediumMs = 175f;
+        public float hitStopMediumMs = 150f;
         [Tooltip("重档：伤害 ≥ highDamageMin 用这个（毫秒）")]
-        public float hitStopHeavyMs = 200f;
+        public float hitStopHeavyMs = 175f;
         [Tooltip("伤害小于等于多少算轻（含 0 伤害的完美格挡/普通格挡/对拼平手）")]
         public float lowDamageCap = 8f;
         [Tooltip("伤害大于等于多少算重")]

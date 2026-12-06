@@ -289,6 +289,9 @@ namespace Duel
             return dir == 'L' ? 'R' : 'L';
         }
 
+        [Tooltip("连砍/三联期间允许往前压的最大距离（米）。片段自带近 1m 的根位移，全放行会冲出决斗距离")]
+        public float comboMaxAdvance = 0.20f;
+
         [Tooltip("连砍/三联/受击时，把朝向快速拉回正前方（面向敌人）的速度，度/秒。0 = 不拉")]
         public float facingReturnSpeed = 1440f;
 
@@ -454,45 +457,45 @@ namespace Duel
                 return;
             }
 
-            // ★ 位置限位要作用在"根运动真正驱动的节点"上（Animator 所在的那个），
-            //   否则限位形同虚设——被打几下就会被推出战场。
-            Vector3 p = body.localPosition;
-            Vector2 flat = new Vector2(p.x - bodyHomeLocalPosition.x, p.z - bodyHomeLocalPosition.z);
-            float dist = flat.magnitude;
-            bool changed = false;
-
-            // ★ 受击动画自带"换脚后退一步"，不钉住的话每挨一刀就往后退，越打越远
-            if (IsHitState())
+            // ★ 连砍/三联期间：水平位移限制在 comboMaxAdvance 内，垂直起伏完全放行。
+            //   这两段片段自带 RootT（三联水平最大 0.845m / 垂直 0.229m）：
+            //     · 全部钉死 → 腿"原地空跑"，脚乱动
+            //     · 全部放行 → 人会冲出去近 1m，决斗距离被打乱
+            //   折中：允许小幅前压，垂直随动画走（腿的屈伸/起伏才自然）。
+            bool inCombo = IsComboState();
             {
-                p.x = bodyHomeLocalPosition.x;
-                p.z = bodyHomeLocalPosition.z;
-                changed = true;
-            }
-            else if (dist > maxDrift)
-            {
-                Vector2 target = flat.normalized * maxDrift;
-                // 超得越多拉得越快：只是待机摇晃就慢慢拉，被推远了就快速拽回来
-                float speed = dist > maxDrift * 2f ? hardReturnSpeed : driftReturnSpeed;
-                p.x = Mathf.MoveTowards(p.x, bodyHomeLocalPosition.x + target.x, speed * Time.deltaTime);
-                p.z = Mathf.MoveTowards(p.z, bodyHomeLocalPosition.z + target.y, speed * Time.deltaTime);
-                changed = true;
-            }
+                Vector3 p = body.localPosition;
+                Vector2 flat = new Vector2(p.x - bodyHomeLocalPosition.x, p.z - bodyHomeLocalPosition.z);
+                float dist = flat.magnitude;
+                float limit = inCombo ? Mathf.Max(0.01f, comboMaxAdvance) : maxDrift;
+                bool changed = false;
 
-            // Y 轴也慢慢回正：根运动会让身体一点点下沉或上浮（久了会陷进地里）
-            if (Mathf.Abs(p.y - bodyHomeLocalPosition.y) > 0.002f)
-            {
-                p.y = Mathf.MoveTowards(p.y, bodyHomeLocalPosition.y, driftReturnSpeed * Time.deltaTime);
-                changed = true;
+                // ★ 受击动画自带"换脚后退一步"，不钉住的话每挨一刀就往后退，越打越远
+                if (!inCombo && IsHitState())
+                {
+                    p.x = bodyHomeLocalPosition.x;
+                    p.z = bodyHomeLocalPosition.z;
+                    changed = true;
+                }
+                else if (dist > limit)
+                {
+                    Vector2 target = flat.normalized * limit;
+                    // 超得越多拉得越快：只是待机摇晃就慢慢拉，被推远了就快速拽回来
+                    float speed = dist > limit * 2f ? hardReturnSpeed : driftReturnSpeed;
+                    p.x = Mathf.MoveTowards(p.x, bodyHomeLocalPosition.x + target.x, speed * Time.deltaTime);
+                    p.z = Mathf.MoveTowards(p.z, bodyHomeLocalPosition.z + target.y, speed * Time.deltaTime);
+                    changed = true;
+                }
+
+                // Y 轴：连段期间放行（腿的屈伸起伏），其他状态慢慢回正防止陷进地里
+                if (!inCombo && Mathf.Abs(p.y - bodyHomeLocalPosition.y) > 0.002f)
+                {
+                    p.y = Mathf.MoveTowards(p.y, bodyHomeLocalPosition.y, driftReturnSpeed * Time.deltaTime);
+                    changed = true;
+                }
+
+                if (changed) body.localPosition = p;
             }
-
-            if (changed) body.localPosition = p;
-
-            // ★ 连砍/三联期间把身体位置钉死：
-            //   这两段片段的根位移是从"整段从头播"设计的，接进连段后会让身体前冲/后滑，
-            //   而脚是踩在地上的 → 看起来就是"脚在乱动/滑步"。
-            //   位置钉住后，腿脚动作仍由姿势驱动，但整个人不会平移。
-            if (IsComboState())
-                body.localPosition = bodyHomeLocalPosition;
 
             // 待机时把动作累积的转体缓慢拉回基准朝向（死亡后保持倒地姿态，不再拉）
             if (returnYawSpeed > 0f && !dead && currentState == idleState)
