@@ -139,13 +139,11 @@ namespace Duel.EditorTools
             go.transform.position = new Vector3(0f, 1.62f, 0f);
 
             Camera camera = go.AddComponent<Camera>();
-            // 制作人 2026-12-06 在 Inspector 里定的值：FOV 55、纯黑背景
-            camera.fieldOfView = 55f;
+            camera.fieldOfView = 70f;
             camera.nearClipPlane = 0.03f;
             camera.farClipPlane = 240f;
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = Color.black;
-            camera.cullingMask = ~0;          // Everything
+            camera.backgroundColor = new Color(0.04f, 0.05f, 0.08f);
             camera.allowHDR = true;
             camera.allowMSAA = true;
 
