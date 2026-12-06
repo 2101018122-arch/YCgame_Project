@@ -23,7 +23,7 @@ namespace Duel
         [Tooltip("相机位置由 PlayerHeadCamera 接管时勾上，避免两边同时写位置")]
         public bool externalCameraControl;
 
-        [Header("顿帧（打击感）")]
+        [Header("顿帧（hit stop）")]
         [Tooltip("总开关：判定瞬间只把角色动画停一下。构建器会把它打开")]
         public bool enableHitStop;
         [Tooltip("轻档：伤害 ≤ lowDamageCap 用这个（毫秒）")]
@@ -128,7 +128,7 @@ namespace Duel
                 }
             }
 
-            // ★ 顿帧只冻动画，游戏逻辑不再跳过：
+            // ★ 顿帧（hit stop）只冻动画，游戏逻辑不再跳过：
             //   敌人状态机、输入、体力回复、飞出的牌全部照常运行
             if (Phase == RunPhase.Fight)
             {
@@ -171,7 +171,7 @@ namespace Duel
 
         // ---------------- 敌人状态机 ----------------
         /// <summary>
-        /// 顿帧：判定命中的瞬间只把"角色动画"停一下（animator.speed = 0），砸出打击感。
+        /// 顿帧（hit stop）：判定命中的瞬间只把"角色动画"停一下（animator.speed = 0），砸出打击感。
         /// 游戏逻辑、物理（飞出的牌）、输入、体力回复全部照常运行。
         /// 用 unscaledTime 计时；连续触发取"更晚的结束时间"。
         /// </summary>
@@ -303,7 +303,7 @@ namespace Duel
         void ResolveHit()
         {
             HurtPlayer(DuelData.EnemyPower, AttackDir);   // 被砍中：扣血 + 硬直 + 受击动画
-            HitStop(HitStopSecondsForDamage(DuelData.EnemyPower));   // 挨打顿帧，按敌人攻击力 17 → 175ms
+            HitStop(HitStopSecondsForDamage(DuelData.EnemyPower));   // 挨打顿帧（hit stop），按敌人攻击力 17 → 175ms
             State = EnemyState.Recover;
             StateT = 0f;
             Answered = false;
@@ -384,7 +384,7 @@ namespace Duel
                     bool exposed = State == EnemyState.Stagger || State == EnemyState.Recover;
                     int dmg = exposed ? card.Damage : DuelData.JsRound(card.Damage * 0.5f);
                     DamageEnemy(dmg, exposed, dir);
-                    HitStop(HitStopSecondsForDamage(dmg));   // ★ 修 bug：敌人非抬手时被打也要顿帧
+                    HitStop(HitStopSecondsForDamage(dmg));   // ★ 修 bug：敌人非抬手时被打也要顿帧（hit stop）
                     if (armsRig != null) armsRig.PlayAction(card.Kind, dir);
                     if (cardHand != null) cardHand.PlayCard(dir);
                 }
@@ -541,7 +541,7 @@ namespace Duel
             WhiteFlash = Mathf.Max(WhiteFlash, 0.16f);
             ShakeAmount = Mathf.Max(ShakeAmount, 9f);
 
-            // 按"这次判定的实际伤害"分档顿帧（以实际掉血判定）：
+            // 按"这次判定的实际伤害"分档顿帧（hit stop），以实际掉血判定：
             //   对拼：|clashDiff|（平手=0 → 150）
             //   换伤：玩家吃敌人攻击力
             //   格挡：完美/硬挡 0 → 150；破防 = -guardBlocked
@@ -634,7 +634,7 @@ namespace Duel
             stunUntilGameMs = -1f;
             hitstopEndUnscaled = -1f;
             hitStopActive = false;
-            Time.timeScale = 1f;   // 重开时确保时间没被顿帧卡住
+            Time.timeScale = 1f;   // 重开时确保时间没被顿帧（hit stop）卡住
             hitAtGameMs = 0f;
             GameScale = 1f;
             WhiteFlash = 0f;

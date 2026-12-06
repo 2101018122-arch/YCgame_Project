@@ -104,10 +104,10 @@ namespace Duel
         string pendingAttackState;
         float actionEndTime;
 
-        [Tooltip("顿帧期间为 true：EnemyRig 自己不许再把 animator.speed 写回 1，否则冻结会被顶掉")]
+        [Tooltip("顿帧（hit stop）期间为 true：EnemyRig 自己不许再把 animator.speed 写回 1，否则冻结会被顶掉")]
         public bool animationFrozen;
 
-        /// <summary>顿帧时调用：动画被冻了 N 秒，把动作结束计时同步顺延。</summary>
+        /// <summary>顿帧（hit stop）时调用：动画被冻了 N 秒，把动作结束计时同步顺延。</summary>
         public void ExtendActionBy(float seconds)
         {
             actionEndTime += seconds;
