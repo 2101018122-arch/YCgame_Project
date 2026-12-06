@@ -1078,6 +1078,9 @@ namespace Duel.EditorTools
             if (normals.Length == verts.Length) baked.normals = normals;
             baked.bindposes = new Matrix4x4[0];
             baked.boneWeights = new BoneWeight[0];
+            // ★ 必须重算包围盒：改完顶点后 bounds 还是原蒙皮网格的（中心在很远的地方），
+            //   不重算的话相机的视锥剔除会把左手剑当成"不在视野里"直接剔掉——表现就是剑看不见。
+            baked.RecalculateBounds();
 
             EnsureFolder("Assets/Meshes");
             const string meshPath = "Assets/Meshes/LeftSword.asset";
