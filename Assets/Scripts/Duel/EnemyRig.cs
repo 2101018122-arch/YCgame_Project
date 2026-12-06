@@ -125,6 +125,9 @@ namespace Duel
         string currentModelState;
         string pendingAttackState;
         float actionEndTime;
+        float hitAnimEndTime;   // 受击动画的结束时刻（结束前不许开新攻击）
+        bool nextWindupAfterHit;    // 受击期间收到的开新攻击请求，等受击播完再执行
+        char nextWindupDir;
 
         // 拼刀扭身状态
         float torsoTwistT;
@@ -200,6 +203,24 @@ namespace Duel
             // 箭头一出现就开始播进攻动画（不再等命中瞬间）
             if (modelAnimator == null || string.IsNullOrEmpty(pendingAttackState)) return;
 
+            // ★ 受击动画还没播完：不许开新攻击，也不许把受击层权重清零，
+            //   否则玩家打中之后敌人会立刻抬刀，视觉上"受击被打断"。
+            //   等受击播完由 UpdateModelAnimator 补播这一刀。
+            if (IsHitAnimPlaying)
+            {
+                nextWindupAfterHit = true;
+                nextWindupDir = dir;
+                return;
+            }
+
+            PlayWindupNow(dir);
+        }
+
+        /// <summary>真正开始播进攻动画（调用方已确认受击动画播完了）。</summary>
+        void PlayWindupNow(char dir)
+        {
+            if (modelAnimator == null || string.IsNullOrEmpty(pendingAttackState)) return;
+
             float length = GetClipLength(pendingAttackState);
             float speed = Mathf.Max(0.1f, windupAttackSpeed);
             if (length <= 0.01f) return;
@@ -211,6 +232,8 @@ namespace Duel
             RestoreModelHome();
             SetAnimatorSpeed(speed);
             modelAnimator.applyRootMotion = true;
+            // ★ 只在真正的叠加层（index > 0）上操作权重：hitLayer 实测是 0（主层），
+            //   对第 0 层设权重 0 会把整个角色变成静止 T-pose，是错的。
             if (hitLayer > 0) modelAnimator.SetLayerWeight(hitLayer, 0f);
             if (maskedLayer > 0 && maskedLayer < modelAnimator.layerCount) modelAnimator.SetLayerWeight(maskedLayer, 0f);
             zeroModelYawOnNextFrame = false;
@@ -344,12 +367,23 @@ namespace Duel
             modelAnimator.CrossFadeInFixedTime(state, blendToHit, hitLayer, 0f);
             currentModelState = state;
             actionEndTime = Time.time + Mathf.Max(0.15f, length) + 0.02f;
+            // ★ 记下受击动画的结束时刻：结束前不许开新攻击，否则会把受击顶掉
+            hitAnimEndTime = actionEndTime;
+        }
+
+        /// <summary>受击动画是否还在播（播完之前敌人不该开新的攻击）。</summary>
+        public bool IsHitAnimPlaying
+        {
+            get { return Time.time < hitAnimEndTime; }
         }
 
         public void ResetPose()
         {
             staggerPose = hitFlash = weaponHeat = 0f;
             deathPlayed = false;
+            // 清掉受击挂起状态，避免跨局残留
+            hitAnimEndTime = 0f;
+            nextWindupAfterHit = false;
             // 清掉拼刀扭身，避免跨局残留
             torsoTwistActive = false;
             torsoTwistT = 0f;
@@ -485,6 +519,15 @@ namespace Duel
             {
                 if (Time.time >= actionEndTime)
                 {
+                    // ★ 受击动画播完、且受击期间有挂起的攻击请求：现在才真正开打
+                    if (nextWindupAfterHit && !IsHitAnimPlaying)
+                    {
+                        nextWindupAfterHit = false;
+                        // 直接走内部实现：这里已确认受击播完，无需再过一次 IsHitAnimPlaying 检查
+                        PlayWindupNow(nextWindupDir);
+                        if (!string.IsNullOrEmpty(currentModelState) && currentModelState != idleState) return;
+                    }
+
                     // 动作自然播完：同样要完整归位（含朝向补偿角），否则待机还是歪的
                     ResetToHome();
                     currentModelState = idleState;

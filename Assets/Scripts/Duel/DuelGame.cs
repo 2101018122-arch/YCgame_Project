@@ -422,6 +422,8 @@ namespace Duel
             switch (State)
             {
                 case EnemyState.Idle:
+                    // ★ 受击动画还没播完：不许开新的攻击（否则抬刀会把受击顶掉）
+                    if (enemyRig != null && enemyRig.IsHitAnimPlaying) break;
                     if (StateT >= DuelData.EnemyIdleMs) StartWindup();
                     break;
 
