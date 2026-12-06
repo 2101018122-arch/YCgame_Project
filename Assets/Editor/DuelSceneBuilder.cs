@@ -847,6 +847,9 @@ namespace Duel.EditorTools
             // 材质（贴图是从 FBX 里提取出来的 Paladin_diffuse/normal/specular）
             ApplyPaladinMaterial(instance);
 
+            // 去掉盾：制作人要求只拿剑
+            RemoveShieldMesh(instance);
+
             // 剑是独立蒙皮网格、绑在 Sword_joint 上，不会再被手臂动画拉弯，
             // 所以不再需要给旧模型做的"手部刚体化"。
 
@@ -1000,6 +1003,42 @@ namespace Duel.EditorTools
             PlayerAnimRig rig = player.GetComponent<PlayerAnimRig>();
             if (rig == null) rig = player.AddComponent<PlayerAnimRig>();
             return rig;
+        }
+
+        /// <summary>
+        /// 去掉盾。
+        /// ★ 这个 FBX 的网格名字和内容是错位的（叫 "_Helmet" 的其实是盾），
+        ///   所以按"过半顶点归 Shield_joint"来认，不按名字认。
+        /// </summary>
+        static void RemoveShieldMesh(GameObject instance)
+        {
+            Transform shieldJoint = FindBone(instance.transform, "Shield_joint");
+            if (shieldJoint == null) return;
+
+            foreach (var smr in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var mesh = smr.sharedMesh;
+                if (mesh == null || smr.bones == null) continue;
+
+                var weights = mesh.boneWeights;
+                int total = 0, byShield = 0;
+                for (int v = 0; v < weights.Length; v++)
+                {
+                    var w = weights[v];
+                    int dom = w.boneIndex0; float mx = w.weight0;
+                    if (w.weight1 > mx) { mx = w.weight1; dom = w.boneIndex1; }
+                    if (w.weight2 > mx) { mx = w.weight2; dom = w.boneIndex2; }
+                    if (dom < 0 || dom >= smr.bones.Length || smr.bones[dom] == null) continue;
+                    total++;
+                    if (smr.bones[dom] == shieldJoint) byShield++;
+                }
+
+                if (total > 0 && byShield * 2 > total)
+                {
+                    smr.gameObject.SetActive(false);
+                    Debug.Log("[DuelSceneBuilder] 去掉盾网格：" + smr.name + "（" + byShield + "/" + total + " 顶点归属 Shield_joint）");
+                }
+            }
         }
 
         /// <summary>
