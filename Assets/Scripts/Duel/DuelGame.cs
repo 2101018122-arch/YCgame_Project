@@ -83,6 +83,7 @@ namespace Duel
         float hitAtGameMs;
         float stunUntilGameMs;
         bool dodgedThisWindup;
+        bool tradedThisWindup;     // 相杀：这一刀双方已互吃伤害，敌人继续播完、不再重复结算
         float staggerMs;
         float hitstopEndUnscaled;
         bool hitStopActive;
@@ -369,6 +370,14 @@ namespace Duel
                             Answered = false;
                             Banner("闪避成功");
                         }
+                        else if (tradedThisWindup)
+                        {
+                            // 相杀：伤害已经在出牌时互吃过，这里只让敌人把这刀播完再收招
+                            tradedThisWindup = false;
+                            State = EnemyState.Recover;
+                            StateT = 0f;
+                            Answered = false;
+                        }
                         else
                         {
                             ResolveHit();
@@ -409,6 +418,7 @@ namespace Duel
             StateT = 0f;
             Answered = false;
             dodgedThisWindup = false;
+            tradedThisWindup = false;
             flashShown = false;
             hitAtGameMs = GameTime + WindupMs;
 
@@ -627,23 +637,31 @@ namespace Duel
 
             // ---- 这一刀会不会打到敌人（决定走"延迟反应"还是立即反应）----
             bool enemyWillBeHit = (kind == "guard" && guardBlocked >= 0)
-                               || (kind == "clash" && clashDiff >= 0)
-                               || (kind == "trade");
+                               || (kind == "clash" && clashDiff >= 0);
 
-            if (enemyWillBeHit)
+            if (kind == "trade")
+            {
+                // ★ 相杀（制作人 2026-12-06 定）：双方各砍各的。
+                //   敌人继续把这一刀播完 —— 不中断、不播受击、不进僵直；
+                //   但伤害照常互吃（敌人掉血，只是不播受击动画）。
+                tradedThisWindup = true;      // 让 Windup 结束时不再重复结算这一刀
+                Answered = true;              // 这一刀已经接过招，别再吃牌
+                HurtPlayer(DuelData.EnemyPower, dir);
+                DamageEnemy(card.Damage, true, dir, false);
+                // 不改 State / 不调 OnParried / 不冻帧
+            }
+            else if (enemyWillBeHit)
             {
                 // ★ 延迟敌人反应（制作人 2026-12-06 定）：
                 //   敌人先继续把攻击动画播一段（最多 maxEnemyReactionDelayMs），
                 //   到"刀锋接触"的时刻才冻帧 —— 冻在攻击姿势上，冻帧结束才播受击动画。
                 int enemyDmg = 0;
                 if (kind == "clash") enemyDmg = clashDiff;
-                else if (kind == "trade") enemyDmg = card.Damage;
 
                 float delay = Mathf.Min(remaining / 1000f, Mathf.Max(0f, maxEnemyReactionDelayMs) / 1000f);
 
-                // 玩家侧反应立刻播（防御受击 / 换伤挨打）
+                // 玩家侧反应立刻播（防御受击）
                 if (kind == "guard" && armsRig != null) armsRig.PlayGuardImpact(dir);
-                if (kind == "trade") HurtPlayer(DuelData.EnemyPower, dir);
 
                 ScheduleEnemyReaction(enemyDmg, true, dir, stagger, delay, stopSeconds);
             }
@@ -750,6 +768,8 @@ namespace Duel
             // 清掉延迟中的敌人反应，避免跨局残留
             enemyReactionPending = false;
             pendingEnemyHitAnim = false;
+            dodgedThisWindup = false;
+            tradedThisWindup = false;
             Time.timeScale = 1f;   // 重开时确保时间没被顿帧（hit stop）卡住
             hitAtGameMs = 0f;
             GameScale = 1f;
