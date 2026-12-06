@@ -223,9 +223,12 @@ namespace Duel
             //   改为记下接缝朝向，下一帧把跳变量补回去。
             MarkYawSeam();
             // CrossFadeInFixedTime 的第 4 个参数 = 从目标片段的这一秒开始播。
-            // ★ 融合时间要短：融合期间两套腿的姿势互相插值，融合越久"脚滑"越明显；
-            //   而切换发生在顿帧刚结束的一瞬，短融合看不出来。
-            animator.CrossFadeInFixedTime(state, 0.06f, 0, offset);
+            // ★ 融合时间分两种：
+            //   · 同一片段内重接（三联→三联）→ 0.06s 短融合，几乎无感
+            //   · 跨片段切换（单刀→连砍 / 连砍→三联）→ 0.15s 长融合，
+            //     把两个不同动画的姿势差（实测 0.33~0.54m）摊平成过渡，而不是一帧跳过去
+            float blend = (currentState == state) ? 0.06f : crossClipBlend;
+            animator.CrossFadeInFixedTime(state, blend, 0, offset);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, length - offset);
 
@@ -249,9 +252,10 @@ namespace Duel
 
             float length = Mathf.Max(0.1f, GetClipLength(state));
             float offset = Mathf.Clamp(startSeconds, 0f, Mathf.Max(0f, length - 0.05f));
-            // ★ 同 PlayCombo：不归零朝向，用接缝补偿抵消切换瞬间的转向；融合时间同样要短
+            // ★ 同 PlayCombo：不归零朝向，用接缝补偿抵消切换瞬间的转向；跨片段用长融合
             MarkYawSeam();
-            animator.CrossFadeInFixedTime(state, 0.06f, 0, offset);
+            float blend = (currentState == state) ? 0.06f : crossClipBlend;
+            animator.CrossFadeInFixedTime(state, blend, 0, offset);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, length - offset);
 
@@ -291,6 +295,9 @@ namespace Duel
 
         [Tooltip("连砍/三联期间允许往前压的最大距离（米）。片段自带近 1m 的根位移，全放行会冲出决斗距离")]
         public float comboMaxAdvance = 0.20f;
+
+        [Tooltip("跨片段切换（单刀→连砍、连砍→三联）的融合时间（秒）。越长越平滑，但腿部插值越糊")]
+        public float crossClipBlend = 0.15f;
 
         [Tooltip("连砍/三联期间允许离地的最大高度（米）。片段的根 Y 会抬高身体，放太开人会飘在空中")]
         public float comboMaxRise = 0.03f;
