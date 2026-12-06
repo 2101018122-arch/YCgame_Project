@@ -885,8 +885,10 @@ namespace Duel.EditorTools
             // 剑是独立蒙皮网格、绑在 Sword_joint 上，不会再被手臂动画拉弯，
             // 所以不再需要给旧模型做的"手部刚体化"。
 
-            // 剑尖挂一条橙色残影（新模型剑在右手，盾在左小臂，不要给盾加）
-            BuildSwordTrails(instance);
+            // 刀光残影：制作人 2026-12-06 要求先关掉，这里不再生成 TrailRenderer
+            //（代码保留在 BuildSwordTrails 里，把下面这行改回 true 就能恢复）
+            const bool enableSwordTrails = false;
+            if (enableSwordTrails) BuildSwordTrails(instance);
 
             // ★ 主角目前只有待机动画（女战士待机.fbx，11.25s）。
             //   Animator 挂在模型上、关掉根运动：动画不会推动角色位移，

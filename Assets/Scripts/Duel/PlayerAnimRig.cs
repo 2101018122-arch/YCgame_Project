@@ -222,8 +222,10 @@ namespace Duel
             //   把朝向清零会让角色瞬间转头（表现就是"人物方向在乱动"）。
             //   改为记下接缝朝向，下一帧把跳变量补回去。
             MarkYawSeam();
-            // CrossFadeInFixedTime 的第 4 个参数 = 从目标片段的这一秒开始播
-            animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToAction), 0, offset);
+            // CrossFadeInFixedTime 的第 4 个参数 = 从目标片段的这一秒开始播。
+            // ★ 融合时间要短：融合期间两套腿的姿势互相插值，融合越久"脚滑"越明显；
+            //   而切换发生在顿帧刚结束的一瞬，短融合看不出来。
+            animator.CrossFadeInFixedTime(state, 0.06f, 0, offset);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, length - offset);
 
@@ -247,9 +249,9 @@ namespace Duel
 
             float length = Mathf.Max(0.1f, GetClipLength(state));
             float offset = Mathf.Clamp(startSeconds, 0f, Mathf.Max(0f, length - 0.05f));
-            // ★ 同 PlayCombo：不归零朝向，用接缝补偿抵消切换瞬间的转向
+            // ★ 同 PlayCombo：不归零朝向，用接缝补偿抵消切换瞬间的转向；融合时间同样要短
             MarkYawSeam();
-            animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToAction), 0, offset);
+            animator.CrossFadeInFixedTime(state, 0.06f, 0, offset);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, length - offset);
 
@@ -484,6 +486,13 @@ namespace Duel
             }
 
             if (changed) body.localPosition = p;
+
+            // ★ 连砍/三联期间把身体位置钉死：
+            //   这两段片段的根位移是从"整段从头播"设计的，接进连段后会让身体前冲/后滑，
+            //   而脚是踩在地上的 → 看起来就是"脚在乱动/滑步"。
+            //   位置钉住后，腿脚动作仍由姿势驱动，但整个人不会平移。
+            if (IsComboState())
+                body.localPosition = bodyHomeLocalPosition;
 
             // 待机时把动作累积的转体缓慢拉回基准朝向（死亡后保持倒地姿态，不再拉）
             if (returnYawSpeed > 0f && !dead && currentState == idleState)
