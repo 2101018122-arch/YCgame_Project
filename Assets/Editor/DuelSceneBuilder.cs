@@ -892,9 +892,9 @@ namespace Duel.EditorTools
             AnimationClip guardHitLClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitL_Fencer.fbx", "PlayerGuardHitL");
             AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitR_Fencer.fbx", "PlayerGuardHitR");
             AnimationClip deathClip = FilteredClip("Assets/Models/Anims/WarriorDeath_Fencer.fbx", "PlayerDeath");
-            // 闪避：制作人给的左右两段（各 1.433s）。根位移只有 21cm，且身体钉在原地，直接去掉横移
-            AnimationClip dodgeLClip = FilteredClip("Assets/Models/Anims/PlayerDodgeL.fbx", "PlayerDodgeL", false, true);
-            AnimationClip dodgeRClip = FilteredClip("Assets/Models/Anims/PlayerDodgeR.fbx", "PlayerDodgeR", false, true);
+            // 闪避：制作人给的左右两段（各 1.433s）。保留根位移，让角色真的侧移闪开
+            AnimationClip dodgeLClip = FilteredClip("Assets/Models/Anims/PlayerDodgeL.fbx", "PlayerDodgeL", false, false);
+            AnimationClip dodgeRClip = FilteredClip("Assets/Models/Anims/PlayerDodgeR.fbx", "PlayerDodgeR", false, false);
 
             animator.avatar = LoadAvatar("Assets/Models/Character/MalePaladin.fbx");
             animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip,
@@ -910,7 +910,8 @@ namespace Duel.EditorTools
             rig.baseYaw = 45f;                                // 构建器给模型设的基准朝向
             rig.bodyHomeLocalPosition = instance.transform.localPosition;   // 模型原位（出招前归位用）
             // 动作过渡淡入时长（每次构建都固化，避免场景里残留旧值）
-            rig.pinBodyInPlace = true;
+            // ★ 根运动：放开（不钉原位）。位置有 maxDrift 限位兜底，不会被推出战场
+            rig.pinBodyInPlace = false;
             rig.blendToIdle = 0.3f;
             rig.blendToAction = 0.2f;
             rig.blendToHit = 0.1f;
