@@ -35,6 +35,10 @@ namespace Duel
         [Tooltip("伤害大于等于多少算重")]
         public float highDamageMin = 20f;
 
+        [Header("敌人受击反应")]
+        [Tooltip("敌人被打中时，先让它把攻击动画多播这么久（毫秒），再冻帧、冻帧结束才播受击动画")]
+        public float maxEnemyReactionDelayMs = 200f;
+
         // ---------------- 只读状态（视图每帧读取） ----------------
         public RunPhase Phase { get; private set; }
         public EnemyState State { get; private set; }
@@ -85,6 +89,23 @@ namespace Duel
         bool hitStopFreezePlayer = true;   // 本次顿帧（hit stop）是否也冻主角
         float playerSpeedBefore = 1f;
         float enemySpeedBefore = 1f;
+
+        // ---- 敌人受击反应延迟 ----
+        // 敌人被打中时不立刻播受击，而是让它把攻击动画再播一小段（最多 maxEnemyReactionDelayMs），
+        // 到"刀锋接触"的时刻冻帧（冻在攻击姿势上），冻帧结束才播受击动画。
+        bool enemyReactionPending;
+        float enemyReactionAtUnscaled;
+        int pendingEnemyDamage;
+        bool pendingEnemyCrit;
+        char pendingEnemyDir;
+        int pendingEnemyStagger;
+        float pendingStopSeconds;
+
+        // 冻帧结束后才播的受击动画
+        bool pendingEnemyHitAnim;
+        float pendingEnemyHitAnimAtUnscaled;
+        bool pendingHitAnimCrit;
+        char pendingHitAnimDir;
         float bannerUntilUnscaled;
         bool flashShown;
         int sequence;
@@ -104,6 +125,43 @@ namespace Duel
         {
             float dtReal = Time.deltaTime;
             bool frozen = Time.unscaledTime < hitstopEndUnscaled;
+
+            // ---- 敌人受击反应延迟：到"刀锋接触"的时刻才冻帧 + 结算 ----
+            if (enemyReactionPending && Time.unscaledTime >= enemyReactionAtUnscaled)
+            {
+                enemyReactionPending = false;
+
+                // 1) 先冻帧：此刻敌人还停在攻击姿势上，冻的就是那一刀
+                HitStop(pendingStopSeconds);
+
+                // 2) 伤害、特效、震屏立刻结算（只是受击动画要等冻帧结束）
+                DamageEnemy(pendingEnemyDamage, pendingEnemyCrit, pendingEnemyDir, false);
+
+                // 3) 敌人收招进位（僵直 / 恢复）
+                State = pendingEnemyStagger > 0 ? EnemyState.Stagger : EnemyState.Recover;
+                staggerMs = pendingEnemyStagger;
+                StateT = 0f;
+                Answered = false;
+                if (enemyRig != null) enemyRig.OnParried(pendingEnemyStagger);
+
+                // 4) 冻帧结束后再播受击动画
+                pendingEnemyHitAnim = true;
+                pendingEnemyHitAnimAtUnscaled = hitstopEndUnscaled;
+                pendingHitAnimCrit = pendingEnemyCrit;
+                pendingHitAnimDir = pendingEnemyDir;
+
+                // 冻帧/结算这一刻再把这一刀的状态刷新一遍
+                frozen = Time.unscaledTime < hitstopEndUnscaled;
+            }
+
+            // ---- 冻帧结束：这才播敌人受击 ----
+            if (pendingEnemyHitAnim && Time.unscaledTime >= pendingEnemyHitAnimAtUnscaled)
+            {
+                pendingEnemyHitAnim = false;
+                if (enemyRig != null) enemyRig.OnHit(pendingHitAnimCrit, pendingHitAnimDir);
+                if (fx != null) fx.EnemyHit(pendingHitAnimCrit);
+                if (audio != null) audio.PlayEnemyHit(pendingHitAnimCrit);
+            }
 
             if (frozen)
             {
@@ -222,6 +280,21 @@ namespace Duel
         }
 
         /// <summary>
+        /// 延迟敌人的受击反应：先让它把攻击动画继续播 delaySeconds，
+        /// 到点后冻帧（冻在攻击姿势上），冻帧结束才播受击动画。
+        /// </summary>
+        void ScheduleEnemyReaction(int damage, bool crit, char dir, int stagger, float delaySeconds, float stopSeconds)
+        {
+            enemyReactionPending = true;
+            enemyReactionAtUnscaled = Time.unscaledTime + Mathf.Max(0f, delaySeconds);
+            pendingEnemyDamage = damage;
+            pendingEnemyCrit = crit;
+            pendingEnemyDir = dir;
+            pendingEnemyStagger = stagger;
+            pendingStopSeconds = stopSeconds;
+        }
+
+        /// <summary>
         /// 按实际伤害选档（制作人 2026-12-06 定）：
         ///   伤害 ≤ 8   → 150ms（含 0 伤害的普通格挡/对拼平手）
         ///   9 ~ 19      → 175ms
@@ -264,6 +337,9 @@ namespace Duel
 
                     if (StateT >= WindupMs)
                     {
+                        // 敌人的受击反应还在延迟中：先让它把这一刀播完，别提前结算
+                        if (enemyReactionPending) break;
+
                         if (dodgedThisWindup)
                         {
                             // 玩家闪避成功：不结算伤害，让敌人把攻击动作播完再收招
@@ -351,6 +427,9 @@ namespace Duel
                 Banner("硬直");
                 return;
             }
+
+            // 敌人的受击反应还在延迟中（这一刀还没落地），先不吃新牌
+            if (enemyReactionPending) return;
 
             CardDef card = CurrentCard;
             if (card == null) return;
@@ -509,65 +588,9 @@ namespace Duel
                 if (audio != null) audio.PlayDeflect();
             }
 
-            State = stagger > 0 ? EnemyState.Stagger : EnemyState.Recover;
-            staggerMs = stagger;
-            StateT = 0f;
-            Answered = false;
-
-            // 先让敌人归位/进僵直，再结算伤害——
-            // 否则 OnParried 里的归位会把刚播出来的受击动画打断。
-            if (enemyRig != null) enemyRig.OnParried(stagger);
-
-            if (kind == "clash")
-            {
-                if (clashDiff >= 0)
-                {
-                    // 平手也播受击（伤害为 0），压制则额外吃差额
-                    DamageEnemy(clashDiff, true, dir);
-                }
-                else
-                {
-                    // 被压制：玩家吃差额，敌人不受击
-                    HurtPlayer(-clashDiff, dir);
-                }
-            }
-            else if (kind == "trade")
-            {
-                DamageEnemy(card.Damage, true, dir);
-                HurtPlayer(DuelData.EnemyPower, dir);
-            }
-            else if (kind == "guard")
-            {
-                if (DuelData.EnemyPower <= card.Damage)
-                {
-                    // 完美格挡：敌人受击（伤害 0），玩家不掉血
-                    DamageEnemy(0, true, dir);
-                    // 防住了：播格挡受击反应（被砍在刀上，身体一震）
-                    if (armsRig != null) armsRig.PlayGuardImpact(dir);
-                }
-                else if (guardBlocked < 0)
-                {
-                    // 破防：玩家吃超出 2 倍防御的部分，并硬直 → 播普通受击
-                    HurtPlayer(-guardBlocked, dir);
-                }
-                else
-                {
-                    // 普通格挡：挡住了但不完美——玩家不掉血，但敌人会受击（伤害 0），
-                    // 不再把这刀砍完（制作人 2026-12-06 指定）
-                    DamageEnemy(0, true, dir);
-                    if (armsRig != null) armsRig.PlayGuardImpact(dir);
-                }
-            }
-
-            WhiteFlash = Mathf.Max(WhiteFlash, 0.16f);
-            ShakeAmount = Mathf.Max(ShakeAmount, 9f);
-
-            // 顿帧（hit stop）时长（制作人 2026-12-06 定）：
-            //   完美格挡：固定 175ms（压制得最干净，砸得最实）
-            //   普通格挡：0 伤害 → 150ms
-            //   破防：按玩家实际掉血分档
-            //   对拼：|clashDiff|（平手 = 0 → 150ms）
-            //   换伤：玩家吃敌人攻击力 → 按该值分档
+            // ---- 顿帧（hit stop）时长（制作人 2026-12-06 定）----
+            //   完美格挡：固定 175ms / 普通格挡：150ms / 破防：按掉血分档
+            //   对拼：|clashDiff| / 换伤：敌人攻击力
             float stopSeconds;
             if (kind == "guard")
             {
@@ -579,9 +602,47 @@ namespace Duel
             else if (kind == "trade") stopSeconds = HitStopSecondsForDamage(DuelData.EnemyPower);
             else stopSeconds = HitStopSecondsForDamage(0f);
 
-            // 主角在主动攻击（对拼/换伤）→ 只冻敌人；格挡/挨打 → 双方都冻
-            if (kind == "clash" || kind == "trade") HitStopEnemy(stopSeconds);
-            else HitStop(stopSeconds);
+            WhiteFlash = Mathf.Max(WhiteFlash, 0.16f);
+            ShakeAmount = Mathf.Max(ShakeAmount, 9f);
+
+            // ---- 这一刀会不会打到敌人（决定走"延迟反应"还是立即反应）----
+            bool enemyWillBeHit = (kind == "guard" && guardBlocked >= 0)
+                               || (kind == "clash" && clashDiff >= 0)
+                               || (kind == "trade");
+
+            if (enemyWillBeHit)
+            {
+                // ★ 延迟敌人反应（制作人 2026-12-06 定）：
+                //   敌人先继续把攻击动画播一段（最多 maxEnemyReactionDelayMs），
+                //   到"刀锋接触"的时刻才冻帧 —— 冻在攻击姿势上，冻帧结束才播受击动画。
+                int enemyDmg = 0;
+                if (kind == "clash") enemyDmg = clashDiff;
+                else if (kind == "trade") enemyDmg = card.Damage;
+
+                float delay = Mathf.Min(remaining / 1000f, Mathf.Max(0f, maxEnemyReactionDelayMs) / 1000f);
+
+                // 玩家侧反应立刻播（防御受击 / 换伤挨打）
+                if (kind == "guard" && armsRig != null) armsRig.PlayGuardImpact(dir);
+                if (kind == "trade") HurtPlayer(DuelData.EnemyPower, dir);
+
+                ScheduleEnemyReaction(enemyDmg, true, dir, stagger, delay, stopSeconds);
+            }
+            else
+            {
+                // 立即路径：破防 / 对拼被压制 —— 敌人不受击，当场收招
+                if (kind == "clash" && clashDiff < 0) HurtPlayer(-clashDiff, dir);
+                else if (kind == "guard" && guardBlocked < 0) HurtPlayer(-guardBlocked, dir);
+
+                State = stagger > 0 ? EnemyState.Stagger : EnemyState.Recover;
+                staggerMs = stagger;
+                StateT = 0f;
+                Answered = false;
+                if (enemyRig != null) enemyRig.OnParried(stagger);
+
+                // 主角在主动攻击（对拼/换伤）→ 只冻敌人；格挡/挨打 → 双方都冻
+                if (kind == "clash" || kind == "trade") HitStopEnemy(stopSeconds);
+                else HitStop(stopSeconds);
+            }
 
             if (stagger > StatsBestStagger) StatsBestStagger = stagger;
             if (stagger > 0) Banner("僵直 " + stagger + "ms");
@@ -622,16 +683,17 @@ namespace Duel
             }
         }
 
-        void DamageEnemy(int dmg, bool crit, char dir)
+        void DamageEnemy(int dmg, bool crit, char dir, bool playHitAnim = true)
         {
             if (Phase != RunPhase.Fight) return;
 
             EnemyHp = Mathf.Max(0, EnemyHp - dmg);
             StatsDealt += dmg;
             ShakeAmount = Mathf.Max(ShakeAmount, crit ? 11f : 7f);
-            if (enemyRig != null) enemyRig.OnHit(crit, dir);
-            if (fx != null) fx.EnemyHit(crit);
-            if (audio != null) audio.PlayEnemyHit(crit);
+            // 受击动画可以延后播（延迟敌人反应时，等冻帧结束再播）
+            if (playHitAnim && enemyRig != null) enemyRig.OnHit(crit, dir);
+            if (playHitAnim && fx != null) fx.EnemyHit(crit);
+            if (playHitAnim && audio != null) audio.PlayEnemyHit(crit);
 
             if (EnemyHp <= 0)
             {
@@ -666,6 +728,9 @@ namespace Duel
             stunUntilGameMs = -1f;
             hitstopEndUnscaled = -1f;
             hitStopActive = false;
+            // 清掉延迟中的敌人反应，避免跨局残留
+            enemyReactionPending = false;
+            pendingEnemyHitAnim = false;
             Time.timeScale = 1f;   // 重开时确保时间没被顿帧（hit stop）卡住
             hitAtGameMs = 0f;
             GameScale = 1f;
