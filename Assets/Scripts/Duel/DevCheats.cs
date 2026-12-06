@@ -20,11 +20,6 @@ namespace Duel
         public static float PlayerModelYaw;
         /// <summary>镜头俯仰微调（度），正数 = 抬头</summary>
         public static float CameraPitch;
-        /// <summary>
-        /// 顿帧预设档位（调试用）：0 = 按伤害自动分档；1/2/3 = 全局用 150/175/200ms。
-        /// 面板里三个按钮互斥，再点一下选中的那个 = 回到自动分档。
-        /// </summary>
-        public static int HitStopPreset;
 
         [Tooltip("俯仰调节的按键：上=抬头，下=低头")]
         public KeyCode pitchUpKey = KeyCode.PageUp;
@@ -54,8 +49,6 @@ namespace Duel
 
         Vector2 scroll;
 
-        DuelGame game;
-
         void Awake()
         {
             // 出包/重进 Play 时恢复默认，避免上次的开关残留
@@ -66,12 +59,6 @@ namespace Duel
             EnemyCamera = false;
             PlayerModelYaw = 0f;
             CameraPitch = 0f;
-            HitStopPreset = 0;
-        }
-
-        void Start()
-        {
-            game = FindObjectOfType<DuelGame>();
         }
 
         void Update()
@@ -102,27 +89,6 @@ namespace Duel
             EnemyAlwaysDodge = GUILayout.Toggle(EnemyAlwaysDodge, " 敌人 100% 闪避（发呆窗口）");
             ThirdPersonCamera = GUILayout.Toggle(ThirdPersonCamera, " 第三人称俯视（看主角动画）");
             EnemyCamera = GUILayout.Toggle(EnemyCamera, " 敌人视角（从敌人看主角）");
-
-            // ---------------- 顿帧 ----------------
-            if (game == null) game = FindObjectOfType<DuelGame>();
-            if (game != null)
-            {
-                GUILayout.Space(6);
-                GUILayout.Label("—— 判定顿帧 ——");
-                game.enableHitStop = GUILayout.Toggle(game.enableHitStop, " 启用顿帧（只停角色动画）");
-
-                GUILayout.Label("档位（单选；再点一下 = 按伤害自动分档）：");
-                GUILayout.BeginHorizontal();
-                int sel = HitStopPreset;
-                if (GUILayout.Toggle(sel == 1, "150ms")) HitStopPreset = (sel == 1) ? 0 : 1;
-                if (GUILayout.Toggle(sel == 2, "175ms")) HitStopPreset = (sel == 2) ? 0 : 2;
-                if (GUILayout.Toggle(sel == 3, "200ms")) HitStopPreset = (sel == 3) ? 0 : 3;
-                GUILayout.EndHorizontal();
-
-                GUILayout.Label("当前模式：" + (HitStopPreset == 0
-                    ? "自动（≤8→150 / 9~19→175 / ≥20→200）"
-                    : "全局 " + (HitStopPreset == 1 ? 150 : HitStopPreset == 2 ? 175 : 200) + "ms"));
-            }
 
             // ---------------- 镜头俯仰 ----------------
             GUILayout.Space(6);

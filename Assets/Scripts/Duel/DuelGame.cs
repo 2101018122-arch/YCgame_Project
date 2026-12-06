@@ -24,8 +24,6 @@ namespace Duel
         public bool externalCameraControl;
 
         [Header("顿帧（hit stop）")]
-        [Tooltip("总开关：判定瞬间只把角色动画停一下。构建器会把它打开")]
-        public bool enableHitStop;
         [Tooltip("轻档：伤害 ≤ lowDamageCap 用这个（毫秒）")]
         public float hitStopLightMs = 150f;
         [Tooltip("中档：伤害在中间段用这个（毫秒）")]
@@ -177,7 +175,7 @@ namespace Duel
         /// </summary>
         void HitStop(float seconds)
         {
-            if (!enableHitStop || seconds <= 0f) return;
+            if (seconds <= 0f) return;
 
             if (!hitStopActive)
             {
@@ -202,35 +200,18 @@ namespace Duel
         ///   伤害 ≤ 8   → 150ms（含 0 伤害的普通格挡/对拼平手）
         ///   9 ~ 19      → 175ms
         ///   ≥ 20        → 200ms
-        /// 面板里选了预设档位时，预设优先（用于快速试手感）。
         /// </summary>
         float HitStopSecondsForDamage(float damage)
         {
-            float preset = PresetHitStopSeconds();
-            if (preset > 0f) return preset;
-
             if (damage <= lowDamageCap) return hitStopLightMs / 1000f;
             if (damage >= highDamageMin) return hitStopHeavyMs / 1000f;
             return hitStopMediumMs / 1000f;
         }
 
-        /// <summary>固定档位（不看伤害），但仍尊重面板预设。用于完美格挡这类"指定时长"的判定。</summary>
+        /// <summary>固定档位（不看伤害）。用于完美格挡这类"指定时长"的判定。</summary>
         float HitStopSecondsFixed(float milliseconds)
         {
-            float preset = PresetHitStopSeconds();
-            return preset > 0f ? preset : milliseconds / 1000f;
-        }
-
-        /// <summary>面板选了预设档位就返回对应秒数，否则返回 -1 表示"按规则自己算"。</summary>
-        float PresetHitStopSeconds()
-        {
-            switch (DevCheats.HitStopPreset)
-            {
-                case 1: return hitStopLightMs / 1000f;
-                case 2: return hitStopMediumMs / 1000f;
-                case 3: return hitStopHeavyMs / 1000f;
-            }
-            return -1f;
+            return milliseconds / 1000f;
         }
 
         float TargetScale()

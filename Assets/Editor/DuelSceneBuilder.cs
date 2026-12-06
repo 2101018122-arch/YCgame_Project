@@ -107,9 +107,7 @@ namespace Duel.EditorTools
                 headCamera.game = game;
                 game.headCamera = headCamera;
                 game.externalCameraControl = true;
-                // 顿帧（hit stop）：判定瞬间只冻角色动画，不冻游戏逻辑
-                game.enableHitStop = true;
-                // 分档数值用组件默认：150 / 175 / 200ms（按伤害 ≤8 / 9~19 / ≥20 自动选档）
+                // 顿帧（hit stop）分档数值用组件默认：150 / 175 / 200ms（按伤害 ≤8 / 9~19 / ≥20 自动选档）
             }
 
             EditorSceneManager.MarkSceneDirty(scene);
