@@ -1386,41 +1386,19 @@ namespace Duel.EditorTools
         /// <summary>
         /// 判断某条肌肉曲线要不要剔除。
         ///
-        /// 制作人要求（2026-12-05）：
-        ///   主角手里绑着长剑，**手腕和手指的关节不能参与动画**，否则剑会跟着变形。
-        ///   所以这里把腕部 + 手指 + 眼睛 + 下巴的曲线全部丢掉，
-        ///   这些骨骼保持绑定姿势，剑只跟着前臂走。
+        /// 历史：旧模型（女剑士）把剑焊在同一块蒙皮网格里，手腕/手指一动剑就变形，
+        ///       所以当时把「小臂→指尖」整条链 + 面部全部屏蔽掉。
+        ///
+        /// 现在（2026-12-06 换男圣骑士）：剑是**独立网格**，右剑绑在 Sword_joint、
+        ///       左剑是刚体网格绑在 LeftSword_joint，都只跟手骨刚性变换、不会变形。
+        ///       所以手/小臂/手指的曲线**全部放行**，只剔掉面部（眼睛/下巴）——
+        ///       这些曲线在 Humanoid 重定向里没有意义，留着反而可能让脸抽动。
         /// </summary>
         static bool IsHandOrFaceMuscle(string propertyName)
         {
             if (string.IsNullOrEmpty(propertyName)) return false;
 
-            // ★ 制作人要求：**小臂到指尖整条链全部屏蔽**（2026-12-05）
-            //   手指不弯 → 手保持绑定姿势；小臂不弯不扭 → 剑绝不会变形。
-            //   代价：肘部不再弯曲，挥砍靠肩部带动。
-
-            // 手指（5 根 × 3 节 × 张合）
-            if (propertyName.Contains("Hand.Index")
-                || propertyName.Contains("Hand.Middle")
-                || propertyName.Contains("Hand.Ring")
-                || propertyName.Contains("Hand.Little")
-                || propertyName.Contains("Hand.Thumb")) return true;
-
-            // 手腕
-            if (propertyName == "Left Hand Down-Up" || propertyName == "Left Hand In-Out") return true;
-            if (propertyName == "Right Hand Down-Up" || propertyName == "Right Hand In-Out") return true;
-
-            // ★ 前臂"扭转"和"伸缩"也必须剔除：
-            //   某些动作（女战士左砍）前臂扭转能到 2.49，手和剑会被拧变形；
-            //   伸缩会改变前臂长度，直接把手的网格拉长。
-            if (propertyName.Contains("Forearm Twist")) return true;
-            if (propertyName.Contains("Forearm Stretch")) return true;
-
-            // 手腕的位移/旋转曲线（有些片源会带）
-            if (propertyName.StartsWith("LeftHandQ") || propertyName.StartsWith("LeftHandT")) return true;
-            if (propertyName.StartsWith("RightHandQ") || propertyName.StartsWith("RightHandT")) return true;
-
-            // 面部
+            // 面部：眼睛、下巴（Humanoid 的 Head/Eye/Jaw 肌肉）
             if (propertyName.Contains("Eye") || propertyName.Contains("Jaw")) return true;
 
             return false;
