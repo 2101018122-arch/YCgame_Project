@@ -577,6 +577,13 @@ namespace Duel
                 SampleMoveCurve(stateRootMoveY, idx, t),
                 SampleMoveCurve(stateRootMoveZ, idx, t));
 
+            // ★ 抵消模型朝向修正（baseYaw）带来的旋转。
+            //   模型为了"视觉朝向正确"整体转了 baseYaw（本工程 45°），
+            //   而片段里的根位移是模型原始空间的——直接写进父空间会让位移方向跟着偏 baseYaw。
+            //   这里先转回来，位移才会沿角色"视觉上的正左右"走。
+            if (Mathf.Abs(baseYaw) > 0.01f)
+                offset = Quaternion.Euler(0f, -baseYaw, 0f) * offset;
+
             body.localPosition = bodyHomeLocalPosition + offset;
         }
 
