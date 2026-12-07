@@ -405,8 +405,6 @@ namespace Duel.EditorTools
             // FBX 里内嵌了 diffuse / normal / specular 三张贴图，但导入时没生成材质。
             // 打开「导入材质」，Unity 会自动提取贴图并建材质。
             EnsureTexturedImport("Assets/Models/Anims/Enemy1_Placeholder_Idle.fbx");
-            EnsureTexturedImport("Assets/Models/Anims/SlashLeft.fbx");
-            EnsureTexturedImport("Assets/Models/Anims/SlashRight.fbx");
             EnsureTexturedImport("Assets/Models/Anims/Enemy1_Placeholder_HitL.fbx");
             EnsureTexturedImport("Assets/Models/Anims/Enemy1_Placeholder_HitR.fbx");
 
@@ -506,11 +504,7 @@ namespace Duel.EditorTools
             //   不做 RootQ 归一化（主角动作的俯仰基准 18.29° 保留）。
             AnimationClip idleClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_Idle.fbx", "EnemyIdle", true, false, true, false);
             AnimationClip slashClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_SlashL.fbx", "EnemySlashL", false, false, true, false);
-            if (slashClip == null) slashClip = LoadClip("Assets/Models/Anims/SlashLeft.fbx");
             AnimationClip slashRightClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_SlashR.fbx", "EnemySlashR", false, false, true, false);
-            if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRight360B.fbx");
-            if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRight360.fbx");
-            if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRightC.fbx");
             AnimationClip hitRightClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_HitR.fbx", "EnemyHitR", false, false, true, false);
             AnimationClip hitLeftClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_HitL.fbx", "EnemyHitL", false, false, true, false);
             AnimationClip deathClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_Death.fbx", "EnemyDeath", false, false, true, false);
@@ -1029,9 +1023,7 @@ namespace Duel.EditorTools
             // ★ 左右攻击：用 Blender 修正过初始角度的 FBX（基准朝向已归零）。
             //   原文件本身开场就偏 ±50.4°（Hips 世界 Z 角），是"只有右攻击正常"的根源。
             AnimationClip slashLClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_SlashL.fbx", "PlayerSlashL");
-            if (slashLClip == null) slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Spin.fbx", "PlayerSlashL_Spin");
             AnimationClip slashRClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_SlashR.fbx", "PlayerSlashR");
-            if (slashRClip == null) slashRClip = FilteredClip("Assets/Models/Anims/WarriorSlashR_Spin.fbx", "PlayerSlashR_Spin");
             AnimationClip guardLClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_GuardL.fbx", "PlayerGuardL");
             AnimationClip guardRClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_GuardR.fbx", "PlayerGuardR");
             // ★ 防御受击：同样关闭根旋转（和连击/三连一致）
