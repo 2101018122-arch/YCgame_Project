@@ -689,9 +689,10 @@ namespace Duel
             if (modelAnimator == null || string.IsNullOrEmpty(currentModelState)) return 0f;
             var info = modelAnimator.GetCurrentAnimatorStateInfo(attackLayer);
             float length = Mathf.Max(0.01f, GetClipLength(currentModelState));
-            float t = info.normalizedTime;
-            // 循环片段 normalizedTime 会累加，取小数部分
-            t = t - Mathf.Floor(t);
+
+            // ★ 夹到 [0,1]：死亡是 ClampForever，播完后 normalizedTime 会 >1；
+            //   若取小数部分会"绕回开头"，让已经倒地的敌人瞬移回原点。
+            float t = Mathf.Clamp01(info.normalizedTime);
             return t * length;
         }
 

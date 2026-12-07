@@ -542,16 +542,16 @@ namespace Duel.EditorTools
             rig.stateRootMoveY = BuildRootMoveCurves(enemyClips, "RootT.y");
             rig.stateRootMoveZ = BuildRootMoveCurves(enemyClips, "RootT.z");
 
-            // ★ 死亡不重放位移曲线（制作人 2026-12-07 明确"不要死在远处"）：
-            //   Death 片段根部前后位移约 -1.5m，重放会让敌人滑出去，
-            //   而曲线首尾归零又会在结尾把它"瞬移"回原点，两头都不对。
-            //   所以死亡只保留转身，原地倒地。
-            for (int i = 0; i < rig.stateNames.Length; i++)
+            // ★ 死亡：保留完整位移与转身（制作人 2026-12-07 定，"死在远处"没问题了）。
+            //   但死亡片段**末帧不能归零**——否则倒地后会被拉回原点瞬移。
+            //   所以这里用 closeLoop=false 重烘一遍，让尸体停在被推出去的位置。
+            int deathIdx = System.Array.IndexOf(rig.stateNames, "Death");
+            if (deathIdx >= 0 && deathClip != null)
             {
-                if (rig.stateNames[i] != "Death") continue;
-                if (rig.stateRootMoveX != null && i < rig.stateRootMoveX.Length) rig.stateRootMoveX[i] = null;
-                if (rig.stateRootMoveY != null && i < rig.stateRootMoveY.Length) rig.stateRootMoveY[i] = null;
-                if (rig.stateRootMoveZ != null && i < rig.stateRootMoveZ.Length) rig.stateRootMoveZ[i] = null;
+                rig.stateRootYaw[deathIdx] = BuildRootYawCurve(deathClip, false);
+                rig.stateRootMoveX[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.x", false);
+                rig.stateRootMoveY[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.y", false);
+                rig.stateRootMoveZ[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.z", false);
             }
 
             LogEnemyBakedCurves(rig);
@@ -1528,7 +1528,7 @@ namespace Duel.EditorTools
         ///       用这条曲线在运行时单独把转身补回去（只转不位移、绝对角度不累积）。
         /// 没有 RootQ 曲线的片段返回 null。
         /// </summary>
-        static AnimationCurve BuildRootYawCurve(AnimationClip clip)
+        static AnimationCurve BuildRootYawCurve(AnimationClip clip, bool closeLoop = true)
         {
             if (clip == null) return null;
 
@@ -1553,7 +1553,8 @@ namespace Duel.EditorTools
                 float t = clip.length * i / frames;
                 Quaternion q = new Quaternion(cx.Evaluate(t), cy.Evaluate(t), cz.Evaluate(t), cw.Evaluate(t));
                 float yaw = Mathf.DeltaAngle(baseYaw, q.eulerAngles.y);
-                if (i == 0 || i == frames) yaw = 0f;   // 首尾归零：绝不残留
+                if (i == 0) yaw = 0f;                      // 首帧归零：从基准朝向起步
+                if (i == frames && closeLoop) yaw = 0f;     // 末帧归零：闭合动作不残留（死亡不闭合）
                 keys[i] = new Keyframe(t, yaw);
             }
             return new AnimationCurve(keys);
@@ -1563,7 +1564,7 @@ namespace Duel.EditorTools
         /// 把片段的根位移（RootT.x/y/z）烘焙成"位移偏移曲线"（米，相对第一帧，首尾为 0）。
         /// 关掉根运动后这段位移会丢，用它还原"踏步/后退/倒地滑移"，且保证不漂移。
         /// </summary>
-        static AnimationCurve BuildRootMoveCurve(AnimationClip clip, string axisProperty)
+        static AnimationCurve BuildRootMoveCurve(AnimationClip clip, string axisProperty, bool closeLoop = true)
         {
             if (clip == null) return null;
 
@@ -1581,7 +1582,8 @@ namespace Duel.EditorTools
             {
                 float t = clip.length * i / frames;
                 float v = src.Evaluate(t) - baseValue;
-                if (i == 0 || i == frames) v = 0f;   // 首尾归零：绝不残留
+                if (i == 0) v = 0f;                        // 首帧归零：从原位起步
+                if (i == frames && closeLoop) v = 0f;      // 末帧归零：闭合动作不残留（死亡不闭合）
                 keys[i] = new Keyframe(t, v);
             }
             return new AnimationCurve(keys);
