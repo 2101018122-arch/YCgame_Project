@@ -902,10 +902,11 @@ namespace Duel.EditorTools
             // 剑是独立蒙皮网格、绑在 Sword_joint 上，不会再被手臂动画拉弯，
             // 所以不再需要给旧模型做的"手部刚体化"。
 
-            // 刀光残影：制作人 2026-12-06 要求先关掉，这里不再生成 TrailRenderer
-            //（代码保留在 BuildSwordTrails 里，把下面这行改回 true 就能恢复）
-            const bool enableSwordTrails = false;
-            if (enableSwordTrails) BuildSwordTrails(instance);
+            // 刀光：改用「六模块网格刀光」（Assets/Scripts/VFX/刀光拖尾）。
+            //   · 旧的 TrailRenderer 方案（BuildSwordTrails）保留但不再调用
+            //   · 新方案刀身点自动生成：只要给每条刀光「刀根 + 刀尖」两个点
+            const bool enableMeshSwordTrails = true;
+            if (enableMeshSwordTrails) BuildMeshSwordTrails(instance, playerRoot);
 
             // ★ 主角目前只有待机动画（女战士待机.fbx，11.25s）。
             //   Animator 挂在模型上、关掉根运动：动画不会推动角色位移，
@@ -966,6 +967,10 @@ namespace Duel.EditorTools
 
             PlayerAnimRig rig = item_AddAnimRig(playerRoot.gameObject);
             rig.animator = animator;
+
+            // 刀光驱动：在这一步把 rig 补上（刀光是在更早的步骤创建的，那时还没有 rig）
+            var trailDriver = playerRoot.GetComponent<刀光驱动>();
+            if (trailDriver != null) trailDriver.rig = rig;
             rig.modelRoot = yawNode.transform;                 // 朝向修正作用在 wrapper 上
             rig.baseYaw = 45f;                                // 构建器给模型设的基准朝向
             rig.bodyHomeLocalPosition = instance.transform.localPosition;   // 模型原位（出招前归位用）
@@ -1042,12 +1047,14 @@ namespace Duel.EditorTools
                 BuildRootYawCurve(tripleRClip)
             };
 
-            // 刀光残影：挂在 Player 上，它自己找子节点里的两条 TrailRenderer
-            SwordTrail trail = playerRoot.GetComponent<SwordTrail>();
-            if (trail == null) trail = playerRoot.gameObject.AddComponent<SwordTrail>();
-            trail.rig = rig;
-            rig.swordTrail = trail;
-            trail.enabled = true;
+            // 刀光：旧 TrailRenderer 方案（SwordTrail）已停用，改用下面的网格刀光。
+            //   这里保留一个引用，方便以后对比；不再启用组件。
+            SwordTrail legacyTrail = playerRoot.GetComponent<SwordTrail>();
+            if (legacyTrail != null) legacyTrail.enabled = false;
+
+            // 网格刀光驱动：把 rig 接上（刀光在更早步骤创建，那时还没有 rig）
+            var meshTrailDriver = playerRoot.GetComponent<刀光驱动>();
+            if (meshTrailDriver != null) meshTrailDriver.rig = rig;
         }
 
         /// <summary>
@@ -2067,9 +2074,79 @@ namespace Duel.EditorTools
             return bestLocal;
         }
 
-        static void AddTrailObject(Transform parent, string name, Vector3 localPosition, Material material)
+        /// <summary>
+        /// 用「六模块网格刀光」给主角双剑挂刀光（Assets/Scripts/VFX/刀光拖尾）。
+        ///
+        /// 关键点：刀身点不需要手动摆——每条刀光只给「刀根(剑柄骨骼)」和「刀尖(空物体)」，
+        /// 组件每帧自己等分出 bladeSegments 个采样点。以后换武器只改这两个点。
+        /// </summary>
+        static void BuildMeshSwordTrails(GameObject instance, Transform playerRoot)
         {
-            var go = new GameObject(name);
+            Material trailMat = EnsureTrailMaterial();
+            if (trailMat == null) return;
+
+            var gradient = 刀光拖尾.拖尾颜色.CreateBladeGradient(new Color(1f, 0.62f, 0.18f, 1f));
+
+            var trails = new System.Collections.Generic.List<刀光拖尾.刀光拖尾>();
+
+            // ---- 右手剑：绑在 Sword_joint 骨骼上，剑尖用网格分析算出来 ----
+            Transform swordJoint = FindBone(instance.transform, "Sword_joint");
+            if (swordJoint != null)
+            {
+                Vector3 tipLocal = FindFarthestVertexOfBone(instance, swordJoint);
+                if (tipLocal.sqrMagnitude > 0.0001f)
+                {
+                    var rootR = new GameObject("BladeRoot_R").transform;
+                    rootR.SetParent(swordJoint, false);
+
+                    var tipR = new GameObject("BladeTip_R").transform;
+                    tipR.SetParent(swordJoint, false);
+                    tipR.localPosition = tipLocal;
+
+                    var trailR = 刀光拖尾.刀光工厂.创建(
+                        swordJoint.gameObject, rootR, tipR, trailMat, 5, gradient, "刀光_右手");
+                    if (trailR != null) trails.Add(trailR);
+
+                    // ---- 左手剑（AddLeftSword 生成的网格，顶点烘焙在右手空间）----
+                    Transform leftSword = null;
+                    foreach (Transform t in instance.GetComponentsInChildren<Transform>(true))
+                        if (t.name == "LeftSword") { leftSword = t; break; }
+
+                    if (leftSword != null)
+                    {
+                        var rootL = new GameObject("BladeRoot_L").transform;
+                        rootL.SetParent(leftSword, false);
+
+                        var tipL = new GameObject("BladeTip_L").transform;
+                        tipL.SetParent(leftSword, false);
+                        tipL.localPosition = tipLocal;
+
+                        var trailL = 刀光拖尾.刀光工厂.创建(
+                            leftSword.gameObject, rootL, tipL, trailMat, 5, gradient, "刀光_左手");
+                        if (trailL != null) trails.Add(trailL);
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning("[DuelSceneBuilder] 找到 Sword_joint 但没算到剑尖，跳过网格刀光");
+                }
+            }
+            else
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 没找到 Sword_joint，跳过网格刀光");
+            }
+
+            // ---- 驱动组件 ----
+            var driver = playerRoot.GetComponent<刀光驱动>();
+            if (driver == null) driver = playerRoot.gameObject.AddComponent<刀光驱动>();
+            driver.rig = playerRoot.GetComponent<PlayerAnimRig>();
+            driver.trails = trails.ToArray();
+
+            Debug.Log("[DuelSceneBuilder] 网格刀光已挂载：共 " + trails.Count + " 条（刀身点自动生成，每条 5 段）");
+        }
+
+        static void AddTrailObject(Transform parent, string name, Vector3 localPosition, Material material)
+        {            var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.localPosition = localPosition;
             go.transform.localRotation = Quaternion.identity;

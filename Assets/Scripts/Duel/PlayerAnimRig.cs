@@ -130,6 +130,9 @@ namespace Duel
         [Tooltip("刀光残影（出牌时通知它，用来计算连打速度）")]
         public SwordTrail swordTrail;
 
+        [Tooltip("网格刀光驱动（同样吃连打节奏）")]
+        public 刀光驱动 meshTrail;
+
         /// <summary>当前是否在播受击。</summary>
         bool IsHitState()
         {
@@ -212,6 +215,10 @@ namespace Duel
             // 通知残影系统"又出牌了"：连打越快，刀光残留越久
             if (swordTrail == null) swordTrail = GetComponentInChildren<SwordTrail>(true);
             if (swordTrail != null) swordTrail.NotifyCardPlayed();
+
+            // 新的网格刀光系统同样吃"连打节奏"
+            if (meshTrail == null) meshTrail = GetComponentInChildren<刀光驱动>(true);
+            if (meshTrail != null) meshTrail.NotifyCardPlayed();
         }
 
         /// <summary>
