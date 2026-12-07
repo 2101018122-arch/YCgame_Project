@@ -996,8 +996,8 @@ namespace Duel.EditorTools
             AnimationClip guardLClip = FilteredClip("Assets/Models/Anims/WarriorGuardL_Fencer_fixed.fbx", "PlayerGuardL");
             AnimationClip guardRClip = FilteredClip("Assets/Models/Anims/WarriorGuardR_Fencer_fixed.fbx", "PlayerGuardR");
             // ★ 防御受击：同样关闭根旋转（和连击/三连一致）
-            AnimationClip guardHitLClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitL_Fencer_fixed.fbx", "PlayerGuardHitL", false, false, false);
-            AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitR_Fencer_fixed.fbx", "PlayerGuardHitR", false, false, false);
+            AnimationClip guardHitLClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitL_Fencer_fixed.fbx", "PlayerGuardHitL", false, false, true);
+            AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitR_Fencer_fixed.fbx", "PlayerGuardHitR", false, false, true);
             AnimationClip deathClip = FilteredClip("Assets/Models/Anims/WarriorDeath_Fencer_fixed.fbx", "PlayerDeath");
             // 闪避：制作人给的左右两段（各 1.433s）。保留根位移，让角色真的侧移闪开
             AnimationClip dodgeLClip = FilteredClip("Assets/Models/Anims/PlayerDodgeL_fixed.fbx", "PlayerDodgeL", false, false);
@@ -1011,10 +1011,13 @@ namespace Duel.EditorTools
             // ★ 连击/三连/防御受击：**关闭根旋转**（制作人 2026-12-07）。
             //   这是最初那版、旋转表现正常的状态：片段里不带 RootQ，
             //   角色只按动作摆姿势，不会自己转。根运动也全程关闭。
-            AnimationClip comboLClip = FilteredClip("Assets/Models/Anims/PaladinComboL_fixed.fbx", "PlayerComboL", false, false, false);
-            AnimationClip comboRClip = FilteredClip("Assets/Models/Anims/PaladinComboR_fixed.fbx", "PlayerComboR", false, false, false);
-            AnimationClip tripleLClip = FilteredClip("Assets/Models/Anims/PaladinTripleL_fixed.fbx", "PlayerTripleL", false, false, false);
-            AnimationClip tripleRClip = FilteredClip("Assets/Models/Anims/PaladinTripleR_fixed.fbx", "PlayerTripleR", false, false, false);
+            // ★ 连击/三连/防御受击：和单刀统一，保留根旋转（制作人 2026-12-07 确认）。
+            //   当初剥离是为了修"连段方向乱动"，但那是旧条件下的权宜之计；
+            //   现在 baseYaw=0、FBX 初始角已归零、角度烘焙已修，条件完全不同了。
+            AnimationClip comboLClip = FilteredClip("Assets/Models/Anims/PaladinComboL_fixed.fbx", "PlayerComboL", false, false, true);
+            AnimationClip comboRClip = FilteredClip("Assets/Models/Anims/PaladinComboR_fixed.fbx", "PlayerComboR", false, false, true);
+            AnimationClip tripleLClip = FilteredClip("Assets/Models/Anims/PaladinTripleL_fixed.fbx", "PlayerTripleL", false, false, true);
+            AnimationClip tripleRClip = FilteredClip("Assets/Models/Anims/PaladinTripleR_fixed.fbx", "PlayerTripleR", false, false, true);
 
             animator.avatar = LoadAvatar("Assets/Models/Character/MalePaladin.fbx");
             animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip,
@@ -1151,20 +1154,9 @@ namespace Duel.EditorTools
             Debug.Log("[DuelSceneBuilder] 主角根位移曲线：HitL=" + CurveRange(rig.stateRootMoveX[1]) +
                       "m  HitR=" + CurveRange(rig.stateRootMoveX[2]) + "m（X 轴）");
 
-            // ★ 连击 / 三连 / 防御受击：片段本身保留根旋转（和原文件一致），
-            //   但**不烘焙转身曲线**（制作人 2026-12-07）：
-            //   这几个动作原本就是"原地连段"，额外重放根旋转会让身体转得过头、和连段方向逻辑打架
-            //   （恢复 RootQ 之前的表现才是对的）。根运动已关，片段里的 RootQ 不会自己生效。
-            string[] noYawStates = { "ComboL", "ComboR", "TripleL", "TripleR", "GuardHitL", "GuardHitR" };
-            for (int i = 0; i < rig.stateNames.Length && i < rig.stateRootYaw.Length; i++)
-            {
-                for (int k = 0; k < noYawStates.Length; k++)
-                {
-                    if (rig.stateNames[i] != noYawStates[k]) continue;
-                    rig.stateRootYaw[i] = null;
-                    break;
-                }
-            }
+            // ★ 连击 / 三连 / 防御受击现在和单刀统一：保留根旋转 + 正常烘焙转身曲线。
+            //   （旧版这里会把它们的曲线置空，那是 baseYaw=45、FBX 角度歪的时期的权宜之计，
+            //     现在 FBX 已归零、baseYaw=0、角度烘焙已修，不再需要。）
 
             // 刀光：旧 TrailRenderer 方案（SwordTrail）已停用，改用下面的网格刀光。
             //   这里保留一个引用，方便以后对比；不再启用组件。
