@@ -925,7 +925,9 @@ namespace Duel.EditorTools
             //   而制作人定的 45° 基准朝向不会和根运动打架。
             GameObject yawNode = new GameObject("PlayerBodyYaw");
             yawNode.transform.SetParent(playerRoot, false);
-            yawNode.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
+            // 制作人 2026-12-07：主角朝向从 45° 改为 25°（即 -20° 试调）
+            const float playerBaseYaw = 25f;
+            yawNode.transform.localRotation = Quaternion.Euler(0f, playerBaseYaw, 0f);
 
             // 新模型是真实米制：身体高 1.724、脚底正好在 0
             const float targetHeight = 1.80f;                     // 目测比旧模型高一点更威武
@@ -1029,7 +1031,7 @@ namespace Duel.EditorTools
             var trailDriver = playerRoot.GetComponent<刀光驱动>();
             if (trailDriver != null) trailDriver.rig = rig;
             rig.modelRoot = yawNode.transform;                 // 朝向修正作用在 wrapper 上
-            rig.baseYaw = 45f;                                // 构建器给模型设的基准朝向
+            rig.baseYaw = 25f;                                // 构建器给模型设的基准朝向（原 45°）
             rig.bodyHomeLocalPosition = instance.transform.localPosition;   // 模型原位（出招前归位用）
             // 动作过渡淡入时长（每次构建都固化，避免场景里残留旧值）
             // ★ 根运动：放开（不钉原位）。位置有 maxDrift 限位兜底，不会被推出战场
