@@ -898,7 +898,11 @@ namespace Duel
 
             if (kind == "wrong")
             {
-                Answered = true;
+                // ★ 不设 Answered（制作人 2026-12-07 要求）：
+                //   反向防御只是白费一张牌（扣体力），但**不算"已经接过招"**——
+                //   敌人这一刀真正落地之前，玩家还能继续出牌补救。
+                //   之前这里设了 Answered，导致第一张牌方向错之后就再也吃不了牌，
+                //   第二张正确的防御牌打不出来。
                 StatsWrong++;
                 Banner("方向错");
                 AdvanceCard();
