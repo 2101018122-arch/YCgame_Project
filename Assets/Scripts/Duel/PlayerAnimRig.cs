@@ -659,7 +659,16 @@ namespace Duel
         public float GetCurrentStateTime()
         {
             if (animator == null || string.IsNullOrEmpty(currentState)) return 0f;
+
+            // ★ 必须校验 Animator 的实际状态和 currentState 是同一个。
+            //   原来这里直接拿 GetCurrentAnimatorStateInfo(0).normalizedTime 去乘 currentState 的片段长度，
+            //   一旦两者错位（例如 Update 里刚 CrossFade 到 Idle、currentState 已改但 Animator 还报旧状态，
+            //   或者反过来），算出来的时间就是两个不相干数值的乘积，
+            //   转身曲线会按这个错误时间取值 → 身体歪到一个莫名其妙的角度。
             AnimatorStateInfo info = animator.GetCurrentAnimatorStateInfo(0);
+            if (info.shortNameHash != Animator.StringToHash(currentState))
+                return 0f;   // 状态还没真正切过去：本帧按"动作起点"处理，不要拿别的片段进度
+
             float length = Mathf.Max(0.01f, GetClipLength(currentState));
             return Mathf.Clamp01(info.normalizedTime) * length;
         }
@@ -805,7 +814,15 @@ namespace Duel
             AnimationCurve rootYaw = GetRootYawCurve(currentState);
             if (rootYaw != null && rootYaw.length > 0)
             {
-                float yaw = rootYaw.Evaluate(GetCurrentStateTime());
+                // ★ 状态校验：currentState 和 Animator 实际播的不是同一个时，
+                //   说明切换刚发生还没生效（或已经回待机但字段没同步）。
+                //   这时不能拿"别的片段的进度"去查这条曲线，否则身体会歪到莫名其妙的角度。
+                //   直接按动作起点(0s)取曲线值，并且曲线首帧是 0，最终就停在 bodyBaseYaw 上。
+                AnimatorStateInfo cur = animator.GetCurrentAnimatorStateInfo(0);
+                bool stateMatches = cur.shortNameHash == Animator.StringToHash(currentState);
+                float t = stateMatches ? GetCurrentStateTime() : 0f;
+
+                float yaw = rootYaw.Evaluate(t);
                 // ★ 加上这个动作自带的基准朝向差（片段朝向 - 模型基准朝向）。
                 //   动作是从不同朝向导出的，右攻击刚好≈0 所以一直是对的；
                 //   左向动作差约 80°，不补就会明显歪。
