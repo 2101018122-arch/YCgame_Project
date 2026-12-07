@@ -987,10 +987,9 @@ namespace Duel.EditorTools
             if (slashRClip == null) slashRClip = FilteredClip("Assets/Models/Anims/WarriorSlashR_Spin.fbx", "PlayerSlashR_Spin");
             AnimationClip guardLClip = FilteredClip("Assets/Models/Anims/WarriorGuardL_Fencer.fbx", "PlayerGuardL");
             AnimationClip guardRClip = FilteredClip("Assets/Models/Anims/WarriorGuardR_Fencer.fbx", "PlayerGuardR");
-            // ★ 防御受击也保留根旋转（制作人 2026-12-07）：转身由 stateRootYaw 曲线重放，
-            //   根运动本身已关闭，不会累积，也不会再出现当初"方向乱动"的问题。
-            AnimationClip guardHitLClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitL_Fencer.fbx", "PlayerGuardHitL", false, false, true);
-            AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitR_Fencer.fbx", "PlayerGuardHitR", false, false, true);
+            // ★ 防御受击：同样关闭根旋转（和连击/三连一致）
+            AnimationClip guardHitLClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitL_Fencer.fbx", "PlayerGuardHitL", false, false, false);
+            AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitR_Fencer.fbx", "PlayerGuardHitR", false, false, false);
             AnimationClip deathClip = FilteredClip("Assets/Models/Anims/WarriorDeath_Fencer.fbx", "PlayerDeath");
             // 闪避：制作人给的左右两段（各 1.433s）。保留根位移，让角色真的侧移闪开
             AnimationClip dodgeLClip = FilteredClip("Assets/Models/Anims/PlayerDodgeL.fbx", "PlayerDodgeL", false, false);
@@ -1001,12 +1000,13 @@ namespace Duel.EditorTools
             //   挥砍的视觉转动仍由骨骼姿势（Hips）提供，正面始终对着敌人。
             // ★ 复现旧 bug 用：把下面四行的最后一个参数改成 true（= 保留根旋转）再重建场景，
             //   配合 PlayerAnimRig.fullyFree 就能看到当年"人物方向乱动、背对敌人"的表现。
-            // ★ 连击/三连保留根旋转（制作人 2026-12-07）：转身交给 stateRootYaw 曲线，
-            //   根运动已关，不会再像以前那样和连段方向逻辑打架。
-            AnimationClip comboLClip = FilteredClip("Assets/Models/Anims/PaladinComboL.fbx", "PlayerComboL", false, false, true);
-            AnimationClip comboRClip = FilteredClip("Assets/Models/Anims/PaladinComboR.fbx", "PlayerComboR", false, false, true);
-            AnimationClip tripleLClip = FilteredClip("Assets/Models/Anims/PaladinTripleL.fbx", "PlayerTripleL", false, false, true);
-            AnimationClip tripleRClip = FilteredClip("Assets/Models/Anims/PaladinTripleR.fbx", "PlayerTripleR", false, false, true);
+            // ★ 连击/三连/防御受击：**关闭根旋转**（制作人 2026-12-07）。
+            //   这是最初那版、旋转表现正常的状态：片段里不带 RootQ，
+            //   角色只按动作摆姿势，不会自己转。根运动也全程关闭。
+            AnimationClip comboLClip = FilteredClip("Assets/Models/Anims/PaladinComboL.fbx", "PlayerComboL", false, false, false);
+            AnimationClip comboRClip = FilteredClip("Assets/Models/Anims/PaladinComboR.fbx", "PlayerComboR", false, false, false);
+            AnimationClip tripleLClip = FilteredClip("Assets/Models/Anims/PaladinTripleL.fbx", "PlayerTripleL", false, false, false);
+            AnimationClip tripleRClip = FilteredClip("Assets/Models/Anims/PaladinTripleR.fbx", "PlayerTripleR", false, false, false);
 
             animator.avatar = LoadAvatar("Assets/Models/Character/MalePaladin.fbx");
             animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip,
