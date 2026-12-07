@@ -273,13 +273,13 @@ namespace Duel
             //   把朝向清零会让角色瞬间转头（表现就是"人物方向在乱动"）。
             //   改为记下接缝朝向，下一帧把跳变量补回去。
             MarkYawSeam();
-            // CrossFadeInFixedTime 的第 4 个参数 = 从目标片段的这一秒开始播。
-            // ★ 融合时间分两种：
-            //   · 同一片段内重接（三联→三联）→ 0.06s 短融合，几乎无感
-            //   · 跨片段切换（单刀→连砍 / 连砍→三联）→ 0.15s 长融合，
-            //     把两个不同动画的姿势差（实测 0.33~0.54m）摊平成过渡，而不是一帧跳过去
-            float blend = (currentState == state) ? 0.06f : crossClipBlend;
-            animator.CrossFadeInFixedTime(state, blend, 0, offset);
+            // ★ 2026-12-08 硬切（制作人要求）：第 1 刀判定完成后普通攻击应当立刻被打断，
+            //   不能用平滑过渡——融合期间单刀还在播、并和连砍的转身轨迹插值，会出现额外转动。
+            //   同一片段内重接（三联→三联）仍用 0.06s 短融合，几乎无感。
+            if (currentState == state)
+                animator.CrossFadeInFixedTime(state, 0.06f, 0, offset);
+            else
+                animator.Play(state, 0, offset);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, length - offset);
 
@@ -316,10 +316,15 @@ namespace Duel
 
             float length = Mathf.Max(0.1f, GetClipLength(state));
             float offset = Mathf.Clamp(startSeconds, 0f, Mathf.Max(0f, length - 0.05f));
-            // ★ 同 PlayCombo：不归零朝向，用接缝补偿抵消切换瞬间的转向；跨片段用长融合
+            // ★ 不归零朝向，用接缝补偿抵消切换瞬间的转向
             MarkYawSeam();
-            float blend = (currentState == state) ? 0.06f : crossClipBlend;
-            animator.CrossFadeInFixedTime(state, blend, 0, offset);
+            // ★ 2026-12-08 硬切（制作人要求）：第 1 刀判定完成后普通攻击应当立刻被打断，
+            //   不能用平滑过渡——0.15s 融合期间 SlashR 还在播、并和 TripleR 的转身轨迹插值，
+            //   视觉上就是一记"被强行赋予"的额外转动。同片段内重接仍用短融合。
+            if (currentState == state)
+                animator.CrossFadeInFixedTime(state, 0.06f, 0, offset);
+            else
+                animator.Play(state, 0, offset);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, length - offset);
 
