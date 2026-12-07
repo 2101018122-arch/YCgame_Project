@@ -557,11 +557,15 @@ namespace Duel
             return 0f;
         }
 
-        /// <summary>这些状态要重放"位移出去再回来"的根位移。</summary>
+        /// <summary>
+        /// 这些状态要重放根位移。
+        /// 制作人 2026-12-07：从"只受击"放开到**全部状态**——
+        /// 动画里本来就有身体位移（单刀 19cm、连击 12cm、受击 5cm），
+        /// 之前只给受击施加，攻击看起来就"原地不动"。
+        /// </summary>
         bool IsHitLikeState()
         {
-            return currentState == hitStateL || currentState == hitStateR
-                || currentState == guardHitStateL || currentState == guardHitStateR;
+            return true;
         }
 
         int IndexOfStateCurve(AnimationCurve[] curves)
