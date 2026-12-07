@@ -986,9 +986,11 @@ namespace Duel.EditorTools
             AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL");
             AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR");
             // ★ 攻击动作：用制作人给的「男骑士左斩 / 右斩」（各 1.2s，与男圣骑士模型配套）
-            AnimationClip slashLClip = FilteredClip("Assets/Models/Anims/PaladinSlashL.fbx", "PlayerSlashL");
+            // ★ 左右攻击：用 Blender 修正过初始角度的 FBX（基准朝向已归零）。
+            //   原文件本身开场就偏 ±50.4°（Hips 世界 Z 角），是"只有右攻击正常"的根源。
+            AnimationClip slashLClip = FilteredClip("Assets/Models/Anims/PaladinSlashL_fixed.fbx", "PlayerSlashL");
             if (slashLClip == null) slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Spin.fbx", "PlayerSlashL_Spin");
-            AnimationClip slashRClip = FilteredClip("Assets/Models/Anims/PaladinSlashR.fbx", "PlayerSlashR");
+            AnimationClip slashRClip = FilteredClip("Assets/Models/Anims/PaladinSlashR_fixed.fbx", "PlayerSlashR");
             if (slashRClip == null) slashRClip = FilteredClip("Assets/Models/Anims/WarriorSlashR_Spin.fbx", "PlayerSlashR_Spin");
             AnimationClip guardLClip = FilteredClip("Assets/Models/Anims/WarriorGuardL_Fencer.fbx", "PlayerGuardL");
             AnimationClip guardRClip = FilteredClip("Assets/Models/Anims/WarriorGuardR_Fencer.fbx", "PlayerGuardR");
@@ -1127,7 +1129,7 @@ namespace Duel.EditorTools
             // 左闪避 DodgeL / 右闪避 DodgeR —— 先只给这 5 个套补正，用来验证补正角公式。
             rig.stateApplyBaseYawFix = new bool[playerOrderedClips.Length];
             {
-                string[] trialStates = { "SlashR", "GuardL", "GuardHitL", "DodgeL", "DodgeR" };
+                string[] trialStates = { "SlashL", "SlashR", "GuardL", "GuardHitL", "DodgeL", "DodgeR" };
                 for (int i = 0; i < rig.stateNames.Length && i < rig.stateApplyBaseYawFix.Length; i++)
                     for (int k = 0; k < trialStates.Length; k++)
                         if (rig.stateNames[i] == trialStates[k]) rig.stateApplyBaseYawFix[i] = true;
