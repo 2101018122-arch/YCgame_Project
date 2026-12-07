@@ -276,10 +276,11 @@ namespace Duel
             // ★ 2026-12-08 硬切（制作人要求）：第 1 刀判定完成后普通攻击应当立刻被打断，
             //   不能用平滑过渡——融合期间单刀还在播、并和连砍的转身轨迹插值，会出现额外转动。
             //   同一片段内重接（三联→三联）仍用 0.06s 短融合，几乎无感。
+            // ★★ Animator.Play 的第 3 参是归一化时间(0~1)，必须除以片段长度（CrossFade 才是秒）
             if (currentState == state)
                 animator.CrossFadeInFixedTime(state, 0.06f, 0, offset);
             else
-                animator.Play(state, 0, offset);
+                animator.Play(state, 0, offset / length);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, length - offset);
 
@@ -321,10 +322,12 @@ namespace Duel
             // ★ 2026-12-08 硬切（制作人要求）：第 1 刀判定完成后普通攻击应当立刻被打断，
             //   不能用平滑过渡——0.15s 融合期间 SlashR 还在播、并和 TripleR 的转身轨迹插值，
             //   视觉上就是一记"被强行赋予"的额外转动。同片段内重接仍用短融合。
+            // ★★ 注意参数语义差异：CrossFadeInFixedTime 的第 4 参是「秒」，
+            //    而 Animator.Play 的第 3 参是「归一化时间(0~1)」——必须除以片段长度！
             if (currentState == state)
                 animator.CrossFadeInFixedTime(state, 0.06f, 0, offset);
             else
-                animator.Play(state, 0, offset);
+                animator.Play(state, 0, offset / length);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, length - offset);
 
