@@ -121,6 +121,14 @@ namespace Duel
         public char AttackDir { get; private set; }
         public bool Answered { get; private set; }
 
+        // ---- 防御架势（按下防御后持续有效的防御判定）----
+        bool guardStanceActive;
+        float guardStanceUntilGameMs;
+        char guardStanceDir;
+        CardDef guardStanceCard;
+        /// <summary>当前是否处于防御架势（面板/调试用）。</summary>
+        public bool GuardStanceActive { get { return guardStanceActive; } }
+
         public int PlayerHp { get; private set; }
         public int PlayerHpMax { get { return DuelData.PlayerHpMax; } }
         public int EnemyHp { get; private set; }
@@ -766,6 +774,9 @@ namespace Duel
 
         void ResolveHit()
         {
+            // ★ 先看防御架势能不能挡住这一刀（按下防御后整段动作期间都有效）
+            if (TryGuardStanceBlock()) return;
+
             HurtPlayer(DuelData.EnemyPower, AttackDir);   // 被砍中：扣血 + 硬直 + 受击动画
             HitStop(HitStopSecondsForDamage(DuelData.EnemyPower));   // 挨打顿帧（hit stop），按敌人攻击力 17 → 175ms
             // 敌人每刀只有一次判定：结算完直接收招
@@ -773,6 +784,91 @@ namespace Duel
             StateT = 0f;
             Answered = false;
             if (enemyRig != null) enemyRig.OnSlash(AttackDir);
+        }
+
+        /// <summary>
+        /// 起防御架势：持续时间 = 对应防御动作的长度（略缩短一点，避免"动作播完了还在挡"）。
+        /// 期间敌方来刀若方向一致，由 TryGuardStanceBlock 处理。
+        /// </summary>
+        void StartGuardStance(CardDef card, char dir)
+        {
+            guardStanceActive = true;
+            guardStanceDir = dir;
+            guardStanceCard = card;
+
+            float duration = 1.2f;
+            if (armsRig != null)
+            {
+                // 和 PlayAction 的左右对调保持一致，取真正会播的那段动作长度
+                string state = (dir == 'L') ? armsRig.guardStateR : armsRig.guardStateL;
+                float len = armsRig.GetStateLength(state);
+                if (len > 0.1f) duration = len;
+            }
+            guardStanceUntilGameMs = GameTime + duration * 0.92f;
+
+            Banner("防御架势");
+            if (armsRig != null) armsRig.PlayAction(card.Kind, dir);
+            if (cardHand != null) cardHand.PlayCard(dir);
+            AdvanceCard();
+        }
+
+        /// <summary>
+        /// 防御架势挡刀（制作人 2026-12-07 定）：
+        /// 从按下防御牌那一刻起，到防御动作自然结束为止，整段时间都拥有防御判定。
+        /// 方向必须和来刀一致（同方向才算防御）。挡住后架势用掉，避免一张牌挡两刀。
+        /// 返回 true 表示这一刀已经被架势处理掉，调用方不要再走普通受击。
+        /// </summary>
+        bool TryGuardStanceBlock()
+        {
+            if (!guardStanceActive) return false;
+
+            // 架势过期：动作已经播完
+            if (GameTime > guardStanceUntilGameMs)
+            {
+                guardStanceActive = false;
+                return false;
+            }
+
+            // 方向不对：挡不住（这一刀照常吃，架势留到过期）
+            if (guardStanceDir != AttackDir) return false;
+
+            int defense = guardStanceCard != null ? guardStanceCard.Damage : 0;
+            int guardBlocked = defense * 2 - DuelData.EnemyPower;   // ≥0 表示没被破防
+
+            guardStanceActive = false;   // 架势用掉
+
+            Vector3 tip = enemyRig != null ? enemyRig.WeaponTipWorld(AttackDir) : Vector3.zero;
+            float stopSeconds;
+            if (DuelData.EnemyPower <= defense) { Banner("完美格挡"); stopSeconds = HitStopSecondsFixed(hitStopMediumMs); }
+            else if (guardBlocked >= 0) { Banner("普通格挡"); stopSeconds = HitStopSecondsForDamage(0f); }
+            else { Banner("破防 " + (-guardBlocked)); stopSeconds = HitStopSecondsForDamage(-guardBlocked); }
+
+            WhiteFlash = Mathf.Max(WhiteFlash, 0.16f);
+            ShakeAmount = Mathf.Max(ShakeAmount, 9f);
+
+            if (guardBlocked < 0)
+            {
+                // 破防：吃超出部分，敌人照常收招
+                HurtPlayer(-guardBlocked, AttackDir);
+                HitStop(stopSeconds);
+            }
+            else
+            {
+                // 挡住：玩家播防御受击，敌人被弹开（伤害 0）
+                if (armsRig != null) armsRig.PlayGuardImpact(AttackDir);
+                if (fx != null) fx.Parry(tip, AttackDir);
+                if (audio != null) audio.PlayDeflect();
+
+                int remaining = Mathf.Max(0, DuelData.JsRound(hitAtGameMs - GameTime));
+                float mul = guardStanceCard != null ? guardStanceCard.StaggerMul : 1f;
+                int stagger = DuelData.JsRound(remaining * mul);
+                ScheduleEnemyReaction(0, true, AttackDir, stagger, 0f, stopSeconds);
+            }
+
+            State = EnemyState.Recover;
+            StateT = 0f;
+            Answered = false;
+            return true;
         }
 
         // ---------------- 输入 ----------------
@@ -872,6 +968,13 @@ namespace Duel
                     SchedulePlayerHit(dmg, exposed, dir);
                     if (armsRig != null) armsRig.PlayAction(card.Kind, dir);
                     if (cardHand != null) cardHand.PlayCard(dir);
+                }
+                else if (card.Kind == CardKind.Guard)
+                {
+                    // ★ 防御架势（制作人 2026-12-07 定）：
+                    //   敌人还没抬手时也能先把防御摆出来，从按下到动作自然结束都算防御，
+                    //   期间敌方来刀（方向一致）就会被挡下。不再算"空挥"。
+                    StartGuardStance(card, dir);
                 }
                 else
                 {
