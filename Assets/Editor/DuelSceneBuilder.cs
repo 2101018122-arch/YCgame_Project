@@ -341,7 +341,8 @@ namespace Duel.EditorTools
         {
             GameObject root = new GameObject("Enemy_Guard");
             root.transform.position = new Vector3(0f, 0.02f, 2.55f);
-            root.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            // 制作人 2026-12-07：去掉 180° 补偿，根节点朝正前方
+            root.transform.rotation = Quaternion.identity;
 
             EnemyRig rig = root.AddComponent<EnemyRig>();
 

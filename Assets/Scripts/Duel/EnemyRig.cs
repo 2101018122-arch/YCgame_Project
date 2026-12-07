@@ -127,7 +127,7 @@ namespace Duel
         [Tooltip("模型外层容器（EnemyHolder），朝向写在它上面")]
         public Transform modelHolder;
         [Tooltip("待机时的基础朝向")]
-        public float baseYaw = 180f;
+        public float baseYaw = 0f;
         [Tooltip("播放左劈砍时额外加的角度")]
         [Range(-180f, 180f)] public float attackYawOffsetL = 0f;
         [Tooltip("播放右劈砍时额外加的角度")]
