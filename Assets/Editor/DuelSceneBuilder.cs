@@ -420,10 +420,10 @@ namespace Duel.EditorTools
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             instance.name = "Enemy_Character";
 
-            // ★ 敌人尺寸（制作人 2026-12-07）：**总身高定到 2.0m**，脚底保持和主角一致的悬空高度
-            //   缩放 = 2.0m / 模型原始总高；脚底再抬到 playerFootY。
-            //   换任何敌人模型都自动适配，不用手调数字。
-            const float enemyBodyHeight = 2.0f;   // 目标总身高（脚底→头顶）
+            // ★ 敌人尺寸（制作人 2026-12-07）：回退"缩到 2m"的操作，改为**自动对齐主角身高**
+            //   （对应提交 6c851a8 的做法：量模型原始总高，按 主角身高/原始总高 缩放）
+            //   enemyBodyHeight <= 0 表示"对齐主角"，> 0 表示"指定绝对身高"。
+            const float enemyBodyHeight = 0f;   // 0 = 对齐主角身高（回退到 a08511b 之前）
             Transform hips = null;
             float rawHipsY = 1f, rawToeY = 0f;
             bool hasToe = false;
@@ -451,8 +451,10 @@ namespace Duel.EditorTools
             float rawTotalH = hasTop ? Mathf.Abs(rawTopY - rawToeY) : rawBodyH;
             if (rawTotalH < 0.1f) rawTotalH = rawBodyH;
 
-            // 目标：总身高 2.0m
-            float baseScale = enemyBodyHeight / rawTotalH;
+            // 目标身高：enemyBodyHeight > 0 时用它，否则对齐主角身高 1.799m
+            const float playerBodyHeight = 1.799f;   // 主角实测身高（脚底 0.170 → 头顶 1.969）
+            float targetBodyH = enemyBodyHeight > 0.01f ? enemyBodyHeight : playerBodyHeight;
+            float baseScale = targetBodyH / rawTotalH;
 
             GameObject holder = new GameObject("myHolderder");
             holder.transform.SetParent(enemyRoot, false);
