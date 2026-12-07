@@ -925,8 +925,9 @@ namespace Duel.EditorTools
             //   而制作人定的 45° 基准朝向不会和根运动打架。
             GameObject yawNode = new GameObject("PlayerBodyYaw");
             yawNode.transform.SetParent(playerRoot, false);
-            // 制作人 2026-12-07：主角朝向从 45° 改为 25°（即 -20° 试调）
-            const float playerBaseYaw = 25f;
+            // 制作人 2026-12-07：动画已在 Blender 里对齐到模型原始朝向（Hips=0），
+            // 模型不再需要 45°/25° 这种整体旋转补丁。
+            const float playerBaseYaw = 0f;
             yawNode.transform.localRotation = Quaternion.Euler(0f, playerBaseYaw, 0f);
 
             // 新模型是真实米制：身体高 1.724、脚底正好在 0
@@ -978,13 +979,13 @@ namespace Duel.EditorTools
             animator.applyRootMotion = false;
 
             // 过滤掉手腕/手指/面部曲线：主角手里绑着剑，手腕动了剑就变形
-            AnimationClip idleClip = FilteredClip("Assets/Models/Anims/WarriorIdle_Fencer.fbx", "PlayerIdle", false);
+            AnimationClip idleClip = FilteredClip("Assets/Models/Anims/WarriorIdle_Fencer_fixed.fbx", "PlayerIdle", false);
             // ★ 受击片段：与源文件保持一致（保留根旋转 + 根位移）。
             //   实测这两个片段的 RootQ 首末值相同（转出去会转回来，不会累积），
             //   RootT 也是踏步后回位，所以完整保留才是原动画的样子。
             //   残留旋转由 PlayerAnimRig 的"待机回正"统一收尾（已改为永远生效）。
-            AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer.fbx", "PlayerHitL");
-            AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer.fbx", "PlayerHitR");
+            AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/WarriorHitL_Fencer_fixed.fbx", "PlayerHitL");
+            AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/WarriorHitR_Fencer_fixed.fbx", "PlayerHitR");
             // ★ 攻击动作：用制作人给的「男骑士左斩 / 右斩」（各 1.2s，与男圣骑士模型配套）
             // ★ 左右攻击：用 Blender 修正过初始角度的 FBX（基准朝向已归零）。
             //   原文件本身开场就偏 ±50.4°（Hips 世界 Z 角），是"只有右攻击正常"的根源。
@@ -992,15 +993,15 @@ namespace Duel.EditorTools
             if (slashLClip == null) slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Spin.fbx", "PlayerSlashL_Spin");
             AnimationClip slashRClip = FilteredClip("Assets/Models/Anims/PaladinSlashR_fixed.fbx", "PlayerSlashR");
             if (slashRClip == null) slashRClip = FilteredClip("Assets/Models/Anims/WarriorSlashR_Spin.fbx", "PlayerSlashR_Spin");
-            AnimationClip guardLClip = FilteredClip("Assets/Models/Anims/WarriorGuardL_Fencer.fbx", "PlayerGuardL");
-            AnimationClip guardRClip = FilteredClip("Assets/Models/Anims/WarriorGuardR_Fencer.fbx", "PlayerGuardR");
+            AnimationClip guardLClip = FilteredClip("Assets/Models/Anims/WarriorGuardL_Fencer_fixed.fbx", "PlayerGuardL");
+            AnimationClip guardRClip = FilteredClip("Assets/Models/Anims/WarriorGuardR_Fencer_fixed.fbx", "PlayerGuardR");
             // ★ 防御受击：同样关闭根旋转（和连击/三连一致）
-            AnimationClip guardHitLClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitL_Fencer.fbx", "PlayerGuardHitL", false, false, false);
-            AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitR_Fencer.fbx", "PlayerGuardHitR", false, false, false);
-            AnimationClip deathClip = FilteredClip("Assets/Models/Anims/WarriorDeath_Fencer.fbx", "PlayerDeath");
+            AnimationClip guardHitLClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitL_Fencer_fixed.fbx", "PlayerGuardHitL", false, false, false);
+            AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/WarriorGuardHitR_Fencer_fixed.fbx", "PlayerGuardHitR", false, false, false);
+            AnimationClip deathClip = FilteredClip("Assets/Models/Anims/WarriorDeath_Fencer_fixed.fbx", "PlayerDeath");
             // 闪避：制作人给的左右两段（各 1.433s）。保留根位移，让角色真的侧移闪开
-            AnimationClip dodgeLClip = FilteredClip("Assets/Models/Anims/PlayerDodgeL.fbx", "PlayerDodgeL", false, false);
-            AnimationClip dodgeRClip = FilteredClip("Assets/Models/Anims/PlayerDodgeR.fbx", "PlayerDodgeR", false, false);
+            AnimationClip dodgeLClip = FilteredClip("Assets/Models/Anims/PlayerDodgeL_fixed.fbx", "PlayerDodgeL", false, false);
+            AnimationClip dodgeRClip = FilteredClip("Assets/Models/Anims/PlayerDodgeR_fixed.fbx", "PlayerDodgeR", false, false);
             // 连砍两刀 / 三联砍：剥掉根旋转（keepRootRotation=false）。
             //   这些片段的转体是给"整段从 0 播放"设计的，接进连段后根旋转会持续累积，
             //   三段打完角色会转向 90°。剥掉后身体朝向保持在接缝时的角度，
@@ -1010,10 +1011,10 @@ namespace Duel.EditorTools
             // ★ 连击/三连/防御受击：**关闭根旋转**（制作人 2026-12-07）。
             //   这是最初那版、旋转表现正常的状态：片段里不带 RootQ，
             //   角色只按动作摆姿势，不会自己转。根运动也全程关闭。
-            AnimationClip comboLClip = FilteredClip("Assets/Models/Anims/PaladinComboL.fbx", "PlayerComboL", false, false, false);
-            AnimationClip comboRClip = FilteredClip("Assets/Models/Anims/PaladinComboR.fbx", "PlayerComboR", false, false, false);
-            AnimationClip tripleLClip = FilteredClip("Assets/Models/Anims/PaladinTripleL.fbx", "PlayerTripleL", false, false, false);
-            AnimationClip tripleRClip = FilteredClip("Assets/Models/Anims/PaladinTripleR.fbx", "PlayerTripleR", false, false, false);
+            AnimationClip comboLClip = FilteredClip("Assets/Models/Anims/PaladinComboL_fixed.fbx", "PlayerComboL", false, false, false);
+            AnimationClip comboRClip = FilteredClip("Assets/Models/Anims/PaladinComboR_fixed.fbx", "PlayerComboR", false, false, false);
+            AnimationClip tripleLClip = FilteredClip("Assets/Models/Anims/PaladinTripleL_fixed.fbx", "PlayerTripleL", false, false, false);
+            AnimationClip tripleRClip = FilteredClip("Assets/Models/Anims/PaladinTripleR_fixed.fbx", "PlayerTripleR", false, false, false);
 
             animator.avatar = LoadAvatar("Assets/Models/Character/MalePaladin.fbx");
             animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip,
@@ -1033,7 +1034,7 @@ namespace Duel.EditorTools
             var trailDriver = playerRoot.GetComponent<刀光驱动>();
             if (trailDriver != null) trailDriver.rig = rig;
             rig.modelRoot = yawNode.transform;                 // 朝向修正作用在 wrapper 上
-            rig.baseYaw = 25f;                                // 构建器给模型设的基准朝向（原 45°）
+            rig.baseYaw = 0f;                                 // 模型无需整体旋转补丁（动画已在 Blender 对齐）
             rig.bodyHomeLocalPosition = instance.transform.localPosition;   // 模型原位（出招前归位用）
             // 动作过渡淡入时长（每次构建都固化，避免场景里残留旧值）
             // ★ 根运动：放开（不钉原位）。位置有 maxDrift 限位兜底，不会被推出战场
@@ -1099,7 +1100,7 @@ namespace Duel.EditorTools
                 BuildRootYawCurve(guardRClip),
                 BuildRootYawCurve(guardHitLClip),
                 BuildRootYawCurve(guardHitRClip),
-                BuildRootYawCurve(deathClip),
+                BuildRootYawCurve(deathClip, false),   // 死亡不闭合：倒地朝向要保留，否则结尾会弹回正前方
                 BuildRootYawCurve(dodgeLClip),
                 BuildRootYawCurve(dodgeRClip),
                 BuildRootYawCurve(comboLClip),
@@ -1129,7 +1130,8 @@ namespace Duel.EditorTools
             // 左闪避 DodgeL / 右闪避 DodgeR —— 先只给这 5 个套补正，用来验证补正角公式。
             rig.stateApplyBaseYawFix = new bool[playerOrderedClips.Length];
             {
-                string[] trialStates = { "SlashL", "SlashR", "GuardL", "GuardHitL", "DodgeL", "DodgeR" };
+                // ★ 补丁已全部关闭：动画在 Blender 里对齐到模型原始朝向，不需要任何逐动作补正
+                string[] trialStates = { };
                 for (int i = 0; i < rig.stateNames.Length && i < rig.stateApplyBaseYawFix.Length; i++)
                     for (int k = 0; k < trialStates.Length; k++)
                         if (rig.stateNames[i] == trialStates[k]) rig.stateApplyBaseYawFix[i] = true;
@@ -1615,11 +1617,33 @@ namespace Duel.EditorTools
 
             int frames = Mathf.Clamp(Mathf.CeilToInt(clip.length * 60f), 8, 600);
             var keys = new Keyframe[frames + 1];
+
+            // ★ 角度展开：四元数转欧拉角在 ±180 处会翻符号（死亡/倒地这类大转身必然跨过），
+            //   直接取 DeltaAngle(base, y) 会出现 -123° → +53° 的 176° 假跳变。
+            //   这里改成"逐帧累加相邻差值"，并先做 q/-q 符号归一（同姿态两种四元数表示），
+            //   得到真正连续的角度曲线。
+            Quaternion prevQ = q0;
+            // 首帧基准必须和循环里用同一种口径（前向量投影），否则第一帧会算出一个巨大的假差值
+            Vector3 fwd0 = q0 * Vector3.forward;
+            float prevRaw = Mathf.Atan2(fwd0.x, fwd0.z) * Mathf.Rad2Deg;
+            float accum = 0f;
             for (int i = 0; i <= frames; i++)
             {
                 float t = clip.length * i / frames;
                 Quaternion q = new Quaternion(cx.Evaluate(t), cy.Evaluate(t), cz.Evaluate(t), cw.Evaluate(t));
-                float yaw = Mathf.DeltaAngle(baseYaw, q.eulerAngles.y);
+
+                // 同姿态的另一种表示：点积为负时取反，避免欧拉角突然翻 ±180
+                if (Quaternion.Dot(prevQ, q) < 0f) q = new Quaternion(-q.x, -q.y, -q.z, -q.w);
+                prevQ = q;
+
+                // 朝向角用"前向量投影到水平面"来算，而不是欧拉角 Y：
+                //   倒地类动作俯仰接近 ±90°，欧拉 Y 会发生万向节翻转（±180 跳变）。
+                Vector3 fwd = q * Vector3.forward;
+                float raw = Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg;
+                accum += Mathf.DeltaAngle(prevRaw, raw);   // 连续累加，不会绕回
+                prevRaw = raw;
+
+                float yaw = accum;
                 if (i == 0) yaw = 0f;                      // 首帧归零：从基准朝向起步
                 if (i == frames && closeLoop) yaw = 0f;     // 末帧归零：闭合动作不残留（死亡不闭合）
                 keys[i] = new Keyframe(t, yaw);
