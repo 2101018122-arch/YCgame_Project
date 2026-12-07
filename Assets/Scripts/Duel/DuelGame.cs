@@ -50,9 +50,9 @@ namespace Duel
         [Header("连砍 / 三联砍")]
         [Tooltip("连砍两刀：两个判定时刻（秒，从连砍动画开始算）。实测剑尖速度峰值")]
         public float comboContact1L = 0.42f;
-        public float comboContact2L = 0.905f;
+        public float comboContact2L = 0.875f;
         public float comboContact1R = 0.50f;
-        public float comboContact2R = 0.860f;
+        public float comboContact2R = 0.820f;
         [Tooltip("右三联的第三段是否借用「左三联的第三段」动画收尾。默认关闭：左右三连都是同版本的 z-40 动作，" +
                  "各自播自己的片段；开启会让右三联第三刀串成左三联的动画")]
         public bool useLeftTailForRightTriple = false;
@@ -581,11 +581,11 @@ namespace Duel
                 // ★ 2026-12-08 三段拼接（制作人定）：三连击 = 单刀 + 二连 + 三连 三段串起来
                 //   第1刀 Slash → 第2刀 Combo → 第3刀 Triple
                 //   切入点一律用「上一刀的实际判定时刻」，让两段时间轴严格接上：
-                //     Slash 播到 p1(470) 判定 → Combo 从 p1(470) 起播
-                //     Combo 播到 cc2(830) 判定 → Triple 从 cc2(830) 起播
-                //     Triple 播到 tc3(1310) 判定 → 收尾
+                //     Slash 播到 p1 (470ms, playerContactTimeR) 判定 → Combo 从 470ms 起播
+                //     Combo 播到 cc2(820ms, comboContact2R)     判定 → Triple 从 820ms 起播
+                //     Triple 播到 tc3(1310ms, tripleContact3R)  判定 → 收尾
                 float p1 = GetPlayerContactTime(firstSwingDir);
-                float cc2 = left ? comboContact2L : comboContact2R;   // 二连的第2刀（Combo 内的绝对时刻）
+                float cc2 = left ? comboContact2L : comboContact2R;   // 二连的第2刀 = 三连的接入时刻
                 float tc3 = left ? tripleContact3L : tripleContact3R; // 三连的第3刀
 
                 if (delivered == 1)
