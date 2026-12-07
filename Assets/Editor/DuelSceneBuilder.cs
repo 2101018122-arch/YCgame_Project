@@ -472,7 +472,7 @@ namespace Duel.EditorTools
             animator.runtimeAnimatorController = BuildEnemyController(
                 idleClip, slashClip, slashRightClip, hitLeftClip, hitRightClip, deathClip,
                 dodgeLeftClip, dodgeRightClip);
-            animator.applyRootMotion = false;   // 平时关掉；劈砍时由 EnemyRig 临时打开，避免待机漂移
+            animator.applyRootMotion = false;   // ★ 敌人全程关根运动（制作人 2026-12-07）：死亡/受击不再被推出原位
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
             rig.modelAnimator = animator;

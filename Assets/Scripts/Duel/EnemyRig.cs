@@ -237,7 +237,7 @@ namespace Duel
             lockPositionNow = lockPositionWhileAttacking;
             RestoreModelHome();
             SetAnimatorSpeed(speed);
-            modelAnimator.applyRootMotion = true;
+            modelAnimator.applyRootMotion = false;
             // ★ 只在真正的叠加层（index > 0）上操作权重：hitLayer 实测是 0（主层），
             //   对第 0 层设权重 0 会把整个角色变成静止 T-pose，是错的。
             if (hitLayer > 0) modelAnimator.SetLayerWeight(hitLayer, 0f);
@@ -272,8 +272,8 @@ namespace Duel
                 float length = GetClipLength(state);
                 if (length > 0.01f)
                 {
-                    // 闪避动画是原地的：开 Root Motion 让姿势正常，但锁住位置不让人真的挪走
-                    modelAnimator.applyRootMotion = true;
+                    // 闪避：不开 Root Motion，位置由 lockPositionNow 钉住
+                    modelAnimator.applyRootMotion = false;
                     lockPositionNow = true;
                     lockRotationNow = false;
                     modelAnimator.CrossFadeInFixedTime(state, blendToHit, attackLayer, 0f);
@@ -367,8 +367,8 @@ namespace Duel
             ResetToHome();
 
             SetAnimatorSpeed(1f);
-            // 受击也开 Root Motion：被打退的脚步由动画驱动
-            modelAnimator.applyRootMotion = true;
+            // 受击也不开 Root Motion：否则每挨一刀就被推远一点，最后死在远处
+            modelAnimator.applyRootMotion = false;
             if (hitLayer > 0) modelAnimator.SetLayerWeight(hitLayer, 1f);
             modelAnimator.CrossFadeInFixedTime(state, blendToHit, hitLayer, 0f);
             currentModelState = state;
@@ -511,8 +511,10 @@ namespace Duel
                         modelAnimator.transform.localRotation = modelHomeLocalRot;
                     }
                     currentModelState = deathState;
-                    // 死亡也开 Root Motion：倒地的转身/位移由动画驱动
-                    modelAnimator.applyRootMotion = true;
+                    // ★ 死亡也不开 Root Motion（制作人 2026-12-07 定）：
+                    //   开了之后死亡动画会把敌人推离原位，一局结束时"敌人死在远处"，
+                    //   按 R 重开也不会自己回来。关掉根运动 = 原地倒地。
+                    modelAnimator.applyRootMotion = false;
                     PlayModelState(deathState, false);
                 }
                 return;
