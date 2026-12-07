@@ -354,20 +354,18 @@ namespace Duel
                         string kind;
                         if (swingTargetHits == 2)
                         {
-                            kind = "二连";
-                            start = p1;                                     // PlayCombo 实际传的值
+                            kind = "单刀→二连";
+                            start = p1;
                         }
                         else if (swingDeliveredHits == 1)
                         {
-                            kind = "三连";
-                            start = p1;                                     // PlayTriple 第1次切入
+                            kind = "单刀→二连(三连第1段)";
+                            start = p1;
                         }
                         else
                         {
-                            kind = "三连";
-                            bool useLeftTail = !lft && useLeftTailForRightTriple && armsRig != null
-                                               && !string.IsNullOrEmpty(armsRig.tripleStateL);
-                            start = useLeftTail ? tripleContact2L : (lft ? tripleContact2L : tripleContact2R);
+                            kind = "二连→三连";
+                            start = lft ? tripleContact2L : tripleContact2R;
                         }
                         Debug.Log("[连段时序] 顿帧结束 → 切入 " + kind + " dir=" + firstSwingDir +
                                   " startSeconds=" + (start * 1000f).ToString("F0") + "ms" +
@@ -580,37 +578,27 @@ namespace Duel
 
             if (target >= 3)
             {
-                // ★ 同二连：第 1 刀是普通攻击，判定在 playerContactTimeX，
-                //   顿帧结束后就从这一刻切入三连动画（不再用 tripleContact1，那是三连片段自己的刀点）。
+                // ★ 2026-12-08 三段拼接（制作人定）：三连击 = 单刀 + 二连 + 三连 三段串起来
+                //   第1刀 Slash → 第2刀 Combo → 第3刀 Triple
+                //   每段都从「上一刀的实际判定时刻」切入，这样时间轴和动作都对得上。
                 float p1 = GetPlayerContactTime(firstSwingDir);
-                float c2 = left ? tripleContact2L : tripleContact2R;
-                float c3 = left ? tripleContact3L : tripleContact3R;
+                float cc2 = left ? comboContact2L : comboContact2R;   // 二连的第2刀
+                float tc2 = left ? tripleContact2L : tripleContact2R; // 三连的第2刀
+                float tc3 = left ? tripleContact3L : tripleContact3R; // 三连的第3刀
 
                 if (delivered == 1)
                 {
-                    if (armsRig != null) armsRig.PlayTriple(firstSwingDir, p1);
-                    EnqueuePlayerHitAt(swingHitDamage[2], swingHitCrit[2], swingHitDir[2], Mathf.Max(0.05f, c2 - p1), 2);
+                    // 第1刀打完 → 接「二连」片段，从第1刀判定时刻开始
+                    if (armsRig != null) armsRig.PlayCombo(firstSwingDir, p1);
+                    EnqueuePlayerHitAt(swingHitDamage[2], swingHitCrit[2], swingHitDir[2], Mathf.Max(0.05f, cc2 - p1), 2);
                     Banner("三联砍");
                 }
                 else if (delivered == 2)
                 {
-                    // ★ 已定案（制作人 2026-12-06 实测）：右三联的第三段改用「左三联的第三段」接上，
-                    //   衔接效果比右三联自己的收尾更好。判定时刻也跟随左三联（第三刀仍是同一下，只是动画换了）。
-                    if (!left && useLeftTailForRightTriple && armsRig != null
-                        && !string.IsNullOrEmpty(armsRig.tripleStateL))
-                    {
-                        float lc2 = tripleContact2L;
-                        float lc3 = tripleContact3L;
-                        armsRig.PlayTripleOn(armsRig.tripleStateL, lc2);
-                        EnqueuePlayerHitAt(swingHitDamage[3], swingHitCrit[3], swingHitDir[3],
-                            Mathf.Max(0.05f, lc3 - lc2), 3);
-                    }
-                    else
-                    {
-                        if (armsRig != null) armsRig.PlayTriple(firstSwingDir, c2);
-                        EnqueuePlayerHitAt(swingHitDamage[3], swingHitCrit[3], swingHitDir[3],
-                            Mathf.Max(0.05f, c3 - c2), 3);
-                    }
+                    // 第2刀打完 → 接「三连」片段，从三连自己的第2刀时刻开始
+                    if (armsRig != null) armsRig.PlayTriple(firstSwingDir, tc2);
+                    EnqueuePlayerHitAt(swingHitDamage[3], swingHitCrit[3], swingHitDir[3],
+                        Mathf.Max(0.05f, tc3 - tc2), 3);
                     Banner("三联砍");
                     StatsTriple++;
                 }
