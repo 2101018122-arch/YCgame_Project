@@ -567,12 +567,13 @@ namespace Duel.EditorTools
             };
             rig.bodyRenderers = enemyRoot.GetComponentsInChildren<Renderer>(true);
 
-            // ★ 敌人也是全程关根运动（制作人 2026-12-07），
-            //   动画原本的"转身 + 踏步"改由下面两条曲线重放：
-            //   · stateRootYaw  ：根旋转 → 只改朝向，绝对角度不累积
-            //   · stateRootMoveX/Y/Z：根位移 → 相对原位偏移，首尾归零不漂移
+            // ★ 敌人全程关根运动（制作人 2026-12-07）。
+            //   ★★ 2026-12-07 制作人要求去掉烘焙曲线 ★★
+            //   之前敌人用 stateRootYaw / stateRootMoveX/Y/Z 重放动画的转身和踏步，
+            //   现在全部去掉：曲线数组留空，EnemyRig 里的 ApplyRootYaw/ApplyRootMove
+            //   检测到"没有曲线"就什么都不做，动画按原始方式播放。
             if (rig.modelAnimator != null) rig.modelAnimator.applyRootMotion = false;
-            rig.lockPositionWhileAttacking = false;   // 位置改由位移曲线驱动，锁定会把它抹掉
+            rig.lockPositionWhileAttacking = false;
             rig.lockRotationWhileAttacking = false;
 
             var enemyClips = new AnimationClip[]
@@ -581,33 +582,12 @@ namespace Duel.EditorTools
                 hitRightClip, deathClip, dodgeLeftClip, dodgeRightClip
             };
 
-            // ★ 需要"不闭合"的状态：末帧保留旋转，不在结尾弹回正前方。
-            //   · SlashR 是 360° 旋身斩（累计 ~390°），闭合会在结尾倒转一圈
-            //   · Death 倒地后朝向必须保留
-            rig.stateRootYaw = new AnimationCurve[enemyClips.Length];
-            for (int i = 0; i < enemyClips.Length; i++)
-            {
-                bool closeLoop = rig.stateNames[i] != "SlashR" && rig.stateNames[i] != "Death";
-                rig.stateRootYaw[i] = BuildRootYawCurve(enemyClips[i], closeLoop);
-            }
-
-            rig.stateRootMoveX = BuildRootMoveCurves(enemyClips, "RootT.x");
-            rig.stateRootMoveY = BuildRootMoveCurves(enemyClips, "RootT.y");
-            rig.stateRootMoveZ = BuildRootMoveCurves(enemyClips, "RootT.z");
-
-            // ★ 死亡：保留完整位移与转身（制作人 2026-12-07 定，"死在远处"没问题了）。
-            //   但死亡片段**末帧不能归零**——否则倒地后会被拉回原点瞬移。
-            //   所以这里用 closeLoop=false 重烘一遍，让尸体停在被推出去的位置。
-            int deathIdx = System.Array.IndexOf(rig.stateNames, "Death");
-            if (deathIdx >= 0 && deathClip != null)
-            {
-                rig.stateRootYaw[deathIdx] = BuildRootYawCurve(deathClip, false);
-                rig.stateRootMoveX[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.x", false);
-                rig.stateRootMoveY[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.y", false);
-                rig.stateRootMoveZ[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.z", false);
-            }
-
-            LogEnemyBakedCurves(rig);
+            // 不烘焙任何曲线（留空数组）
+            rig.stateRootYaw = new AnimationCurve[0];
+            rig.stateRootMoveX = new AnimationCurve[0];
+            rig.stateRootMoveY = new AnimationCurve[0];
+            rig.stateRootMoveZ = new AnimationCurve[0];
+            Debug.Log("[DuelSceneBuilder] 敌人烘焙曲线已全部去掉（转交动画自身播放）");
 
             BuildAttackIndicator(enemyRoot);
             BuildSwordGlow(instance, rig);
