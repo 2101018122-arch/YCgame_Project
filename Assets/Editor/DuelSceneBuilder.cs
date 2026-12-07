@@ -251,8 +251,8 @@ namespace Duel.EditorTools
                 HexPillar(arena.transform, "Hex_R" + i, new Vector3(HexPillarOffsetX, HexPillarHeight * 0.5f, z), hexMesh, pillarMat);
             }
 
-            // 地面中心标记
-            Cylinder(arena.transform, "CenterMark", new Vector3(0f, 0.030f, 0f), new Vector3(1.2f, 0.01f, 1.2f), visor);
+            // 地面中心标记：制作人 2026-12-07 要求去掉（地板上不要圆片）
+            // Cylinder(arena.transform, "CenterMark", new Vector3(0f, 0.030f, 0f), new Vector3(1.2f, 0.01f, 1.2f), visor);
         }
 
         /// <summary>生成一个六角棱柱网格（半径 radius、总高 height，以中心为原点）。</summary>
@@ -870,7 +870,10 @@ namespace Duel.EditorTools
         {
             GameObject player = new GameObject("Player");
             player.tag = "Player";
-            player.transform.position = new Vector3(0f, 0.03f, 0f);
+            // 主角整体抬高：和敌人保持同样的悬空高度（制作人 2026-12-07）
+            // 原来脚趾离地 3cm（贴着地），敌人是 16.6cm（悬空）——这里把主角抬到同一水平
+            const float playerHoverLift = 0.14f;
+            player.transform.position = new Vector3(0f, 0.03f + playerHoverLift, 0f);
 
             cameraTransform.SetParent(player.transform, true);
             cameraTransform.localPosition = new Vector3(0f, 1.59f, 0f);
