@@ -394,7 +394,7 @@ namespace Duel.EditorTools
         static void AttachEnemyModel(Transform enemyRoot, EnemyRig rig)
         {
             // 制作人 2026-12-07：敌人模型换成帕拉丁（和主角同一套骨架，动画零偏差）
-            const string modelPath = "Assets/Models/Character/Player1_Placeholder.fbx";
+            const string modelPath = "Assets/Characters/Player1/Model/Player1_Placeholder.fbx";
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             if (prefab == null)
             {
@@ -947,7 +947,7 @@ namespace Duel.EditorTools
         static void AttachPlayerModel(Transform playerRoot)
         {
             // ★ 主角模型：男圣骑士（标准 Mixamo 骨架，单位=米，自带剑/盾专用骨骼）
-            const string modelPath = "Assets/Models/Character/Player1_Placeholder.fbx";
+            const string modelPath = "Assets/Characters/Player1/Model/Player1_Placeholder.fbx";
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             if (prefab == null)
             {
@@ -1018,29 +1018,29 @@ namespace Duel.EditorTools
             animator.applyRootMotion = false;
 
             // 过滤掉手腕/手指/面部曲线：主角手里绑着剑，手腕动了剑就变形
-            AnimationClip idleClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_Idle.fbx", "PlayerIdle", false);
+            AnimationClip idleClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_Idle.fbx", "PlayerIdle", false);
             // ★ 受击片段：与源文件保持一致（保留根旋转 + 根位移）。
             //   实测这两个片段的 RootQ 首末值相同（转出去会转回来，不会累积），
             //   RootT 也是踏步后回位，所以完整保留才是原动画的样子。
             //   残留旋转由 PlayerAnimRig 的"待机回正"统一收尾（已改为永远生效）。
-            AnimationClip hitLClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_HitL.fbx", "PlayerHitL");
-            AnimationClip hitRClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_HitR.fbx", "PlayerHitR");
+            AnimationClip hitLClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_HitL.fbx", "PlayerHitL");
+            AnimationClip hitRClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_HitR.fbx", "PlayerHitR");
             // ★ 攻击动作：用制作人给的「男骑士左斩 / 右斩」（各 1.2s，与男圣骑士模型配套）
             // ★ 左右攻击：用 Blender 修正过初始角度的 FBX（基准朝向已归零）。
             //   原文件本身开场就偏 ±50.4°（Hips 世界 Z 角），是"只有右攻击正常"的根源。
-            AnimationClip slashLClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_SlashL.fbx", "PlayerSlashL");
+            AnimationClip slashLClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_SlashL.fbx", "PlayerSlashL");
             if (slashLClip == null) slashLClip = FilteredClip("Assets/Models/Anims/WarriorSlashL_Spin.fbx", "PlayerSlashL_Spin");
-            AnimationClip slashRClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_SlashR.fbx", "PlayerSlashR");
+            AnimationClip slashRClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_SlashR.fbx", "PlayerSlashR");
             if (slashRClip == null) slashRClip = FilteredClip("Assets/Models/Anims/WarriorSlashR_Spin.fbx", "PlayerSlashR_Spin");
-            AnimationClip guardLClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_GuardL.fbx", "PlayerGuardL");
-            AnimationClip guardRClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_GuardR.fbx", "PlayerGuardR");
+            AnimationClip guardLClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_GuardL.fbx", "PlayerGuardL");
+            AnimationClip guardRClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_GuardR.fbx", "PlayerGuardR");
             // ★ 防御受击：同样关闭根旋转（和连击/三连一致）
-            AnimationClip guardHitLClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_GuardHitL.fbx", "PlayerGuardHitL", false, false, true);
-            AnimationClip guardHitRClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_GuardHitR.fbx", "PlayerGuardHitR", false, false, true);
-            AnimationClip deathClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_Death.fbx", "PlayerDeath");
+            AnimationClip guardHitLClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_GuardHitL.fbx", "PlayerGuardHitL", false, false, true);
+            AnimationClip guardHitRClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_GuardHitR.fbx", "PlayerGuardHitR", false, false, true);
+            AnimationClip deathClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_Death.fbx", "PlayerDeath");
             // 闪避：制作人给的左右两段（各 1.433s）。保留根位移，让角色真的侧移闪开
-            AnimationClip dodgeLClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_DodgeL.fbx", "PlayerDodgeL", false, false);
-            AnimationClip dodgeRClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_DodgeR.fbx", "PlayerDodgeR", false, false);
+            AnimationClip dodgeLClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_DodgeL.fbx", "PlayerDodgeL", false, false);
+            AnimationClip dodgeRClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_DodgeR.fbx", "PlayerDodgeR", false, false);
             // 连砍两刀 / 三联砍：剥掉根旋转（keepRootRotation=false）。
             //   这些片段的转体是给"整段从 0 播放"设计的，接进连段后根旋转会持续累积，
             //   三段打完角色会转向 90°。剥掉后身体朝向保持在接缝时的角度，
@@ -1053,12 +1053,12 @@ namespace Duel.EditorTools
             // ★ 连击/三连/防御受击：和单刀统一，保留根旋转（制作人 2026-12-07 确认）。
             //   当初剥离是为了修"连段方向乱动"，但那是旧条件下的权宜之计；
             //   现在 baseYaw=0、FBX 初始角已归零、角度烘焙已修，条件完全不同了。
-            AnimationClip comboLClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_ComboL.fbx", "PlayerComboL", false, false, true);
-            AnimationClip comboRClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_ComboR.fbx", "PlayerComboR", false, false, true);
-            AnimationClip tripleLClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_TripleL.fbx", "PlayerTripleL", false, false, true);
-            AnimationClip tripleRClip = FilteredClip("Assets/Models/Anims/Player1_Placeholder_TripleR.fbx", "PlayerTripleR", false, false, true);
+            AnimationClip comboLClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_ComboL.fbx", "PlayerComboL", false, false, true);
+            AnimationClip comboRClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_ComboR.fbx", "PlayerComboR", false, false, true);
+            AnimationClip tripleLClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_TripleL.fbx", "PlayerTripleL", false, false, true);
+            AnimationClip tripleRClip = FilteredClip("Assets/Characters/Player1/Animations/Player1_Placeholder_TripleR.fbx", "PlayerTripleR", false, false, true);
 
-            animator.avatar = LoadAvatar("Assets/Models/Character/Player1_Placeholder.fbx");
+            animator.avatar = LoadAvatar("Assets/Characters/Player1/Model/Player1_Placeholder.fbx");
             animator.runtimeAnimatorController = EnsurePlayerController(idleClip, hitLClip, hitRClip, slashLClip, slashRClip,
                 guardLClip, guardRClip, guardHitLClip, guardHitRClip, deathClip, dodgeLClip, dodgeRClip,
                 comboLClip, comboRClip, tripleLClip, tripleRClip);
