@@ -420,11 +420,10 @@ namespace Duel.EditorTools
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             instance.name = "Enemy_Character";
 
-            // ★ 尺寸对齐主角（制作人 2026-12-07）
-            //   注意：不能"先按 Hips 缩、再按脚底抬"——两个约束会互相冲突。
-            //   正确做法：以一个锚点（Hips）定缩放比例，让脚底自然落在对应位置。
-            //   主角：Hips 1.168m、脚趾 0.170m  →  Hips 到脚趾的距离 = 0.998m
-            //   敌人按这个比例缩放后，Hips 自然对齐，脚底也会落在 0.170m 附近。
+            // ★ 敌人尺寸（制作人 2026-12-07）：**总身高定到 2.0m**，脚底保持和主角一致的悬空高度
+            //   缩放 = 2.0m / 模型原始总高；脚底再抬到 playerFootY。
+            //   换任何敌人模型都自动适配，不用手调数字。
+            const float enemyBodyHeight = 2.0f;   // 目标总身高（脚底→头顶）
             Transform hips = null;
             float rawHipsY = 1f, rawToeY = 0f;
             bool hasToe = false;
@@ -437,15 +436,11 @@ namespace Duel.EditorTools
             }
             if (rawHipsY < 0.1f) rawHipsY = 1f;
 
-            const float playerHipsY = 1.168f;   // 主角 Hips 世界高度（实测）
-            const float playerFootY = 0.170f;   // 主角脚趾世界高度（实测，悬空量）
-            const float playerTopY = 1.969f;    // 主角头顶世界高度（实测）
-            float playerBodyH = playerTopY - playerFootY;            // 主角整体视觉身高 1.799m
+            const float playerFootY = 0.170f;   // 主角脚趾世界高度（实测，两边统一悬空量）
             float rawBodyH = hasToe ? Mathf.Abs(rawHipsY - rawToeY) : rawHipsY;
             if (rawBodyH < 0.05f) rawBodyH = rawHipsY;
 
-            // 以"脚底→头顶的整体视觉身高"定缩放：这样两人看起来一样大
-            // （用腿长定会因敌人上半身偏短而显矮）
+            // 以"整体视觉身高"定缩放
             float rawTopY = 0f;
             bool hasTop = false;
             foreach (var t in instance.GetComponentsInChildren<Transform>(true))
@@ -456,7 +451,8 @@ namespace Duel.EditorTools
             float rawTotalH = hasTop ? Mathf.Abs(rawTopY - rawToeY) : rawBodyH;
             if (rawTotalH < 0.1f) rawTotalH = rawBodyH;
 
-            float baseScale = playerBodyH / rawTotalH;
+            // 目标：总身高 2.0m
+            float baseScale = enemyBodyHeight / rawTotalH;
 
             GameObject holder = new GameObject("myHolderder");
             holder.transform.SetParent(enemyRoot, false);
