@@ -365,7 +365,7 @@ namespace Duel
                         else
                         {
                             kind = "二连→三连";
-                            start = lft ? tripleContact2L : tripleContact2R;
+                            start = lft ? comboContact2L : comboContact2R;
                         }
                         Debug.Log("[连段时序] 顿帧结束 → 切入 " + kind + " dir=" + firstSwingDir +
                                   " startSeconds=" + (start * 1000f).ToString("F0") + "ms" +
@@ -580,10 +580,12 @@ namespace Duel
             {
                 // ★ 2026-12-08 三段拼接（制作人定）：三连击 = 单刀 + 二连 + 三连 三段串起来
                 //   第1刀 Slash → 第2刀 Combo → 第3刀 Triple
-                //   每段都从「上一刀的实际判定时刻」切入，这样时间轴和动作都对得上。
+                //   切入点一律用「上一刀的实际判定时刻」，让两段时间轴严格接上：
+                //     Slash 播到 p1(470) 判定 → Combo 从 p1(470) 起播
+                //     Combo 播到 cc2(830) 判定 → Triple 从 cc2(830) 起播
+                //     Triple 播到 tc3(1310) 判定 → 收尾
                 float p1 = GetPlayerContactTime(firstSwingDir);
-                float cc2 = left ? comboContact2L : comboContact2R;   // 二连的第2刀
-                float tc2 = left ? tripleContact2L : tripleContact2R; // 三连的第2刀
+                float cc2 = left ? comboContact2L : comboContact2R;   // 二连的第2刀（Combo 内的绝对时刻）
                 float tc3 = left ? tripleContact3L : tripleContact3R; // 三连的第3刀
 
                 if (delivered == 1)
@@ -595,10 +597,10 @@ namespace Duel
                 }
                 else if (delivered == 2)
                 {
-                    // 第2刀打完 → 接「三连」片段，从三连自己的第2刀时刻开始
-                    if (armsRig != null) armsRig.PlayTriple(firstSwingDir, tc2);
+                    // 第2刀打完 → 接「三连」片段，从第2刀的实际判定时刻 cc2 开始（不是 tc2）
+                    if (armsRig != null) armsRig.PlayTriple(firstSwingDir, cc2);
                     EnqueuePlayerHitAt(swingHitDamage[3], swingHitCrit[3], swingHitDir[3],
-                        Mathf.Max(0.05f, tc3 - tc2), 3);
+                        Mathf.Max(0.05f, tc3 - cc2), 3);
                     Banner("三联砍");
                     StatsTriple++;
                 }
