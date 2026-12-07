@@ -124,6 +124,7 @@ namespace Duel
         // ---- 防御架势（按下防御后持续有效的防御判定）----
         bool guardStanceActive;
         float guardStanceUntilGameMs;
+        float guardStanceHardUntilGameMs;   // 保险上限，防止状态卡死导致永久免疫
         char guardStanceDir;
         CardDef guardStanceCard;
         /// <summary>当前是否处于防御架势（面板/调试用）。</summary>
@@ -804,7 +805,9 @@ namespace Duel
                 float len = armsRig.GetStateLength(state);
                 if (len > 0.1f) duration = len;
             }
-            guardStanceUntilGameMs = GameTime + duration * 0.92f;
+            // ★ 注意 GameTime 的单位是毫秒，这里要 ×1000（之前按秒算，兜底窗口只有 1.8 毫秒）
+            guardStanceUntilGameMs = GameTime + duration * 1000f;
+            guardStanceHardUntilGameMs = GameTime + 8000f;   // 保险：防御动作最长认 8 秒
 
             Banner("防御架势");
             if (armsRig != null) armsRig.PlayAction(card.Kind, dir);
@@ -822,8 +825,15 @@ namespace Duel
         {
             if (!guardStanceActive) return false;
 
-            // 架势过期：动作已经播完
-            if (GameTime > guardStanceUntilGameMs)
+            // ★ 防御判定严格跟着"当前是否真的在防御动作里"走（制作人 2026-12-07 修正）：
+            //   防御动作播完会自动退出回待机，但之前给的判定窗口是 0.92×片段长度，
+            //   比动画提前结束 —— 出现"动画还在举着格挡、判定却已经没了"→ 挡不住伤害。
+            //   现在以角色实际状态为准：还在防御动作里就一直有效；退出后还有一小段兜底。
+            bool stillGuarding = armsRig != null && armsRig.IsGuarding();
+            bool withinFallback = GameTime <= guardStanceUntilGameMs;   // 没有 armsRig 时的兜底
+            bool hardExpired = GameTime > guardStanceHardUntilGameMs;   // 保险上限
+
+            if (hardExpired || (!stillGuarding && !withinFallback))
             {
                 guardStanceActive = false;
                 return false;

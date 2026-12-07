@@ -165,6 +165,12 @@ namespace Duel
             actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
         }
 
+        /// <summary>是否正处在防御动作里（防御状态是循环播放的，会一直"举着"）。</summary>
+        public bool IsGuarding()
+        {
+            return currentState == guardStateL || currentState == guardStateR;
+        }
+
         /// <summary>
         /// 防御受击：格挡成功（挡下这一刀）时播的"被砸到架势里"的反应。
         /// 破防 / 没防住走 PlayHit（普通受击），这里只负责"防住了"。</summary>
