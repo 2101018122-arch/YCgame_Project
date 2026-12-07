@@ -394,7 +394,7 @@ namespace Duel.EditorTools
         {
             // 制作人 2026-12-07：敌人用专门的 T-pose 占位模型（之前是拿 IdleAction_fixed.fbx 兼做模型，
             // 它的绑定姿态是战斗姿势，看不清朝向）。T-pose 模型双臂平举，朝向一目了然。
-            const string modelPath = "Assets/Models/Character/Enemy_Placeholder_TPose.fbx";
+            const string modelPath = "Assets/Models/Character/Enemy1_Placeholder_TPose.fbx";
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             if (prefab == null)
             {
@@ -404,11 +404,11 @@ namespace Duel.EditorTools
 
             // FBX 里内嵌了 diffuse / normal / specular 三张贴图，但导入时没生成材质。
             // 打开「导入材质」，Unity 会自动提取贴图并建材质。
-            EnsureTexturedImport("Assets/Models/Anims/Enemy_Placeholder_Idle.fbx");
+            EnsureTexturedImport("Assets/Models/Anims/Enemy1_Placeholder_Idle.fbx");
             EnsureTexturedImport("Assets/Models/Anims/SlashLeft.fbx");
             EnsureTexturedImport("Assets/Models/Anims/SlashRight.fbx");
-            EnsureTexturedImport("Assets/Models/Anims/Enemy_Placeholder_HitL.fbx");
-            EnsureTexturedImport("Assets/Models/Anims/Enemy_Placeholder_HitR.fbx");
+            EnsureTexturedImport("Assets/Models/Anims/Enemy1_Placeholder_HitL.fbx");
+            EnsureTexturedImport("Assets/Models/Anims/Enemy1_Placeholder_HitR.fbx");
 
             // 关闭占位几何体
             foreach (string partName in new[] { "Body", "Leg_L", "Leg_R" })
@@ -457,20 +457,20 @@ namespace Duel.EditorTools
             }
             if (avatar != null) animator.avatar = avatar;
 
-            AnimationClip idleClip = LoadClip("Assets/Models/Anims/Enemy_Placeholder_Idle.fbx");
+            AnimationClip idleClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_Idle.fbx");
             // 左劈砍用 SlashLeftB（制作人给的「敌人左攻击.fbx」与它字节完全相同，已删掉重复文件）
-            AnimationClip slashClip = LoadClip("Assets/Models/Anims/Enemy_Placeholder_SlashL.fbx");
+            AnimationClip slashClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_SlashL.fbx");
             if (slashClip == null) slashClip = LoadClip("Assets/Models/Anims/SlashLeft.fbx");
             // 右攻击：制作人重新裁剪过的「右斩」优先
-            AnimationClip slashRightClip = LoadClip("Assets/Models/Anims/Enemy_Placeholder_SlashR.fbx");
+            AnimationClip slashRightClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_SlashR.fbx");
             if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRight360B.fbx");
             if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRight360.fbx");
             if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRightC.fbx");
-            AnimationClip hitRightClip = LoadClip("Assets/Models/Anims/Enemy_Placeholder_HitR.fbx");
-            AnimationClip hitLeftClip = LoadClip("Assets/Models/Anims/Enemy_Placeholder_HitL.fbx");
-            AnimationClip deathClip = LoadClip("Assets/Models/Anims/Enemy_Placeholder_Death.fbx");
-            AnimationClip dodgeLeftClip = LoadClip("Assets/Models/Anims/Enemy_Placeholder_DodgeL.fbx");
-            AnimationClip dodgeRightClip = LoadClip("Assets/Models/Anims/Enemy_Placeholder_DodgeR.fbx");
+            AnimationClip hitRightClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_HitR.fbx");
+            AnimationClip hitLeftClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_HitL.fbx");
+            AnimationClip deathClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_Death.fbx");
+            AnimationClip dodgeLeftClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_DodgeL.fbx");
+            AnimationClip dodgeRightClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_DodgeR.fbx");
             animator.runtimeAnimatorController = BuildEnemyController(
                 idleClip, slashClip, slashRightClip, hitLeftClip, hitRightClip, deathClip,
                 dodgeLeftClip, dodgeRightClip);
@@ -839,7 +839,7 @@ namespace Duel.EditorTools
         /// <summary>取待机动作里的人形片段（跳过 __preview__）。</summary>
         static AnimationClip LoadIdleClip()
         {
-            const string path = "Assets/Models/Anims/Enemy_Placeholder_Idle.fbx";
+            const string path = "Assets/Models/Anims/Enemy1_Placeholder_Idle.fbx";
             AnimationClip fallback = null;
 
             foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(path))
