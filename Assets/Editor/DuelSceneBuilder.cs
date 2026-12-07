@@ -129,13 +129,13 @@ namespace Duel.EditorTools
                 game.comboContact1R = 0.50f;
                 game.comboContact2R = 0.830f;
                 game.comboSecondHitMultiplier = 1.2f;
-                // 三联砍三个判定点（制作人实测：左 440/900/1370ms，右 520/820/1260ms）
+                // 三联砍三个判定点（2026-12-08 更新右三刀：左 440/900/1370ms，右 520/820/1310ms）
                 game.tripleContact1L = 0.44f;
                 game.tripleContact2L = 0.900f;
                 game.tripleContact3L = 1.370f;
                 game.tripleContact1R = 0.52f;
                 game.tripleContact2R = 0.820f;
-                game.tripleContact3R = 1.260f;
+                game.tripleContact3R = 1.310f;
                 game.comboThirdHitMultiplier = 1.5f;
                 // ★ 2026-12-08 关闭：之前让右三联第三段借用左三联动画（旧 z-40 动作的权宜方案），
                 //   现在左右三连都是 z-40 新版、时长一致（2.10s），各自播自己的动画，
