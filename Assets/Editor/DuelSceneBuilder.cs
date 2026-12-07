@@ -1101,6 +1101,21 @@ namespace Duel.EditorTools
                 BuildRootYawCurve(tripleRClip)
             };
 
+            // ★ 连击 / 三连 / 防御受击：片段本身保留根旋转（和原文件一致），
+            //   但**不烘焙转身曲线**（制作人 2026-12-07）：
+            //   这几个动作原本就是"原地连段"，额外重放根旋转会让身体转得过头、和连段方向逻辑打架
+            //   （恢复 RootQ 之前的表现才是对的）。根运动已关，片段里的 RootQ 不会自己生效。
+            string[] noYawStates = { "ComboL", "ComboR", "TripleL", "TripleR", "GuardHitL", "GuardHitR" };
+            for (int i = 0; i < rig.stateNames.Length && i < rig.stateRootYaw.Length; i++)
+            {
+                for (int k = 0; k < noYawStates.Length; k++)
+                {
+                    if (rig.stateNames[i] != noYawStates[k]) continue;
+                    rig.stateRootYaw[i] = null;
+                    break;
+                }
+            }
+
             // 刀光：旧 TrailRenderer 方案（SwordTrail）已停用，改用下面的网格刀光。
             //   这里保留一个引用，方便以后对比；不再启用组件。
             SwordTrail legacyTrail = playerRoot.GetComponent<SwordTrail>();
