@@ -21,7 +21,7 @@ namespace 刀光拖尾
             Transform bladeRoot,
             Transform bladeTip,
             Material material,
-            int segments = 4,
+            int segments = 8,
             Gradient gradient = null,
             string name = 默认物体名)
         {
@@ -45,7 +45,7 @@ namespace 刀光拖尾
             // 默认一把刀就够用的参数
             trail.triggerMode = 触发模式.时间;
             trail.timeInterval = 0.02f;
-            trail.lifetime = 0.28f;
+            trail.lifetime = 0.14f;
             trail.keepCurrentFrame = true;
 
             filter.mesh = null;   // 交给组件自己建

@@ -22,8 +22,10 @@ namespace Duel
         public Trail[] trails;
 
         [Header("残影时长")]
-        public float minLifetime = 0.16f;
-        public float maxLifetime = 0.34f;
+        [Tooltip("关掉后驱动不再改写刀光的 lifetime，直接用组件上手动设的值")]
+        public bool overrideLifetime = false;
+        public float minLifetime = 0.12f;
+        public float maxLifetime = 0.18f;
         [Tooltip("多久不出牌算「慢」（秒）")]
         public float slowInterval = 1.0f;
         [Tooltip("多快算「极速连打」（秒）")]
@@ -81,7 +83,7 @@ namespace Duel
             for (int i = 0; i < trails.Length; i++)
             {
                 if (trails[i] == null) continue;
-                trails[i].SetLifetime(currentLifetime);
+                if (overrideLifetime) trails[i].SetLifetime(currentLifetime);
                 if (emitting) trails[i].Play();
                 else trails[i].Stop();
             }

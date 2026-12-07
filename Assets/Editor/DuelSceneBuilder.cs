@@ -2104,8 +2104,8 @@ namespace Duel.EditorTools
                     tipR.localPosition = tipLocal;
 
                     var trailR = 刀光拖尾.刀光工厂.创建(
-                        swordJoint.gameObject, rootR, tipR, trailMat, 5, gradient, "刀光_右手");
-                    if (trailR != null) trails.Add(trailR);
+                        swordJoint.gameObject, rootR, tipR, trailMat, 8, gradient, "刀光_右手");
+                    if (trailR != null) { trailR.lifetime = 0.14f; trails.Add(trailR); }
 
                     // ---- 左手剑（AddLeftSword 生成的网格，顶点烘焙在右手空间）----
                     Transform leftSword = null;
@@ -2122,8 +2122,8 @@ namespace Duel.EditorTools
                         tipL.localPosition = tipLocal;
 
                         var trailL = 刀光拖尾.刀光工厂.创建(
-                            leftSword.gameObject, rootL, tipL, trailMat, 5, gradient, "刀光_左手");
-                        if (trailL != null) trails.Add(trailL);
+                            leftSword.gameObject, rootL, tipL, trailMat, 8, gradient, "刀光_左手");
+                        if (trailL != null) { trailL.lifetime = 0.14f; trails.Add(trailL); }
                     }
                 }
                 else

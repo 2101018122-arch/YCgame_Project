@@ -24,7 +24,7 @@ namespace 刀光拖尾
         [Tooltip("刀尖")]
         public Transform bladeTip;
         [Tooltip("刀身采样点数：越大越平滑，4~8 足够")]
-        [Range(2, 16)] public int bladeSegments = 4;
+        [Range(2, 16)] public int bladeSegments = 8;
         [Tooltip("弯刀外凸量（0 = 直线刀身）")]
         public float bladeBulge = 0f;
 
@@ -41,7 +41,7 @@ namespace 刀光拖尾
 
         [Header("时间参数")]
         public float timeInterval = 0.02f;
-        public float lifetime = 0.28f;
+        public float lifetime = 0.14f;
 
         [Header("距离触发")]
         public float distanceThreshold = 0.06f;
