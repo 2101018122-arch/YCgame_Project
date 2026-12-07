@@ -344,7 +344,38 @@ namespace Duel
                 //   swingDeliveredHits 还没涨，就会把同一刀重复排进队列 →
                 //   一刀打出两三次伤害，俗称"三联砍打出四五下"。
                 if (pendingPlayerHits.Count == 0 && swingTargetHits > swingDeliveredHits)
+                {
+                    // 临时诊断：确认切入时机与"实际传进去的" startSeconds
+                    if (Duel.DevCheats.LogComboTiming)
+                    {
+                        bool lft = firstSwingDir == 'L';
+                        float p1 = GetPlayerContactTime(firstSwingDir);
+                        float start;
+                        string kind;
+                        if (swingTargetHits == 2)
+                        {
+                            kind = "二连";
+                            start = p1;                                     // PlayCombo 实际传的值
+                        }
+                        else if (swingDeliveredHits == 1)
+                        {
+                            kind = "三连";
+                            start = p1;                                     // PlayTriple 第1次切入
+                        }
+                        else
+                        {
+                            kind = "三连";
+                            bool useLeftTail = !lft && useLeftTailForRightTriple && armsRig != null
+                                               && !string.IsNullOrEmpty(armsRig.tripleStateL);
+                            start = useLeftTail ? tripleContact2L : (lft ? tripleContact2L : tripleContact2R);
+                        }
+                        Debug.Log("[连段时序] 顿帧结束 → 切入 " + kind + " dir=" + firstSwingDir +
+                                  " startSeconds=" + (start * 1000f).ToString("F0") + "ms" +
+                                  " delivered=" + swingDeliveredHits + "/" + swingTargetHits +
+                                  " t=" + Time.unscaledTime.ToString("F3"));
+                    }
                     AdvanceSwingToNextSection();
+                }
             }
 
             // ★ 顿帧（hit stop）只冻动画，游戏逻辑不再跳过：

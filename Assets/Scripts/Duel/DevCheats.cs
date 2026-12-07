@@ -45,6 +45,9 @@ namespace Duel
         /// <summary>慢放倍速（1 = 正常，0.25 = 四分之一速）。由面板滑条控制</summary>
         public static float SlowMotionScale = 0.25f;
 
+        /// <summary>★ 诊断：打印连砍/三连的动作切入时机（切入点 startSeconds、顿帧结束时刻）</summary>
+        public static bool LogComboTiming;
+
         /// <summary>当前应该生效的时间缩放。慢放关掉时是 1</summary>
         public static float TimeScaleNow
         {
