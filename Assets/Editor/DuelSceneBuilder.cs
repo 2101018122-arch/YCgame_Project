@@ -420,22 +420,67 @@ namespace Duel.EditorTools
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             instance.name = "Enemy_Character";
 
-            // 角色外面套一层 Holder：Animator 会覆盖模型自身根节点的旋转，
-            // 朝向必须写在外层，否则一进 Play 就转回去。
+            // ★ 尺寸对齐主角（制作人 2026-12-07）
+            //   注意：不能"先按 Hips 缩、再按脚底抬"——两个约束会互相冲突。
+            //   正确做法：以一个锚点（Hips）定缩放比例，让脚底自然落在对应位置。
+            //   主角：Hips 1.168m、脚趾 0.170m  →  Hips 到脚趾的距离 = 0.998m
+            //   敌人按这个比例缩放后，Hips 自然对齐，脚底也会落在 0.170m 附近。
+            Transform hips = null;
+            float rawHipsY = 1f, rawToeY = 0f;
+            bool hasToe = false;
+            foreach (var t in instance.GetComponentsInChildren<Transform>(true))
+            {
+                string n = t.name.ToLowerInvariant();
+                Vector3 lp = instance.transform.InverseTransformPoint(t.position);
+                if (hips == null && (n.EndsWith(":hips") || n == "hips")) { hips = t; rawHipsY = lp.y; }
+                if (!hasToe && (n.EndsWith(":lefttoebase") || n.EndsWith(":lefttoe"))) { rawToeY = lp.y; hasToe = true; }
+            }
+            if (rawHipsY < 0.1f) rawHipsY = 1f;
+
+            const float playerHipsY = 1.168f;   // 主角 Hips 世界高度（实测）
+            const float playerFootY = 0.170f;   // 主角脚趾世界高度（实测，悬空量）
+            const float playerTopY = 1.969f;    // 主角头顶世界高度（实测）
+            float playerBodyH = playerTopY - playerFootY;            // 主角整体视觉身高 1.799m
+            float rawBodyH = hasToe ? Mathf.Abs(rawHipsY - rawToeY) : rawHipsY;
+            if (rawBodyH < 0.05f) rawBodyH = rawHipsY;
+
+            // 以"脚底→头顶的整体视觉身高"定缩放：这样两人看起来一样大
+            // （用腿长定会因敌人上半身偏短而显矮）
+            float rawTopY = 0f;
+            bool hasTop = false;
+            foreach (var t in instance.GetComponentsInChildren<Transform>(true))
+            {
+                string n = t.name.ToLowerInvariant();
+                if (n.EndsWith(":headtop_end")) { rawTopY = instance.transform.InverseTransformPoint(t.position).y; hasTop = true; break; }
+            }
+            float rawTotalH = hasTop ? Mathf.Abs(rawTopY - rawToeY) : rawBodyH;
+            if (rawTotalH < 0.1f) rawTotalH = rawBodyH;
+
+            float baseScale = playerBodyH / rawTotalH;
+
             GameObject holder = new GameObject("myHolderder");
             holder.transform.SetParent(enemyRoot, false);
-
-            // 原始角色高 2.10、脚底 min.y = -0.17；缩到 1.80m 并贴地
-            const float baseScale = 1.80f / 2.10f;
             holder.transform.localScale = Vector3.one * baseScale;
-            holder.transform.localPosition = new Vector3(EnemyHolderX, 0.17f * baseScale, EnemyHolderZ);
+            holder.transform.localPosition = new Vector3(EnemyHolderX, 0f, EnemyHolderZ);
             holder.transform.localRotation = Quaternion.Euler(0f, EnemyFacingYaw, 0f);
 
             instance.transform.SetParent(holder.transform, false);
-            // 制作人手调的值：模型在容器内再往 -X 挪 0.5、微转 0.15°
             instance.transform.localPosition = new Vector3(EnemyModelLocalX, 0f, 0f);
             instance.transform.localRotation = Quaternion.Euler(0f, EnemyModelYaw, 0f);
             instance.transform.localScale = Vector3.one;
+
+            // 量缩放后的实际脚底，抬到主角的悬空高度（只做这一次修正）
+            float curToeY = 0f;
+            bool gotToe = false;
+            foreach (var t in instance.GetComponentsInChildren<Transform>(true))
+            {
+                string n = t.name.ToLowerInvariant();
+                if (n.EndsWith(":lefttoebase") || n.EndsWith(":lefttoe")) { curToeY = t.position.y; gotToe = true; break; }
+            }
+            float lift = gotToe ? (playerFootY - curToeY) : 0f;
+            holder.transform.localPosition = new Vector3(EnemyHolderX, lift, EnemyHolderZ);
+            Debug.Log("[DuelSceneBuilder] 敌人尺寸对齐：原始总高 " + rawTotalH.ToString("F3") + "m → 缩放 " +
+                      baseScale.ToString("F3") + " → 脚底抬升 " + lift.ToString("F3") + "m");
 
             // 只要蒙皮身体，别把 FBX 里附带的其他网格一起显示
             foreach (Renderer r in instance.GetComponentsInChildren<Renderer>(true))
