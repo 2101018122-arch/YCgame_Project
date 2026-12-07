@@ -567,13 +567,12 @@ namespace Duel.EditorTools
             };
             rig.bodyRenderers = enemyRoot.GetComponentsInChildren<Renderer>(true);
 
-            // ★ 敌人全程关根运动（制作人 2026-12-07）。
-            //   ★★ 2026-12-07 制作人要求去掉烘焙曲线 ★★
-            //   之前敌人用 stateRootYaw / stateRootMoveX/Y/Z 重放动画的转身和踏步，
-            //   现在全部去掉：曲线数组留空，EnemyRig 里的 ApplyRootYaw/ApplyRootMove
-            //   检测到"没有曲线"就什么都不做，动画按原始方式播放。
+            // ★ 敌人全程关根运动，转身/位移靠烘焙曲线重放（制作人 2026-12-07）。
+            //   现在敌人用的是主角动作的副本，所以直接复用同一套烘焙逻辑：
+            //   · stateRootYaw       → 转身（绝对角度，不累积）
+            //   · stateRootMoveX/Y/Z → 位移（相对原位，首尾归零不漂移）
             if (rig.modelAnimator != null) rig.modelAnimator.applyRootMotion = false;
-            rig.lockPositionWhileAttacking = false;
+            rig.lockPositionWhileAttacking = false;   // 位置改由位移曲线驱动，锁定会把它抹掉
             rig.lockRotationWhileAttacking = false;
 
             var enemyClips = new AnimationClip[]
@@ -582,12 +581,18 @@ namespace Duel.EditorTools
                 hitRightClip, deathClip, dodgeLeftClip, dodgeRightClip
             };
 
-            // 不烘焙任何曲线（留空数组）
-            rig.stateRootYaw = new AnimationCurve[0];
-            rig.stateRootMoveX = new AnimationCurve[0];
-            rig.stateRootMoveY = new AnimationCurve[0];
-            rig.stateRootMoveZ = new AnimationCurve[0];
-            Debug.Log("[DuelSceneBuilder] 敌人烘焙曲线已全部去掉（转交动画自身播放）");
+            rig.stateRootYaw = new AnimationCurve[enemyClips.Length];
+            for (int i = 0; i < enemyClips.Length; i++)
+            {
+                // SlashR 是旋身斩、Death 倒地后朝向要保留，这两个不做末帧归零
+                bool closeLoop = rig.stateNames[i] != "SlashR" && rig.stateNames[i] != "Death";
+                rig.stateRootYaw[i] = BuildRootYawCurve(enemyClips[i], closeLoop);
+            }
+            rig.stateRootMoveX = BuildRootMoveCurves(enemyClips, "RootT.x");
+            rig.stateRootMoveY = BuildRootMoveCurves(enemyClips, "RootT.y");
+            rig.stateRootMoveZ = BuildRootMoveCurves(enemyClips, "RootT.z");
+            Debug.Log("[DuelSceneBuilder] 敌人烘焙曲线已恢复：转身 " + rig.stateRootYaw.Length +
+                      " 条 + 位移 " + rig.stateRootMoveX.Length + " 条");
 
             BuildAttackIndicator(enemyRoot);
             BuildSwordGlow(instance, rig);
