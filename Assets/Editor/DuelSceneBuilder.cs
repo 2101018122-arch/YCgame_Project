@@ -16,7 +16,7 @@ namespace Duel.EditorTools
         /// 制作人确认：所有动画原生就多转 45°，所以统一用 45° 补掉。
         /// 待机 / 左砍 / 受击 / 死亡 都由这个值决定。
         /// </summary>
-        const float EnemyFacingYaw = 180f;   // 制作人 2026-12-07：敌人站在 +Z、玩家在 0，转 180° 面朝玩家
+        const float EnemyFacingYaw = 40f;   // 制作人 2026-12-07：敌人朝向基准 40°（与主角 bodyBaseYaw 一致）
 
         /// <summary>敌人在父节点下的水平偏移。
         /// 注意：父节点 Enemy_Guard 旋转了 180°，local X 会被翻转成 world -X。
@@ -965,6 +965,7 @@ namespace Duel.EditorTools
             yawNode.transform.SetParent(playerRoot, false);
             // 制作人 2026-12-07：动画已在 Blender 里对齐到模型原始朝向（Hips=0），
             // 模型不再需要 45°/25° 这种整体旋转补丁。
+            // 但主角身体（PlayerBody）需要一个 40° 的基准偏航（见下方 rig.bodyBaseYaw）。
             const float playerBaseYaw = 0f;
             yawNode.transform.localRotation = Quaternion.Euler(0f, playerBaseYaw, 0f);
 
@@ -1076,6 +1077,13 @@ namespace Duel.EditorTools
             if (trailDriver != null) trailDriver.rig = rig;
             rig.modelRoot = yawNode.transform;                 // 朝向修正作用在 wrapper 上
             rig.baseYaw = 0f;                                 // 模型无需整体旋转补丁（动画已在 Blender 对齐）
+            // ★ 制作人 2026-12-07：主角身体基准偏航 40°。
+            //   PlayerAnimRig 会用 bodyBaseYaw 作为 body 的朝向基准，
+            //   所以 PlayerBody 的 localRotY 也要同步设成同一个值。
+            const float playerBodyBaseYaw = 40f;
+            rig.bodyBaseYaw = playerBodyBaseYaw;
+            if (rig.animator != null)
+                rig.animator.transform.localRotation = Quaternion.Euler(0f, playerBodyBaseYaw, 0f);
             rig.bodyHomeLocalPosition = instance.transform.localPosition;   // 模型原位（出招前归位用）
             // 动作过渡淡入时长（每次构建都固化，避免场景里残留旧值）
             // ★ 根运动：放开（不钉原位）。位置有 maxDrift 限位兜底，不会被推出战场
