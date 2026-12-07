@@ -500,22 +500,22 @@ namespace Duel.EditorTools
             }
             if (avatar != null) animator.avatar = avatar;
 
-            // ★ 敌人动画统一走 FilteredClip，但**不做 RootQ 归一化**
-            //   （2026-12-07 教训：归一化会把敌人动画的俯仰基准清零，
-            //     而主角动画的俯仰基准是 18.29°，清零后敌人看起来后仰。
-            //     正确做法是把敌人的俯仰补到和主角一致，见 FixPitchToMatch。）
-            AnimationClip idleClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_Idle.fbx", "EnemyIdle", true, false, true, true);
-            AnimationClip slashClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_SlashL.fbx", "EnemySlashL", false, false, true, true);
+            // ★ 敌人动画 = 主角动作的副本（制作人 2026-12-07）
+            //   Enemy1_Placeholder_*.fbx 是从 Player1_Placeholder_*.fbx 复制的，
+            //   所以两边动作完全一致，Humanoid 重定向零偏差。
+            //   不做 RootQ 归一化（主角动作的俯仰基准 18.29° 保留）。
+            AnimationClip idleClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_Idle.fbx", "EnemyIdle", true, false, true, false);
+            AnimationClip slashClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_SlashL.fbx", "EnemySlashL", false, false, true, false);
             if (slashClip == null) slashClip = LoadClip("Assets/Models/Anims/SlashLeft.fbx");
-            AnimationClip slashRightClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_SlashR.fbx", "EnemySlashR", false, false, true, true);
+            AnimationClip slashRightClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_SlashR.fbx", "EnemySlashR", false, false, true, false);
             if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRight360B.fbx");
             if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRight360.fbx");
             if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRightC.fbx");
-            AnimationClip hitRightClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_HitR.fbx", "EnemyHitR", false, false, true, true);
-            AnimationClip hitLeftClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_HitL.fbx", "EnemyHitL", false, false, true, true);
-            AnimationClip deathClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_Death.fbx", "EnemyDeath", false, false, true, true);
-            AnimationClip dodgeLeftClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_DodgeL.fbx", "EnemyDodgeL", false, false, true, true);
-            AnimationClip dodgeRightClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_DodgeR.fbx", "EnemyDodgeR", false, false, true, true);
+            AnimationClip hitRightClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_HitR.fbx", "EnemyHitR", false, false, true, false);
+            AnimationClip hitLeftClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_HitL.fbx", "EnemyHitL", false, false, true, false);
+            AnimationClip deathClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_Death.fbx", "EnemyDeath", false, false, true, false);
+            AnimationClip dodgeLeftClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_DodgeL.fbx", "EnemyDodgeL", false, false, true, false);
+            AnimationClip dodgeRightClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_DodgeR.fbx", "EnemyDodgeR", false, false, true, false);
             animator.runtimeAnimatorController = BuildEnemyController(
                 idleClip, slashClip, slashRightClip, hitLeftClip, hitRightClip, deathClip,
                 dodgeLeftClip, dodgeRightClip);
