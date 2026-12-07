@@ -482,8 +482,16 @@ namespace Duel
         public void SaveModelHome()
         {
             if (modelAnimator == null || modelHomeSaved) return;
+
+            // ★ 朝向归一化到 0（制作人 2026-12-07）
+            //   T-pose 等 FBX 自带一个初始偏航（本模型 -18.4°），
+            //   如果原样记成"原位"，转身曲线就是相对这个歪角度施加的，结果永远偏 18°。
+            //   这里把初始偏航清零，朝向完全由 holder 的 baseYaw 和曲线决定。
+            Vector3 e = modelAnimator.transform.localRotation.eulerAngles;
+            modelAnimator.transform.localRotation = Quaternion.Euler(0f, 0f, 0f);
+
             modelHomeLocalPos = modelAnimator.transform.localPosition;
-            modelHomeLocalRot = modelAnimator.transform.localRotation;
+            modelHomeLocalRot = Quaternion.identity;
             modelHomeSaved = true;
         }
 

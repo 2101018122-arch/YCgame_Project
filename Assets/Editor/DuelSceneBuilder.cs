@@ -16,16 +16,16 @@ namespace Duel.EditorTools
         /// 制作人确认：所有动画原生就多转 45°，所以统一用 45° 补掉。
         /// 待机 / 左砍 / 受击 / 死亡 都由这个值决定。
         /// </summary>
-        const float EnemyFacingYaw = 0f;   // Enemy_Guard 自带 180°，这里再加 180 会变成背对；保持 0
+        const float EnemyFacingYaw = 21.3f;   // 制作人 2026-12-07：T-pose 模型经 Humanoid 重定向后，Idle 时 Hips 自带约 -21.3° 偏航（Blender 里 Hips 世界Z=0，是 Unity 重定向引入的），这里补偿掉
 
         /// <summary>敌人在父节点下的水平偏移。
         /// 注意：父节点 Enemy_Guard 旋转了 180°，local X 会被翻转成 world -X。
         /// 制作人要求敌人世界坐标 X = -0.216，所以这里填 +0.216。</summary>
-        const float EnemyHolderX = 0.216f;
-        const float EnemyHolderZ = 0.461f;
+        const float EnemyHolderX = 0f;     // 制作人 2026-12-07：归零，让敌人正对站位中心
+        const float EnemyHolderZ = 0f;
 
         /// <summary>模型在容器内部的额外偏移/朝向（制作人手调确认的值）。</summary>
-        const float EnemyModelLocalX = -0.5f;
+        const float EnemyModelLocalX = 0f;   // 制作人 2026-12-07：归零，模型不再偏离容器中心
         const float EnemyModelYaw = 0f;
 
         /// <summary>
