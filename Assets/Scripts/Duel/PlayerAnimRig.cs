@@ -95,6 +95,10 @@ namespace Duel
         [Tooltip("构建器给模型设的基准朝向（度）")]
         public float baseYaw = 45f;
 
+        [Tooltip("身体（Animator 所在节点）的基准偏航（度）。场景里给 PlayerBody 设的 localRotY 填这里，" +
+                 "否则 Play 时会被 LateUpdate 的朝向逻辑覆盖成动画值/回正到 0")]
+        public float bodyBaseYaw = 0f;
+
         [Header("根运动限位")]
         [Tooltip("钉死主角的轴：位置和朝向都不让根运动带走。★ 默认关闭：钉住位置会连高度一起钉死，动画想跃起时腿就会折叠")]
         public bool pinBodyInPlace = false;
@@ -470,7 +474,8 @@ namespace Duel
 
             Transform body = animator.transform;
             Vector3 e = body.localEulerAngles;
-            float off = Mathf.DeltaAngle(0f, e.y);
+            // ★ 基准是 bodyBaseYaw（场景里 PlayerBody 的偏航），不是 0
+            float off = Mathf.DeltaAngle(bodyBaseYaw, e.y);
             if (Mathf.Abs(off) <= 0.5f) return;
 
             float step = Mathf.Min(Mathf.Abs(off), facingReturnSpeed * Time.deltaTime);
@@ -694,14 +699,15 @@ namespace Duel
 
                 // ★ 朝向交给根运动：旋身斩要真的转起来。
                 //   只保留 Y 轴，防止根运动里的 X/Z 歪斜慢慢累积把角色转歪。
+                //   叠加 bodyBaseYaw：场景里给 PlayerBody 设的基准偏航（例如 40°）。
                 Vector3 e = body.localEulerAngles;
-                float yaw = e.y;
-                body.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                float yaw = e.y - bodyBaseYaw;
+                body.localRotation = Quaternion.Euler(0f, bodyBaseYaw + yaw, 0f);
 
                 // 待机时把动作累积的转体缓慢拉回基准朝向
                 if (returnYawSpeed > 0f && currentState == idleState)
                 {
-                    float yawOffset = Mathf.DeltaAngle(0f, yaw);
+                    float yawOffset = Mathf.DeltaAngle(bodyBaseYaw, yaw);
                     if (Mathf.Abs(yawOffset) > 0.3f)
                     {
                         float step = Mathf.Min(Mathf.Abs(yawOffset), returnYawSpeed * Time.deltaTime);
@@ -758,7 +764,8 @@ namespace Duel
             if (returnYawSpeed > 0f && !dead && currentState == idleState)
             {
                 Vector3 e = body.localEulerAngles;
-                float yawOffset = Mathf.DeltaAngle(0f, e.y);
+                // ★ 基准是 bodyBaseYaw（场景里给 PlayerBody 设的偏航），不是 0
+                float yawOffset = Mathf.DeltaAngle(bodyBaseYaw, e.y);
                 if (Mathf.Abs(yawOffset) > 0.3f)
                 {
                     float step = Mathf.Min(Mathf.Abs(yawOffset), returnYawSpeed * Time.deltaTime);
@@ -795,6 +802,9 @@ namespace Duel
                 //   动作是从不同朝向导出的，右攻击刚好≈0 所以一直是对的；
                 //   左向动作差约 80°，不补就会明显歪。
                 yaw += GetStateYawRoll();
+                // ★ 再叠加 bodyBaseYaw（场景里给 PlayerBody 设的基准偏航，例如 40°）。
+                //   曲线首尾都是 0，所以最终停在 bodyBaseYaw 上，而不是 0。
+                yaw += bodyBaseYaw;
                 Vector3 e = body.localEulerAngles;
                 body.localRotation = Quaternion.Euler(e.x, yaw, e.z);
             }
