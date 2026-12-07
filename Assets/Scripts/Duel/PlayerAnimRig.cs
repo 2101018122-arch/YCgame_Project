@@ -73,6 +73,22 @@ namespace Duel
         public AnimationCurve[] stateRootMoveY = new AnimationCurve[0];
         public AnimationCurve[] stateRootMoveZ = new AnimationCurve[0];
 
+        /// <summary>
+        /// 每个片段自己的"基准朝向"（t=0 时的 RootQ 偏航角）。
+        /// 动作是各自从不同朝向导出的（实测：SlashR=+37°、SlashL=-37°、HitR=-39°…），
+        /// 模型本体又被整体转了 baseYaw(45°)。两者一减就是这个动作需要补的角度差：
+        /// 右攻击刚好≈0（所以它一直是对的），左向动作差约 80°。
+        /// 转身和位移都要按这个差修正，否则只有"刚好对上"的那个动作表现正常。
+        /// </summary>
+        public float[] stateBaseYaw = new float[0];
+
+        /// <summary>
+        /// 哪些状态要套用"片段基准朝向补正"。
+        /// 默认全 false —— 因为已经有一批动作是正确的（右攻击 / 左防御 / 左格挡 / 左右闪避），
+        /// 全局套用会把它们改坏。要修哪个动作，就把对应状态勾上。
+        /// </summary>
+        public bool[] stateApplyBaseYawFix = new bool[0];
+
         [Tooltip("模型根节点（朝向修正作用在它身上）")]
         public Transform modelRoot;
 
@@ -525,6 +541,22 @@ namespace Duel
             return GetClipLength(stateName);
         }
 
+        /// <summary>当前动作自带的基准朝向差（片段 t=0 朝向 - 模型基准朝向）。</summary>
+        float GetStateYawRoll()
+        {
+            if (stateBaseYaw == null || stateNames == null || string.IsNullOrEmpty(currentState)) return 0f;
+            int count = Mathf.Min(stateNames.Length, stateBaseYaw.Length);
+            for (int i = 0; i < count; i++)
+            {
+                if (stateNames[i] != currentState) continue;
+                // 只有明确勾选的才补正，默认不动（保护已经正确的动作）
+                if (stateApplyBaseYawFix == null || i >= stateApplyBaseYawFix.Length || !stateApplyBaseYawFix[i])
+                    return 0f;
+                return Mathf.DeltaAngle(baseYaw, stateBaseYaw[i]);
+            }
+            return 0f;
+        }
+
         /// <summary>这些状态要重放"位移出去再回来"的根位移。</summary>
         bool IsHitLikeState()
         {
@@ -583,6 +615,11 @@ namespace Duel
             //   这里先转回来，位移才会沿角色"视觉上的正左右"走。
             if (Mathf.Abs(baseYaw) > 0.01f)
                 offset = Quaternion.Euler(0f, -baseYaw, 0f) * offset;
+
+            // ★ 再补上这个动作自己的基准朝向差（和转身用的是同一个角度）
+            float roll = GetStateYawRoll();
+            if (Mathf.Abs(roll) > 0.01f)
+                offset = Quaternion.Euler(0f, roll, 0f) * offset;
 
             body.localPosition = bodyHomeLocalPosition + offset;
         }
@@ -750,6 +787,10 @@ namespace Duel
             if (rootYaw != null && rootYaw.length > 0)
             {
                 float yaw = rootYaw.Evaluate(GetCurrentStateTime());
+                // ★ 加上这个动作自带的基准朝向差（片段朝向 - 模型基准朝向）。
+                //   动作是从不同朝向导出的，右攻击刚好≈0 所以一直是对的；
+                //   左向动作差约 80°，不补就会明显歪。
+                yaw += GetStateYawRoll();
                 Vector3 e = body.localEulerAngles;
                 body.localRotation = Quaternion.Euler(e.x, yaw, e.z);
             }

@@ -1115,6 +1115,33 @@ namespace Duel.EditorTools
             rig.stateRootMoveX = BuildRootMoveCurves(playerOrderedClips, "RootT.x");
             rig.stateRootMoveY = BuildRootMoveCurves(playerOrderedClips, "RootT.y");
             rig.stateRootMoveZ = BuildRootMoveCurves(playerOrderedClips, "RootT.z");
+
+            // ★ 每个片段自带的基准朝向（t=0 的 RootQ 偏航角）：
+            //   动作是从不同朝向导出的（右攻击≈+37°、左向动作≈-37°），
+            //   模型本体又被整体转了 45°，两者之差就是这个动作需要补的角度。
+            rig.stateBaseYaw = new float[playerOrderedClips.Length];
+            // 默认全关：已经正确的动作不能被改坏。
+            // 制作人已确认正确的 5 个动作：右攻击 SlashR / 左防御 GuardL / 左格挡 GuardHitL /
+            // 左闪避 DodgeL / 右闪避 DodgeR —— 先只给这 5 个套补正，用来验证补正角公式。
+            rig.stateApplyBaseYawFix = new bool[playerOrderedClips.Length];
+            {
+                string[] trialStates = { "SlashR", "GuardL", "GuardHitL", "DodgeL", "DodgeR" };
+                for (int i = 0; i < rig.stateNames.Length && i < rig.stateApplyBaseYawFix.Length; i++)
+                    for (int k = 0; k < trialStates.Length; k++)
+                        if (rig.stateNames[i] == trialStates[k]) rig.stateApplyBaseYawFix[i] = true;
+            }
+            {
+                var baseLog = new System.Text.StringBuilder("[DuelSceneBuilder] 各片段基准朝向（补正角 = 片段 - 模型45°）：");
+                for (int i = 0; i < playerOrderedClips.Length; i++)
+                {
+                    float b = GetClipBaseYaw(playerOrderedClips[i]);
+                    rig.stateBaseYaw[i] = b;
+                    if (playerOrderedClips[i] == null) continue;
+                    baseLog.Append("\n  " + rig.stateNames[i].PadRight(9) + " 片段=" + b.ToString("F1") +
+                                   "°  补正=" + Mathf.DeltaAngle(45f, b).ToString("F1") + "°  套用=" + rig.stateApplyBaseYawFix[i]);
+                }
+                Debug.Log(baseLog.ToString());
+            }
             Debug.Log("[DuelSceneBuilder] 主角根位移曲线：HitL=" + CurveRange(rig.stateRootMoveX[1]) +
                       "m  HitR=" + CurveRange(rig.stateRootMoveX[2]) + "m（X 轴）");
 
@@ -1623,6 +1650,25 @@ namespace Duel.EditorTools
                 keys[i] = new Keyframe(t, v);
             }
             return new AnimationCurve(keys);
+        }
+
+        /// <summary>曲线上某状态的转身范围描述（日志用）。</summary>
+        /// <summary>取片段 t=0 时根节点朝向的偏航角（度）；没有 RootQ 返回 0。</summary>
+        static float GetClipBaseYaw(AnimationClip clip)
+        {
+            if (clip == null) return 0f;
+            AnimationCurve cx = null, cy = null, cz = null, cw = null;
+            foreach (var b in AnimationUtility.GetCurveBindings(clip))
+            {
+                if (b.path != "") continue;
+                if (b.propertyName == "RootQ.x") cx = AnimationUtility.GetEditorCurve(clip, b);
+                else if (b.propertyName == "RootQ.y") cy = AnimationUtility.GetEditorCurve(clip, b);
+                else if (b.propertyName == "RootQ.z") cz = AnimationUtility.GetEditorCurve(clip, b);
+                else if (b.propertyName == "RootQ.w") cw = AnimationUtility.GetEditorCurve(clip, b);
+            }
+            if (cx == null || cy == null || cz == null || cw == null) return 0f;
+            var q = new Quaternion(cx.Evaluate(0f), cy.Evaluate(0f), cz.Evaluate(0f), cw.Evaluate(0f));
+            return q.eulerAngles.y;
         }
 
         static AnimationCurve[] BuildRootMoveCurves(AnimationClip[] clips, string axisProperty)
