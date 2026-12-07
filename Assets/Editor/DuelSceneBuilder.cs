@@ -16,7 +16,7 @@ namespace Duel.EditorTools
         /// 制作人确认：所有动画原生就多转 45°，所以统一用 45° 补掉。
         /// 待机 / 左砍 / 受击 / 死亡 都由这个值决定。
         /// </summary>
-        const float EnemyFacingYaw = 45f;
+        const float EnemyFacingYaw = 0f;   // 动画已在 Blender 归零，不再需要朝向补偿
 
         /// <summary>敌人在父节点下的水平偏移。
         /// 注意：父节点 Enemy_Guard 旋转了 180°，local X 会被翻转成 world -X。
@@ -26,7 +26,7 @@ namespace Duel.EditorTools
 
         /// <summary>模型在容器内部的额外偏移/朝向（制作人手调确认的值）。</summary>
         const float EnemyModelLocalX = -0.5f;
-        const float EnemyModelYaw = 0.15f;
+        const float EnemyModelYaw = 0f;
 
         /// <summary>
         /// 劈砍动画自带的朝向补偿角。
@@ -392,7 +392,7 @@ namespace Duel.EditorTools
         /// <summary>敌人换成「待机动作」里自带的女角色，并接上待机 + 左劈砍两段动画。</summary>
         static void AttachEnemyModel(Transform enemyRoot, EnemyRig rig)
         {
-            const string modelPath = "Assets/Models/Anims/IdleAction.fbx";
+            const string modelPath = "Assets/Models/Anims/IdleAction_fixed.fbx";
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             if (prefab == null)
             {
@@ -402,11 +402,11 @@ namespace Duel.EditorTools
 
             // FBX 里内嵌了 diffuse / normal / specular 三张贴图，但导入时没生成材质。
             // 打开「导入材质」，Unity 会自动提取贴图并建材质。
-            EnsureTexturedImport("Assets/Models/Anims/IdleAction.fbx");
+            EnsureTexturedImport("Assets/Models/Anims/IdleAction_fixed.fbx");
             EnsureTexturedImport("Assets/Models/Anims/SlashLeft.fbx");
             EnsureTexturedImport("Assets/Models/Anims/SlashRight.fbx");
-            EnsureTexturedImport("Assets/Models/Anims/HitLeft.fbx");
-            EnsureTexturedImport("Assets/Models/Anims/HitRight.fbx");
+            EnsureTexturedImport("Assets/Models/Anims/HitLeft_fixed.fbx");
+            EnsureTexturedImport("Assets/Models/Anims/HitRight_fixed.fbx");
 
             // 关闭占位几何体
             foreach (string partName in new[] { "Body", "Leg_L", "Leg_R" })
@@ -441,7 +441,7 @@ namespace Duel.EditorTools
                 if (!(r is SkinnedMeshRenderer)) r.enabled = false;
             }
 
-            ApplyExtractedTextures(instance, "Assets/Models/Anims/IdleAction.fbx");
+            ApplyExtractedTextures(instance, "Assets/Models/Anims/IdleAction_fixed.fbx");
 
             Animator animator = instance.GetComponent<Animator>();
             if (animator == null) animator = instance.AddComponent<Animator>();
@@ -455,20 +455,20 @@ namespace Duel.EditorTools
             }
             if (avatar != null) animator.avatar = avatar;
 
-            AnimationClip idleClip = LoadClip("Assets/Models/Anims/IdleAction.fbx");
+            AnimationClip idleClip = LoadClip("Assets/Models/Anims/IdleAction_fixed.fbx");
             // 左劈砍用 SlashLeftB（制作人给的「敌人左攻击.fbx」与它字节完全相同，已删掉重复文件）
-            AnimationClip slashClip = LoadClip("Assets/Models/Anims/SlashLeftB.fbx");
+            AnimationClip slashClip = LoadClip("Assets/Models/Anims/SlashLeftB_fixed.fbx");
             if (slashClip == null) slashClip = LoadClip("Assets/Models/Anims/SlashLeft.fbx");
             // 右攻击：制作人重新裁剪过的「右斩」优先
-            AnimationClip slashRightClip = LoadClip("Assets/Models/Anims/SlashRightTrim.fbx");
+            AnimationClip slashRightClip = LoadClip("Assets/Models/Anims/SlashRightTrim_fixed.fbx");
             if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRight360B.fbx");
             if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRight360.fbx");
             if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRightC.fbx");
-            AnimationClip hitRightClip = LoadClip("Assets/Models/Anims/HitRight.fbx");
-            AnimationClip hitLeftClip = LoadClip("Assets/Models/Anims/HitLeft.fbx");
-            AnimationClip deathClip = LoadClip("Assets/Models/Anims/EnemyDeath.fbx");
-            AnimationClip dodgeLeftClip = LoadClip("Assets/Models/Anims/EnemyDodgeL.fbx");
-            AnimationClip dodgeRightClip = LoadClip("Assets/Models/Anims/EnemyDodgeR.fbx");
+            AnimationClip hitRightClip = LoadClip("Assets/Models/Anims/HitRight_fixed.fbx");
+            AnimationClip hitLeftClip = LoadClip("Assets/Models/Anims/HitLeft_fixed.fbx");
+            AnimationClip deathClip = LoadClip("Assets/Models/Anims/EnemyDeath_fixed.fbx");
+            AnimationClip dodgeLeftClip = LoadClip("Assets/Models/Anims/EnemyDodgeL_fixed.fbx");
+            AnimationClip dodgeRightClip = LoadClip("Assets/Models/Anims/EnemyDodgeR_fixed.fbx");
             animator.runtimeAnimatorController = BuildEnemyController(
                 idleClip, slashClip, slashRightClip, hitLeftClip, hitRightClip, deathClip,
                 dodgeLeftClip, dodgeRightClip);
@@ -534,9 +534,15 @@ namespace Duel.EditorTools
                 hitRightClip, deathClip, dodgeLeftClip, dodgeRightClip
             };
 
+            // ★ 需要"不闭合"的状态：末帧保留旋转，不在结尾弹回正前方。
+            //   · SlashR 是 360° 旋身斩（累计 ~390°），闭合会在结尾倒转一圈
+            //   · Death 倒地后朝向必须保留
             rig.stateRootYaw = new AnimationCurve[enemyClips.Length];
             for (int i = 0; i < enemyClips.Length; i++)
-                rig.stateRootYaw[i] = BuildRootYawCurve(enemyClips[i]);
+            {
+                bool closeLoop = rig.stateNames[i] != "SlashR" && rig.stateNames[i] != "Death";
+                rig.stateRootYaw[i] = BuildRootYawCurve(enemyClips[i], closeLoop);
+            }
 
             rig.stateRootMoveX = BuildRootMoveCurves(enemyClips, "RootT.x");
             rig.stateRootMoveY = BuildRootMoveCurves(enemyClips, "RootT.y");
@@ -831,7 +837,7 @@ namespace Duel.EditorTools
         /// <summary>取待机动作里的人形片段（跳过 __preview__）。</summary>
         static AnimationClip LoadIdleClip()
         {
-            const string path = "Assets/Models/Anims/IdleAction.fbx";
+            const string path = "Assets/Models/Anims/IdleAction_fixed.fbx";
             AnimationClip fallback = null;
 
             foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(path))
