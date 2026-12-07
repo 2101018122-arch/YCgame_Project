@@ -118,16 +118,16 @@ namespace Duel.EditorTools
                 game.lowDamageCap = 8f;
                 game.highDamageMin = 20f;
                 game.maxEnemyReactionDelayMs = 0f;
-                // 主角攻击判定时机（制作人 2026-12-06 定）
-                game.playerContactTimeL = 0.425f;
-                game.playerContactTimeR = 0.465f;
+                // 主角攻击判定时机（制作人 2026-12-08 更新：左斩 440ms / 右斩 470ms）
+                game.playerContactTimeL = 0.440f;
+                game.playerContactTimeR = 0.470f;
                 // 主角攻击命中时，主角自己的挥砍也顿帧（命中瞬间双方一起定住）
                 game.playerAttackFreezesSelf = true;
-                // 连砍两刀的两个判定时刻（左 425/905ms，右 465/860ms）
+                // 连砍两刀的两个判定时刻（2026-12-08 更新第二刀：左 875ms / 右 830ms）
                 game.comboContact1L = 0.42f;
-                game.comboContact2L = 0.905f;
+                game.comboContact2L = 0.875f;
                 game.comboContact1R = 0.50f;
-                game.comboContact2R = 0.860f;
+                game.comboContact2R = 0.830f;
                 game.comboSecondHitMultiplier = 1.2f;
                 // 三联砍三个判定点（制作人实测：左 440/900/1370ms，右 520/820/1260ms）
                 game.tripleContact1L = 0.44f;
