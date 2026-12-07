@@ -16,7 +16,7 @@ namespace Duel.EditorTools
         /// 制作人确认：所有动画原生就多转 45°，所以统一用 45° 补掉。
         /// 待机 / 左砍 / 受击 / 死亡 都由这个值决定。
         /// </summary>
-        const float EnemyFacingYaw = 21.3f;   // 制作人 2026-12-07：T-pose 模型经 Humanoid 重定向后，Idle 时 Hips 自带约 -21.3° 偏航（Blender 里 Hips 世界Z=0，是 Unity 重定向引入的），这里补偿掉
+        const float EnemyFacingYaw = 0f;   // 场景里的朝向补偿（Scene 应该正）
 
         /// <summary>敌人在父节点下的水平偏移。
         /// 注意：父节点 Enemy_Guard 旋转了 180°，local X 会被翻转成 world -X。
@@ -498,20 +498,22 @@ namespace Duel.EditorTools
             }
             if (avatar != null) animator.avatar = avatar;
 
-            AnimationClip idleClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_Idle.fbx");
-            // 左劈砍用 SlashLeftB（制作人给的「敌人左攻击.fbx」与它字节完全相同，已删掉重复文件）
-            AnimationClip slashClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_SlashL.fbx");
+            // ★ 敌人动画统一走 FilteredClip，但**不做 RootQ 归一化**
+            //   （2026-12-07 教训：归一化会把敌人动画的俯仰基准清零，
+            //     而主角动画的俯仰基准是 18.29°，清零后敌人看起来后仰。
+            //     正确做法是把敌人的俯仰补到和主角一致，见 FixPitchToMatch。）
+            AnimationClip idleClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_Idle.fbx", "EnemyIdle", true, false, true, true);
+            AnimationClip slashClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_SlashL.fbx", "EnemySlashL", false, false, true, true);
             if (slashClip == null) slashClip = LoadClip("Assets/Models/Anims/SlashLeft.fbx");
-            // 右攻击：制作人重新裁剪过的「右斩」优先
-            AnimationClip slashRightClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_SlashR.fbx");
+            AnimationClip slashRightClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_SlashR.fbx", "EnemySlashR", false, false, true, true);
             if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRight360B.fbx");
             if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRight360.fbx");
             if (slashRightClip == null) slashRightClip = LoadClip("Assets/Models/Anims/SlashRightC.fbx");
-            AnimationClip hitRightClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_HitR.fbx");
-            AnimationClip hitLeftClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_HitL.fbx");
-            AnimationClip deathClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_Death.fbx");
-            AnimationClip dodgeLeftClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_DodgeL.fbx");
-            AnimationClip dodgeRightClip = LoadClip("Assets/Models/Anims/Enemy1_Placeholder_DodgeR.fbx");
+            AnimationClip hitRightClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_HitR.fbx", "EnemyHitR", false, false, true, true);
+            AnimationClip hitLeftClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_HitL.fbx", "EnemyHitL", false, false, true, true);
+            AnimationClip deathClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_Death.fbx", "EnemyDeath", false, false, true, true);
+            AnimationClip dodgeLeftClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_DodgeL.fbx", "EnemyDodgeL", false, false, true, true);
+            AnimationClip dodgeRightClip = FilteredClip("Assets/Models/Anims/Enemy1_Placeholder_DodgeR.fbx", "EnemyDodgeR", false, false, true, true);
             animator.runtimeAnimatorController = BuildEnemyController(
                 idleClip, slashClip, slashRightClip, hitLeftClip, hitRightClip, deathClip,
                 dodgeLeftClip, dodgeRightClip);
@@ -1762,7 +1764,7 @@ namespace Duel.EditorTools
         }
 
         static AnimationClip FilteredClip(string fbxPath, string assetName, bool loop, bool stripRootMoveXZ,
-            bool keepRootRotation = true)
+            bool keepRootRotation = true, bool normalizeRootBasis = false)
         {
             AnimationClip source = LoadFirstClip(fbxPath);
             if (source == null) return null;
@@ -1789,6 +1791,13 @@ namespace Duel.EditorTools
                 if (curve != null) { AnimationUtility.SetEditorCurve(clip, binding, curve); kept++; }
             }
 
+            // ★ RootQ 基准对齐（制作人 2026-12-07 方案 A 修正版）
+            //   不是归零，而是对齐到「主角 Idle 的开场四元数」——
+            //   主角动画开场带 18.29° 俯仰，敌人只有 10.7~14.6°，
+            //   归零会让敌人站姿后仰；对齐后才能和主角一致。
+            if (normalizeRootBasis && keepRootRotation)
+                AlignRootQBasis(clip, GetPlayerIdleBasis());
+
             // 事件也一起带过去（一般没有，保险）
             AnimationUtility.SetAnimationEvents(clip, AnimationUtility.GetAnimationEvents(source));
 
@@ -1802,7 +1811,80 @@ namespace Duel.EditorTools
         }
 
         /// <summary>
-        /// 判断某条肌肉曲线要不要剔除。
+        /// 把片段 RootQ 的**起始朝向**替换成指定基准（默认对齐主角动画的开场四元数）。
+        ///
+        /// 为什么需要（2026-12-07 排查结论）：
+        ///   主角动画开场 RootQ 是 (18.29° 俯仰, 348.73° 偏航)，
+        ///   敌人动画开场只有 (10.7~14.6° 俯仰)，差了几度。
+        ///   Humanoid 重定向把这个"开场姿态"算进 Hips，导致敌人站姿偏后仰、朝向也歪。
+        ///   做法：整条曲线左乘 (基准 × 开场逆)，让开场刚好等于基准，相对运动完整保留。
+        /// </summary>
+        static void AlignRootQBasis(AnimationClip clip, Quaternion targetBasis)
+        {
+            AnimationCurve cx = null, cy = null, cz = null, cw = null;
+            EditorCurveBinding? bx = null, by = null, bz = null, bw = null;
+            foreach (var b in AnimationUtility.GetCurveBindings(clip))
+            {
+                if (b.path != "") continue;
+                if (b.propertyName == "RootQ.x") { cx = AnimationUtility.GetEditorCurve(clip, b); bx = b; }
+                else if (b.propertyName == "RootQ.y") { cy = AnimationUtility.GetEditorCurve(clip, b); by = b; }
+                else if (b.propertyName == "RootQ.z") { cz = AnimationUtility.GetEditorCurve(clip, b); bz = b; }
+                else if (b.propertyName == "RootQ.w") { cw = AnimationUtility.GetEditorCurve(clip, b); bw = b; }
+            }
+            if (cx == null || cy == null || cz == null || cw == null) return;
+            if (!bx.HasValue || !by.HasValue || !bz.HasValue || !bw.HasValue) return;
+
+            Quaternion q0 = new Quaternion(cx.Evaluate(0f), cy.Evaluate(0f), cz.Evaluate(0f), cw.Evaluate(0f));
+            float len = Mathf.Sqrt(q0.x * q0.x + q0.y * q0.y + q0.z * q0.z + q0.w * q0.w);
+            if (len < 0.0001f) return;
+            q0 = new Quaternion(q0.x / len, q0.y / len, q0.z / len, q0.w / len);
+
+            // 让开场等于 targetBasis：pre = targetBasis * inverse(q0)
+            Quaternion pre = targetBasis * Quaternion.Inverse(q0);
+
+            int n = cx.length;
+            var nx = new Keyframe[n]; var ny = new Keyframe[n]; var nz = new Keyframe[n]; var nw = new Keyframe[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = cx.keys[i].time;
+                Quaternion q = new Quaternion(cx.Evaluate(t), cy.Evaluate(t), cz.Evaluate(t), cw.Evaluate(t));
+                Quaternion r = pre * q;
+                nx[i] = new Keyframe(t, r.x);
+                ny[i] = new Keyframe(t, r.y);
+                nz[i] = new Keyframe(t, r.z);
+                nw[i] = new Keyframe(t, r.w);
+            }
+            AnimationUtility.SetEditorCurve(clip, bx.Value, new AnimationCurve(nx));
+            AnimationUtility.SetEditorCurve(clip, by.Value, new AnimationCurve(ny));
+            AnimationUtility.SetEditorCurve(clip, bz.Value, new AnimationCurve(nz));
+            AnimationUtility.SetEditorCurve(clip, bw.Value, new AnimationCurve(nw));
+
+            Debug.Log("[DuelSceneBuilder] RootQ 对齐基准 " + clip.name +
+                      "：开场 " + q0.eulerAngles.ToString("F2") + " → " + targetBasis.eulerAngles.ToString("F2"));
+        }
+
+        /// <summary>主角 Idle 的开场 RootQ，作为敌人动画的对齐基准。</summary>
+        static Quaternion GetPlayerIdleBasis()
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>("Assets/Animators/Filtered_PlayerIdle.anim");
+            if (clip == null) return Quaternion.identity;
+            AnimationCurve cx = null, cy = null, cz = null, cw = null;
+            foreach (var b in AnimationUtility.GetCurveBindings(clip))
+            {
+                if (b.path != "") continue;
+                if (b.propertyName == "RootQ.x") cx = AnimationUtility.GetEditorCurve(clip, b);
+                else if (b.propertyName == "RootQ.y") cy = AnimationUtility.GetEditorCurve(clip, b);
+                else if (b.propertyName == "RootQ.z") cz = AnimationUtility.GetEditorCurve(clip, b);
+                else if (b.propertyName == "RootQ.w") cw = AnimationUtility.GetEditorCurve(clip, b);
+            }
+            if (cx == null || cy == null || cz == null || cw == null) return Quaternion.identity;
+            Quaternion q = new Quaternion(cx.Evaluate(0f), cy.Evaluate(0f), cz.Evaluate(0f), cw.Evaluate(0f));
+            float len = Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+            return len < 0.0001f ? Quaternion.identity : new Quaternion(q.x / len, q.y / len, q.z / len, q.w / len);
+        }
+
+        /// <summary>
+        /// 是否剔除某条曲线（历史上用于去手腕/手指/面部，现在只去面部）。
         ///
         /// 历史：旧模型（女剑士）把剑焊在同一块蒙皮网格里，手腕/手指一动剑就变形，
         ///       所以当时把「小臂→指尖」整条链 + 面部全部屏蔽掉。
