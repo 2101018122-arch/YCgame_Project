@@ -520,8 +520,58 @@ namespace Duel.EditorTools
             };
             rig.bodyRenderers = enemyRoot.GetComponentsInChildren<Renderer>(true);
 
+            // ★ 敌人也是全程关根运动（制作人 2026-12-07），
+            //   动画原本的"转身 + 踏步"改由下面两条曲线重放：
+            //   · stateRootYaw  ：根旋转 → 只改朝向，绝对角度不累积
+            //   · stateRootMoveX/Y/Z：根位移 → 相对原位偏移，首尾归零不漂移
+            if (rig.modelAnimator != null) rig.modelAnimator.applyRootMotion = false;
+            rig.lockPositionWhileAttacking = false;   // 位置改由位移曲线驱动，锁定会把它抹掉
+            rig.lockRotationWhileAttacking = false;
+
+            var enemyClips = new AnimationClip[]
+            {
+                idleClip, slashClip, slashRightClip, hitLeftClip,
+                hitRightClip, deathClip, dodgeLeftClip, dodgeRightClip
+            };
+
+            rig.stateRootYaw = new AnimationCurve[enemyClips.Length];
+            for (int i = 0; i < enemyClips.Length; i++)
+                rig.stateRootYaw[i] = BuildRootYawCurve(enemyClips[i]);
+
+            rig.stateRootMoveX = BuildRootMoveCurves(enemyClips, "RootT.x");
+            rig.stateRootMoveY = BuildRootMoveCurves(enemyClips, "RootT.y");
+            rig.stateRootMoveZ = BuildRootMoveCurves(enemyClips, "RootT.z");
+
+            // ★ 死亡不重放位移曲线（制作人 2026-12-07 明确"不要死在远处"）：
+            //   Death 片段根部前后位移约 -1.5m，重放会让敌人滑出去，
+            //   而曲线首尾归零又会在结尾把它"瞬移"回原点，两头都不对。
+            //   所以死亡只保留转身，原地倒地。
+            for (int i = 0; i < rig.stateNames.Length; i++)
+            {
+                if (rig.stateNames[i] != "Death") continue;
+                if (rig.stateRootMoveX != null && i < rig.stateRootMoveX.Length) rig.stateRootMoveX[i] = null;
+                if (rig.stateRootMoveY != null && i < rig.stateRootMoveY.Length) rig.stateRootMoveY[i] = null;
+                if (rig.stateRootMoveZ != null && i < rig.stateRootMoveZ.Length) rig.stateRootMoveZ[i] = null;
+            }
+
+            LogEnemyBakedCurves(rig);
+
             BuildAttackIndicator(enemyRoot);
             BuildSwordGlow(instance, rig);
+        }
+
+        static void LogEnemyBakedCurves(EnemyRig rig)
+        {
+            var log = new System.Text.StringBuilder("[DuelSceneBuilder] 敌人烘焙曲线：");
+            for (int i = 0; i < rig.stateNames.Length && i < rig.stateRootYaw.Length; i++)
+            {
+                var yaw = rig.stateRootYaw[i];
+                string yawTxt = yaw != null ? CurveRange(yaw) : "无";
+                var mv = (rig.stateRootMoveX != null && i < rig.stateRootMoveX.Length) ? rig.stateRootMoveX[i] : null;
+                string mvTxt = mv != null ? CurveRange(mv) : "无";
+                log.Append("\n  " + rig.stateNames[i].PadRight(7) + " 转身 " + yawTxt + "   横移 " + mvTxt);
+            }
+            Debug.Log(log.ToString());
         }
 
         /// <summary>取 FBX 里的主片段（跳过 __preview__）。</summary>
@@ -1507,6 +1557,55 @@ namespace Duel.EditorTools
                 keys[i] = new Keyframe(t, yaw);
             }
             return new AnimationCurve(keys);
+        }
+
+        /// <summary>
+        /// 把片段的根位移（RootT.x/y/z）烘焙成"位移偏移曲线"（米，相对第一帧，首尾为 0）。
+        /// 关掉根运动后这段位移会丢，用它还原"踏步/后退/倒地滑移"，且保证不漂移。
+        /// </summary>
+        static AnimationCurve BuildRootMoveCurve(AnimationClip clip, string axisProperty)
+        {
+            if (clip == null) return null;
+
+            AnimationCurve src = null;
+            foreach (var b in AnimationUtility.GetCurveBindings(clip))
+            {
+                if (b.path == "" && b.propertyName == axisProperty) { src = AnimationUtility.GetEditorCurve(clip, b); break; }
+            }
+            if (src == null) return null;
+
+            float baseValue = src.Evaluate(0f);
+            int frames = Mathf.Clamp(Mathf.CeilToInt(clip.length * 60f), 8, 600);
+            var keys = new Keyframe[frames + 1];
+            for (int i = 0; i <= frames; i++)
+            {
+                float t = clip.length * i / frames;
+                float v = src.Evaluate(t) - baseValue;
+                if (i == 0 || i == frames) v = 0f;   // 首尾归零：绝不残留
+                keys[i] = new Keyframe(t, v);
+            }
+            return new AnimationCurve(keys);
+        }
+
+        static AnimationCurve[] BuildRootMoveCurves(AnimationClip[] clips, string axisProperty)
+        {
+            var arr = new AnimationCurve[clips.Length];
+            for (int i = 0; i < clips.Length; i++) arr[i] = BuildRootMoveCurve(clips[i], axisProperty);
+            return arr;
+        }
+
+        /// <summary>给日志用的曲线范围描述。</summary>
+        static string CurveRange(AnimationCurve c)
+        {
+            if (c == null || c.length == 0) return "无";
+            float mn = 999f, mx = -999f;
+            for (int i = 0; i < c.length; i++)
+            {
+                float v = c.keys[i].value;
+                if (v < mn) mn = v;
+                if (v > mx) mx = v;
+            }
+            return mn.ToString("F2") + "~" + mx.ToString("F2");
         }
 
         static AnimationClip FilteredClip(string fbxPath, string assetName, bool loop, bool stripRootMoveXZ,

@@ -93,6 +93,20 @@ namespace Duel
         public string[] stateNames = new string[0];
         public float[] stateLengths = new float[0];
 
+        /// <summary>
+        /// 每个状态"根旋转带来的朝向变化"（度，按片段进度采样，首尾为 0）。
+        /// 关掉 Apply Root Motion 后，动画原本靠根旋转做的转身用这条曲线重放回来。
+        /// </summary>
+        public AnimationCurve[] stateRootYaw = new AnimationCurve[0];
+
+        /// <summary>
+        /// 每个状态"根位移"的三轴曲线（米，相对片段第一帧的偏移，首尾为 0）。
+        /// 包含纵向和横向位移：劈砍的踏步、受击的退步、死亡的倒地滑移都能还原。
+        /// </summary>
+        public AnimationCurve[] stateRootMoveX = new AnimationCurve[0];
+        public AnimationCurve[] stateRootMoveY = new AnimationCurve[0];
+        public AnimationCurve[] stateRootMoveZ = new AnimationCurve[0];
+
         [Header("判定时机（毫秒，从攻击动画开头算）")]
         [Tooltip("左攻击真正砍到玩家的时刻（敌人只有一刀）")]
         public float contactLMs = 940f;
@@ -642,10 +656,99 @@ namespace Duel
             return 0f;
         }
 
+        /// <summary>取某状态的朝向曲线；没有返回 null。</summary>
+        AnimationCurve GetRootYawCurve(string stateName)
+        {
+            if (string.IsNullOrEmpty(stateName) || stateNames == null || stateRootYaw == null) return null;
+            int count = Mathf.Min(stateNames.Length, stateRootYaw.Length);
+            for (int i = 0; i < count; i++)
+                if (stateNames[i] == stateName) return stateRootYaw[i];
+            return null;
+        }
+
+        int IndexOfStateCurve(AnimationCurve[] curves)
+        {
+            if (curves == null || stateNames == null || string.IsNullOrEmpty(currentModelState)) return -1;
+            int count = Mathf.Min(stateNames.Length, curves.Length);
+            for (int i = 0; i < count; i++)
+                if (stateNames[i] == currentModelState) return i;
+            return -1;
+        }
+
+        static float SampleCurve(AnimationCurve[] curves, int idx, float t)
+        {
+            if (curves == null || idx < 0 || idx >= curves.Length) return 0f;
+            var c = curves[idx];
+            if (c == null || c.length == 0) return 0f;
+            return c.Evaluate(t);
+        }
+
+        /// <summary>当前动作播到第几秒（跟着动画时间走）。</summary>
+        float GetCurrentStateTime()
+        {
+            if (modelAnimator == null || string.IsNullOrEmpty(currentModelState)) return 0f;
+            var info = modelAnimator.GetCurrentAnimatorStateInfo(attackLayer);
+            float length = Mathf.Max(0.01f, GetClipLength(currentModelState));
+            float t = info.normalizedTime;
+            // 循环片段 normalizedTime 会累加，取小数部分
+            t = t - Mathf.Floor(t);
+            return t * length;
+        }
+
+        /// <summary>把动画原本的转身重放回模型（只改 Y 轴、绝对角度、不累积）。</summary>
+        void ApplyRootYaw()
+        {
+            if (modelAnimator == null || !modelHomeSaved) return;
+            var curve = GetRootYawCurve(currentModelState);
+
+            if (curve == null || curve.length == 0)
+            {
+                // ★ 没有曲线（Recover / Stagger 等过渡状态）：平滑回到基准朝向，
+                //   否则会停在动作最后一帧的偏转角度上，越打越歪。
+                Quaternion target = modelHomeLocalRot;
+                modelAnimator.transform.localRotation = Quaternion.RotateTowards(
+                    modelAnimator.transform.localRotation, target, 360f * Time.deltaTime);
+                return;
+            }
+
+            float yaw = curve.Evaluate(GetCurrentStateTime());
+            Vector3 baseEuler = modelHomeLocalRot.eulerAngles;
+            modelAnimator.transform.localRotation = Quaternion.Euler(baseEuler.x, baseEuler.y + yaw, baseEuler.z);
+        }
+
+        /// <summary>把动画原本的位移重放回模型（相对原位、首尾归零、不累积）。</summary>
+        void ApplyRootMove()
+        {
+            if (modelAnimator == null || !modelHomeSaved) return;
+            int idx = IndexOfStateCurve(stateRootMoveX);
+
+            if (idx < 0)
+            {
+                // ★ 没有曲线：平滑回原位，避免停在动作中途的位移上（会越打越远）
+                modelAnimator.transform.localPosition = Vector3.MoveTowards(
+                    modelAnimator.transform.localPosition, modelHomeLocalPos, 3f * Time.deltaTime);
+                return;
+            }
+
+            float t = GetCurrentStateTime();
+            Vector3 offset = new Vector3(
+                SampleCurve(stateRootMoveX, idx, t),
+                SampleCurve(stateRootMoveY, idx, t),
+                SampleCurve(stateRootMoveZ, idx, t));
+
+            modelAnimator.transform.localPosition = modelHomeLocalPos + offset;
+        }
+
         void LateUpdate()
         {
             // 拼刀扭身：必须放在动画求值之后，叠加到刚写好的姿势上
             ApplyTorsoTwist();
+
+            // ★ 烘焙重放（制作人 2026-12-07）：敌人已关根运动，
+            //   动画原本靠根旋转/根位移做出的"转身 + 踏步"用曲线重放回来。
+            //   只转不累积、位移首尾归零，所以不会像根运动那样把敌人推远。
+            ApplyRootYaw();
+            ApplyRootMove();
 
             // 攻击首帧：Root Motion 会把片段自带的初始根旋转一次性叠到模型上，
             // 表现为"一开播 Y 轴突然离开 0"。这里把它抹平，后续旋转照常累积。
