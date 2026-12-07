@@ -63,6 +63,16 @@ namespace Duel
         /// </summary>
         public AnimationCurve[] stateRootYaw = new AnimationCurve[0];
 
+        /// <summary>
+        /// 每个状态"根位移"的三轴曲线（米，相对片段第一帧的偏移，首尾为 0）。
+        /// 片段里本来就有 RootT 位移数据（受击约 16cm），但 applyRootMotion 关掉后
+        /// Unity 会把它丢弃。用这套曲线把"位移出去再归位"演出来，且不会累积。
+        /// 只对受击类状态生效（连砍/三联的前冲仍按原地处理）。
+        /// </summary>
+        public AnimationCurve[] stateRootMoveX = new AnimationCurve[0];
+        public AnimationCurve[] stateRootMoveY = new AnimationCurve[0];
+        public AnimationCurve[] stateRootMoveZ = new AnimationCurve[0];
+
         [Tooltip("模型根节点（朝向修正作用在它身上）")]
         public Transform modelRoot;
 
@@ -515,6 +525,61 @@ namespace Duel
             return GetClipLength(stateName);
         }
 
+        /// <summary>这些状态要重放"位移出去再回来"的根位移。</summary>
+        bool IsHitLikeState()
+        {
+            return currentState == hitStateL || currentState == hitStateR
+                || currentState == guardHitStateL || currentState == guardHitStateR;
+        }
+
+        int IndexOfStateCurve(AnimationCurve[] curves)
+        {
+            if (curves == null || stateNames == null || string.IsNullOrEmpty(currentState)) return -1;
+            int count = Mathf.Min(stateNames.Length, curves.Length);
+            for (int i = 0; i < count; i++)
+                if (stateNames[i] == currentState) return i;
+            return -1;
+        }
+
+        static float SampleMoveCurve(AnimationCurve[] curves, int idx, float t)
+        {
+            if (curves == null || idx < 0 || idx >= curves.Length) return 0f;
+            var c = curves[idx];
+            if (c == null || c.length == 0) return 0f;
+            return c.Evaluate(t);
+        }
+
+        /// <summary>
+        /// 把受击动画里"位移出去再归位"重放回身体位置。
+        /// 曲线首尾为 0，所以打完一定回原位，连续挨打也不会越退越远。
+        /// </summary>
+        void ApplyRootMove(Transform body)
+        {
+            if (body == null) return;
+
+            // ★ 不在受击状态时：平滑回原位。
+            //   否则受击被打断（或状态提前结束）会把中途的偏移永久留下，人越打越偏。
+            if (!IsHitLikeState())
+            {
+                Vector3 cur = body.localPosition;
+                Vector3 target = bodyHomeLocalPosition;
+                if ((cur - target).sqrMagnitude > 0.000001f)
+                    body.localPosition = Vector3.MoveTowards(cur, target, 3f * Time.deltaTime);
+                return;
+            }
+
+            int idx = IndexOfStateCurve(stateRootMoveX);
+            if (idx < 0) return;
+
+            float t = GetCurrentStateTime();
+            Vector3 offset = new Vector3(
+                SampleMoveCurve(stateRootMoveX, idx, t),
+                SampleMoveCurve(stateRootMoveY, idx, t),
+                SampleMoveCurve(stateRootMoveZ, idx, t));
+
+            body.localPosition = bodyHomeLocalPosition + offset;
+        }
+
         /// <summary>取某状态的"根旋转朝向曲线"；没有就返回 null。</summary>
         AnimationCurve GetRootYawCurve(string stateName)
         {
@@ -627,6 +692,9 @@ namespace Duel
 
                 if (changed) body.localPosition = p;
             }
+
+            // ★ 受击类状态：把片段里的根位移（被打退/换脚）重放出来
+            ApplyRootMove(body);
 
             // ★ 自动贴地：按"最低的那只脚"把整个人抬到脚踩地。
             //   为什么需要：部分片段（三联第3刀、右二连第2刀等）是跳跃/蜷腿姿势，

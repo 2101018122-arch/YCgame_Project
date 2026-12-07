@@ -1104,6 +1104,20 @@ namespace Duel.EditorTools
                 BuildRootYawCurve(tripleRClip)
             };
 
+            // ★ 根位移曲线：片段里本来就有 RootT（受击约 16cm），关掉根运动后被丢弃，
+            //   这里烘焙出来，运行时只对受击类状态重放（连砍/三联仍按原地处理）。
+            var playerOrderedClips = new AnimationClip[]
+            {
+                idleClip, hitLClip, hitRClip, slashLClip, slashRClip,
+                guardLClip, guardRClip, guardHitLClip, guardHitRClip, deathClip,
+                dodgeLClip, dodgeRClip, comboLClip, comboRClip, tripleLClip, tripleRClip
+            };
+            rig.stateRootMoveX = BuildRootMoveCurves(playerOrderedClips, "RootT.x");
+            rig.stateRootMoveY = BuildRootMoveCurves(playerOrderedClips, "RootT.y");
+            rig.stateRootMoveZ = BuildRootMoveCurves(playerOrderedClips, "RootT.z");
+            Debug.Log("[DuelSceneBuilder] 主角根位移曲线：HitL=" + CurveRange(rig.stateRootMoveX[1]) +
+                      "m  HitR=" + CurveRange(rig.stateRootMoveX[2]) + "m（X 轴）");
+
             // ★ 连击 / 三连 / 防御受击：片段本身保留根旋转（和原文件一致），
             //   但**不烘焙转身曲线**（制作人 2026-12-07）：
             //   这几个动作原本就是"原地连段"，额外重放根旋转会让身体转得过头、和连段方向逻辑打架
