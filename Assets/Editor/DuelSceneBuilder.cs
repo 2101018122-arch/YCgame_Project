@@ -16,7 +16,7 @@ namespace Duel.EditorTools
         /// 制作人确认：所有动画原生就多转 45°，所以统一用 45° 补掉。
         /// 待机 / 左砍 / 受击 / 死亡 都由这个值决定。
         /// </summary>
-        const float EnemyFacingYaw = 0f;   // 场景里的朝向补偿（Scene 应该正）
+        const float EnemyFacingYaw = 180f;   // 制作人 2026-12-07：敌人站在 +Z、玩家在 0，转 180° 面朝玩家
 
         /// <summary>敌人在父节点下的水平偏移。
         /// 注意：父节点 Enemy_Guard 旋转了 180°，local X 会被翻转成 world -X。
