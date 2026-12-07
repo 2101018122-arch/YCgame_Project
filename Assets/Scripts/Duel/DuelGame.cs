@@ -53,8 +53,9 @@ namespace Duel
         public float comboContact2L = 0.905f;
         public float comboContact1R = 0.50f;
         public float comboContact2R = 0.860f;
-        [Tooltip("★ 已定案：右三联的第三段借用「左三联的第三段」动画来收尾（实测衔接效果最好），判定时刻也跟左三联")]
-        public bool useLeftTailForRightTriple = true;
+        [Tooltip("右三联的第三段是否借用「左三联的第三段」动画收尾。默认关闭：左右三连都是同版本的 z-40 动作，" +
+                 "各自播自己的片段；开启会让右三联第三刀串成左三联的动画")]
+        public bool useLeftTailForRightTriple = false;
 
         [Tooltip("连砍第二刀的伤害倍率")]
         public float comboSecondHitMultiplier = 1.2f;

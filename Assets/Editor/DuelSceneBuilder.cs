@@ -137,8 +137,10 @@ namespace Duel.EditorTools
                 game.tripleContact2R = 0.820f;
                 game.tripleContact3R = 1.260f;
                 game.comboThirdHitMultiplier = 1.5f;
-                // ★ 已定案：右三联的第三段借用左三联的第三段收尾（制作人实测衔接最好）
-                game.useLeftTailForRightTriple = true;
+                // ★ 2026-12-08 关闭：之前让右三联第三段借用左三联动画（旧 z-40 动作的权宜方案），
+                //   现在左右三连都是 z-40 新版、时长一致（2.10s），各自播自己的动画，
+                //   判定时刻用 tripleContact3R(1.26s)。关掉后右三联第三刀不再串成左三联。
+                game.useLeftTailForRightTriple = false;
             }
 
             EditorSceneManager.MarkSceneDirty(scene);
