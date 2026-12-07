@@ -535,10 +535,13 @@ namespace Duel
 
             if (target == 2 && delivered == 1)
             {
-                float c1 = left ? comboContact1L : comboContact1R;
+                // ★ 播放起点用「第 1 刀的实际判定时刻」，不是二连配置里的 comboContact1。
+                //   第 1 刀播的是普通攻击（SlashL/SlashR），它的判定落在 playerContactTimeX；
+                //   顿帧结束后从这一刻切入二连动画，两条曲线的时间轴才对得上。
+                float p1 = GetPlayerContactTime(firstSwingDir);
                 float c2 = left ? comboContact2L : comboContact2R;
-                if (armsRig != null) armsRig.PlayCombo(firstSwingDir, c1);
-                EnqueuePlayerHitAt(swingHitDamage[2], swingHitCrit[2], swingHitDir[2], Mathf.Max(0.05f, c2 - c1), 2);
+                if (armsRig != null) armsRig.PlayCombo(firstSwingDir, p1);
+                EnqueuePlayerHitAt(swingHitDamage[2], swingHitCrit[2], swingHitDir[2], Mathf.Max(0.05f, c2 - p1), 2);
                 Banner("连砍");
                 StatsCombo++;
                 return;
@@ -546,14 +549,16 @@ namespace Duel
 
             if (target >= 3)
             {
-                float c1 = left ? tripleContact1L : tripleContact1R;
+                // ★ 同二连：第 1 刀是普通攻击，判定在 playerContactTimeX，
+                //   顿帧结束后就从这一刻切入三连动画（不再用 tripleContact1，那是三连片段自己的刀点）。
+                float p1 = GetPlayerContactTime(firstSwingDir);
                 float c2 = left ? tripleContact2L : tripleContact2R;
                 float c3 = left ? tripleContact3L : tripleContact3R;
 
                 if (delivered == 1)
                 {
-                    if (armsRig != null) armsRig.PlayTriple(firstSwingDir, c1);
-                    EnqueuePlayerHitAt(swingHitDamage[2], swingHitCrit[2], swingHitDir[2], Mathf.Max(0.05f, c2 - c1), 2);
+                    if (armsRig != null) armsRig.PlayTriple(firstSwingDir, p1);
+                    EnqueuePlayerHitAt(swingHitDamage[2], swingHitCrit[2], swingHitDir[2], Mathf.Max(0.05f, c2 - p1), 2);
                     Banner("三联砍");
                 }
                 else if (delivered == 2)
