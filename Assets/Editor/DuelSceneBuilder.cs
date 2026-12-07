@@ -393,9 +393,8 @@ namespace Duel.EditorTools
         /// <summary>敌人换成「待机动作」里自带的女角色，并接上待机 + 左劈砍两段动画。</summary>
         static void AttachEnemyModel(Transform enemyRoot, EnemyRig rig)
         {
-            // 制作人 2026-12-07：敌人用专门的 T-pose 占位模型（之前是拿 IdleAction_fixed.fbx 兼做模型，
-            // 它的绑定姿态是战斗姿势，看不清朝向）。T-pose 模型双臂平举，朝向一目了然。
-            const string modelPath = "Assets/Models/Character/Enemy1_Placeholder_TPose.fbx";
+            // 制作人 2026-12-07：敌人模型换成帕拉丁（和主角同一套骨架，动画零偏差）
+            const string modelPath = "Assets/Models/Character/Player1_Placeholder.fbx";
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             if (prefab == null)
             {
