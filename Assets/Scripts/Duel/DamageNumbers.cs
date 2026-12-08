@@ -58,6 +58,12 @@ namespace Duel
         // 2026-12-09 制作人反馈"字太大了"：1.0 → 0.95 → 0.50
         public float worldScale = 0.50f;
 
+        [Tooltip("把飘字往【敌人后方】推多远（米，沿相机→命中点的水平方向）。0 = 贴在命中点")]
+        // 2026-12-09 制作人："字离远一点，出现在敌人后"
+        // 往远离相机的方向推，配合深度测试，敌人身体会挡住字的一部分，
+        // 视觉上就是"字在敌人背后"，不会糊在脸上。
+        public float distanceBehind = 1.0f;
+
         [Tooltip("每次生成时水平方向的随机偏移范围（米）")]
         public float spawnJitterX = 0.42f;
 
@@ -156,8 +162,20 @@ namespace Duel
             label.mesh.text = "0";
             label.mesh.color = ColorFor(kind);
 
-            // 位置：命中点 + 随机偏移（世界单位），像贴在敌人身边
-            label.basePos = worldPos + new Vector3(
+            // 位置：命中点 → 沿"远离相机"的方向推到敌人后方
+            // ★ 只用水平分量：否则从上方看会把字推到天上/地里
+            Vector3 spawnPos = worldPos;
+            if (cam != null && distanceBehind > 0.0001f)
+            {
+                Vector3 away = worldPos - cam.transform.position;
+                away.y = 0f;
+                if (away.sqrMagnitude > 0.0001f) away.Normalize();
+                else away = cam.transform.forward;
+                spawnPos += away * distanceBehind;
+            }
+
+            // 再叠加随机偏移（世界单位），像贴在敌人身边
+            label.basePos = spawnPos + new Vector3(
                 Random.Range(-spawnJitterX, spawnJitterX),
                 Random.Range(-spawnJitterY, spawnJitterY),
                 0f);

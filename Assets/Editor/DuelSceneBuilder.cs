@@ -2933,6 +2933,7 @@ namespace Duel.EditorTools
             DamageNumbers dn = go.AddComponent<DamageNumbers>();
             dn.font = DuelFont.Get();
             dn.worldScale = 0.50f;   // 2026-12-09 制作人反馈"字太大了"，1.0 → 0.95 → 0.50
+            dn.distanceBehind = 1.0f; // 推到敌人后方（制作人："字离远一点，出现在敌人后"）
             dn.spawnJitterX = 0.42f;
             dn.spawnJitterY = 0.18f;
             dn.maxLabels = 12;     // 同时存在上限（制作人定）
