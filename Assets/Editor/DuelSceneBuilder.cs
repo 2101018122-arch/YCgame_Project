@@ -679,14 +679,32 @@ namespace Duel.EditorTools
                 mount.leftHand = lh;
                 mount.rightHand = rh;
 
-                var swordDef = AssetDatabase.LoadAssetAtPath<Duel.WeaponDefinition>(
-                    "Assets/Weapons/Sword_OneHand.asset");
-                mount.leftWeapon = swordDef;
-                mount.rightWeapon = swordDef;
+                // ★ 2026-12-08：左右手各用一份 WeaponDefinition。
+                //   原因：mixamo 左右手骨骼的局部朝向是镜像的，实测同一个
+                //   gripRotation 在两只手上效果完全不同（左手 (8.79,270,270)、
+                //   右手 (3.38,90,270)）。这两个值来自制作人在 Scene 里手动摆好的剑，
+                //   反推得到 —— 见 commit 说明。
+                var swordL = AssetDatabase.LoadAssetAtPath<Duel.WeaponDefinition>(
+                    "Assets/Weapons/Sword_OneHand_Left.asset");
+                var swordR = AssetDatabase.LoadAssetAtPath<Duel.WeaponDefinition>(
+                    "Assets/Weapons/Sword_OneHand_Right.asset");
+                mount.leftWeapon = swordL;
+                mount.rightWeapon = swordR;
 
                 Debug.Log("[DuelSceneBuilder] 武器系统已配置：左手=" + (lh != null ? lh.name : "null") +
                           " 右手=" + (rh != null ? rh.name : "null") +
-                          " 武器=" + (swordDef != null ? swordDef.displayName : "null"));
+                          " 左武器=" + (swordL != null ? swordL.displayName : "null") +
+                          " 右武器=" + (swordR != null ? swordR.displayName : "null"));
+
+                // ★ 2026-12-08：在【编辑模式】也生成一次武器实例，
+                //   这样制作人可以直接在 Scene 视图里拖动剑调整握持位置/朝向，
+                //   调好之后把值反推回 WeaponDefinition 即可。
+                //   注意：gripRotation 是相对手骨骼的局部旋转，而手腕的世界朝向虽然
+                //   在 T-pose 和动画中不同，但"相对手骨骼"这个关系不变 ——
+                //   所以在编辑模式摆好的角度放到动画里同样正确。
+                //   重建场景时这些实例会被清掉并重新按 WeaponDefinition 生成，
+                //   不会覆盖已经写进资产的值。
+                mount.Rebuild();
             }
 
             // ★ 敌人全程关根运动，转身/位移靠烘焙曲线重放（制作人 2026-12-07）。

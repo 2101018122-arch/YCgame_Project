@@ -118,9 +118,12 @@ namespace Duel
                 break;
             }
             float gripAt = Mathf.Lerp(axisMin, axisMax, Mathf.Clamp01(def.gripAtFraction));
-            // 注意：平移要作用在【模型坐标】，但 localScale 已放大，位移也得跟着放大
-            Vector3 shift = -localAxis * (gripAt * needScale);
-            inst.transform.localPosition = shift + def.gripOffset;
+            // ★ 2026-12-08 修正：位移必须先经过 localRotation 转到【父空间】。
+            //   模型本地的 -Z 方向和手骨骼空间的 -Z 方向不是一回事（剑有旋转），
+            //   直接把本地位移当 localPosition 会错位。
+            Vector3 shiftLocal = -localAxis * (gripAt * needScale);
+            Vector3 shiftInParent = inst.transform.localRotation * shiftLocal;
+            inst.transform.localPosition = shiftInParent + def.gripOffset;
 
             if (logAssembly)
             {
