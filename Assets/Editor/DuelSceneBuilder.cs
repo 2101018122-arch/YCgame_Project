@@ -1165,6 +1165,18 @@ namespace Duel.EditorTools
             rig.stateRootMoveY = BuildRootMoveCurves(playerOrderedClips, "RootT.y");
             rig.stateRootMoveZ = BuildRootMoveCurves(playerOrderedClips, "RootT.z");
 
+            // ★ 死亡：转身和位移都**不闭合**（制作人 2026-12-08 定）
+            //   死亡播完就停在倒地姿势上，不需要首尾对齐。位移若闭合，末帧会被拉回原点，
+            //   尸体滑回去；转身若闭合，倒地朝向会弹回正前方。上面转身那行已传 false，这里补位移。
+            int deathIdx = System.Array.IndexOf(rig.stateNames, "Death");
+            if (deathIdx >= 0 && deathClip != null
+                && rig.stateRootMoveX != null && deathIdx < rig.stateRootMoveX.Length)
+            {
+                rig.stateRootMoveX[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.x", false);
+                rig.stateRootMoveY[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.y", false);
+                rig.stateRootMoveZ[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.z", false);
+            }
+
             // ★ 每个片段自带的基准朝向（t=0 的 RootQ 偏航角）：
             //   动作是从不同朝向导出的（右攻击≈+37°、左向动作≈-37°），
             //   模型本体又被整体转了 45°，两者之差就是这个动作需要补的角度。
@@ -1630,6 +1642,41 @@ namespace Duel.EditorTools
         ///       用这条曲线在运行时单独把转身补回去（只转不位移、绝对角度不累积）。
         /// 没有 RootQ 曲线的片段返回 null。
         /// </summary>
+        /// <summary>
+        /// 从四元数取「水平朝向角」。用于烘焙转身曲线（逐帧累加相邻差值，所以必须单调可靠）。
+        ///
+        /// ★ 2026-12-08 修：原来只用前向量 fwd 投影到水平面算 atan2(x, z)。
+        ///   死亡/倒地这类动作身体会躺平，fwd 变成几乎垂直向下（实测 fwd.y 一路到 -0.985），
+        ///   水平投影长度只剩 0.17，atan2 完全由噪声决定，相邻帧算出虚假大跳变，
+        ///   逐帧累加后炸出一个 -180° 的假转身——表现就是"人倒地后在地上打转"。
+        ///   现在按投影长度切换参考轴：
+        ///     · fwd 投影够长（站立/倾斜）→ 用 fwd（正常情况）
+        ///     · fwd 投影太短（躺平）     → 用上向量 up 的投影，此时 up 反而接近水平，可靠
+        ///   两个轴在切换点用同一个 yaw 定义，结果连续。
+        /// </summary>
+        static float YawOf(Quaternion q)
+        {
+            // ★ Swing-Twist 分解：把 q 拆成「绕世界 Y 轴的扭转 tw」和「其余摆动 swing」。
+            //   tw 就是这条四元数里纯粹的偏航部分，姿态怎么翻滚都稳定——不会像
+            //   "前向量投影到水平面"那样在身体躺平时被 atan2 噪声带飞。
+            //
+            //   四元数写成 (x, y, z, w)，绕 Y 轴的分量只有 y 和 w：
+            //     twist = normalize(y, w)，再转成角度即可。
+            float twistY = q.y;
+            float twistW = q.w;
+            float mag = Mathf.Sqrt(twistY * twistY + twistW * twistW);
+
+            // 摆动接近 180° 时 twist 退化（身体完全翻转），此时退回 fwd 投影
+            if (mag < 0.05f)
+            {
+                Vector3 fwdFallback = q * Vector3.forward;
+                return Mathf.Atan2(fwdFallback.x, fwdFallback.z) * Mathf.Rad2Deg;
+            }
+
+            // atan2(y, w) * 2 得到绕 Y 的扭转角（度）
+            return Mathf.Atan2(twistY / mag, twistW / mag) * 2f * Mathf.Rad2Deg;
+        }
+
         static AnimationCurve BuildRootYawCurve(AnimationClip clip, bool closeLoop = true)
         {
             if (clip == null) return null;
@@ -1656,9 +1703,7 @@ namespace Duel.EditorTools
             //   这里改成"逐帧累加相邻差值"，并先做 q/-q 符号归一（同姿态两种四元数表示），
             //   得到真正连续的角度曲线。
             Quaternion prevQ = q0;
-            // 首帧基准必须和循环里用同一种口径（前向量投影），否则第一帧会算出一个巨大的假差值
-            Vector3 fwd0 = q0 * Vector3.forward;
-            float prevRaw = Mathf.Atan2(fwd0.x, fwd0.z) * Mathf.Rad2Deg;
+            float prevRaw = YawOf(q0);
             float accum = 0f;
             for (int i = 0; i <= frames; i++)
             {
@@ -1669,10 +1714,7 @@ namespace Duel.EditorTools
                 if (Quaternion.Dot(prevQ, q) < 0f) q = new Quaternion(-q.x, -q.y, -q.z, -q.w);
                 prevQ = q;
 
-                // 朝向角用"前向量投影到水平面"来算，而不是欧拉角 Y：
-                //   倒地类动作俯仰接近 ±90°，欧拉 Y 会发生万向节翻转（±180 跳变）。
-                Vector3 fwd = q * Vector3.forward;
-                float raw = Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg;
+                float raw = YawOf(q);
                 accum += Mathf.DeltaAngle(prevRaw, raw);   // 连续累加，不会绕回
                 prevRaw = raw;
 

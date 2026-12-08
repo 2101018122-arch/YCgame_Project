@@ -641,6 +641,27 @@ namespace Duel
             body.localPosition = bodyHomeLocalPosition + offset;
         }
 
+        /// <summary>
+        /// 按当前状态的转身曲线重放 body 的 Y 轴朝向（曲线值 + 片段基准差 + bodyBaseYaw）。
+        /// 死亡也走这条，所以曲线用 closeLoop=false 烘焙时末帧会停在倒地朝向，不会弹回。
+        /// </summary>
+        void ApplyStateYaw(Transform body)
+        {
+            if (body == null) return;
+            AnimationCurve rootYaw = GetRootYawCurve(currentState);
+            if (rootYaw == null || rootYaw.length == 0) return;
+
+            // currentState 与 Animator 实际状态不一致时（切换刚登记还没生效）按动作起点取值，
+            // 曲线首帧是 0，最终就停在 bodyBaseYaw 上，不会歪到莫名其妙的角度。
+            AnimatorStateInfo cur = animator.GetCurrentAnimatorStateInfo(0);
+            bool stateMatches = cur.shortNameHash == Animator.StringToHash(currentState);
+            float t = stateMatches ? GetCurrentStateTime() : 0f;
+
+            float yaw = rootYaw.Evaluate(t) + GetStateYawRoll() + bodyBaseYaw;
+            Vector3 e = body.localEulerAngles;
+            body.localRotation = Quaternion.Euler(e.x, yaw, e.z);
+        }
+
         /// <summary>取某状态的"根旋转朝向曲线"；没有就返回 null。</summary>
         AnimationCurve GetRootYawCurve(string stateName)
         {
@@ -704,8 +725,16 @@ namespace Duel
             Transform body = animator != null ? animator.transform : null;
             if (body == null) return;
 
-            // 死亡姿态交给动画自己，不做限位（否则会把倒地动作顶回去）
-            if (dead) return;
+            // ★ 死亡：仍要重放转身和位移曲线（2026-12-08）
+            //   本工程 applyRootMotion = false，动画自己的根位移/根旋转不会作用到 Transform 上；
+            //   以前这里直接 return，结果就是尸体永远待在原点、也不会真的转过去。
+            //   现在死亡分支只跳过"限位/回正"这些约束，姿态与位移照常按烘焙曲线重放。
+            if (dead)
+            {
+                ApplyRootMove(body);
+                ApplyStateYaw(body);
+                return;
+            }
 
             // ★ 钉死主角的轴：位置和朝向都不让根运动带走。
             //   摄像机挂在头骨上，身体一动镜头就跟着晃——钉住之后镜头只跟头部动画，不再被整体位移/转身拖走。
@@ -809,30 +838,9 @@ namespace Duel
             // ★ 把动画原本的"根旋转转身"重放回身体（只转、不位移、不累积）。
             //   主角关掉了 Apply Root Motion，否则受击被打断时会把下沉量累积起来；
             //   但关掉之后动画本该有的转身也一起没了（表现为"只有脚在转"）。
-            //   这里用构建器烘焙好的朝向曲线按片段进度驱动 body 的 Y 轴旋转：
-            //   曲线首尾都是 0，所以永远不会残留。
-            AnimationCurve rootYaw = GetRootYawCurve(currentState);
-            if (rootYaw != null && rootYaw.length > 0)
-            {
-                // ★ 状态校验：currentState 和 Animator 实际播的不是同一个时，
-                //   说明切换刚发生还没生效（或已经回待机但字段没同步）。
-                //   这时不能拿"别的片段的进度"去查这条曲线，否则身体会歪到莫名其妙的角度。
-                //   直接按动作起点(0s)取曲线值，并且曲线首帧是 0，最终就停在 bodyBaseYaw 上。
-                AnimatorStateInfo cur = animator.GetCurrentAnimatorStateInfo(0);
-                bool stateMatches = cur.shortNameHash == Animator.StringToHash(currentState);
-                float t = stateMatches ? GetCurrentStateTime() : 0f;
-
-                float yaw = rootYaw.Evaluate(t);
-                // ★ 加上这个动作自带的基准朝向差（片段朝向 - 模型基准朝向）。
-                //   动作是从不同朝向导出的，右攻击刚好≈0 所以一直是对的；
-                //   左向动作差约 80°，不补就会明显歪。
-                yaw += GetStateYawRoll();
-                // ★ 再叠加 bodyBaseYaw（场景里给 PlayerBody 设的基准偏航，例如 40°）。
-                //   曲线首尾都是 0，所以最终停在 bodyBaseYaw 上，而不是 0。
-                yaw += bodyBaseYaw;
-                Vector3 e = body.localEulerAngles;
-                body.localRotation = Quaternion.Euler(e.x, yaw, e.z);
-            }
+            //   这里用构建器烘焙好的朝向曲线按片段进度驱动 body 的 Y 轴旋转。
+            //   （实现见 ApplyStateYaw，死亡分支也复用它）
+            ApplyStateYaw(body);
 
             // 调试记录：连段期间 yaw 最大偏离
             if (IsComboState())
