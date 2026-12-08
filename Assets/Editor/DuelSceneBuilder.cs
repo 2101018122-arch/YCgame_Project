@@ -539,9 +539,11 @@ namespace Duel.EditorTools
             rig.torsoTwistAngleRight = 60f;
             rig.torsoTwistInTime = 0.08f;
             rig.torsoTwistOutTime = 1.2f;
-            // 左劈砍接上；右劈砍仍暂时关闭
-            rig.attackStateL = slashClip != null ? "SlashL" : string.Empty;
-            rig.attackStateR = slashRightClip != null ? "SlashR" : string.Empty;
+            // ★ 2026-12-08 制作人实测（对照箭头方向和敌人实际挥砍动作）：
+            //   敌人这两条动画的左右是反的 —— SlashL 播出来其实是右砍，SlashR 是左砍。
+            //   所以状态名对调：左攻击指向 SlashR、右攻击指向 SlashL。
+            rig.attackStateL = slashRightClip != null ? "SlashR" : string.Empty;
+            rig.attackStateR = slashClip != null ? "SlashL" : string.Empty;
             rig.hitLayer = 0;      // 受击也在基础层（全身 + Root Motion）
             rig.attackLayer = 0;   // 基础层 + Root Motion（角色真的转身）
             rig.maskedLayer = 0;   // 不再使用上半身遮罩层
