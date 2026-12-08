@@ -238,7 +238,13 @@ namespace Duel
             //   上一刀没播完时的根运动残留会被带进新动作，连打几张牌人就"乱串"。
             ResetBodyToHome();
 
-            animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToAction), 0, 0f);
+            // ★ 2026-12-08 制作人定：攻击硬切，不要融合期。
+            //   融合期内 Animator 仍报旧状态、姿势是两个片段的插值，和 currentState 对不上。
+            //   防御 / 闪避保留原来的平滑过渡（blendToAction），避免插剑动作变生硬。
+            if (kind == CardKind.Attack)
+                animator.Play(state, 0, 0f);
+            else
+                animator.CrossFadeInFixedTime(state, Mathf.Max(0.01f, blendToAction), 0, 0f);
             currentState = state;
             actionEndTime = Time.time + Mathf.Max(0.1f, GetClipLength(state));
 
