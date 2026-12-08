@@ -1418,7 +1418,7 @@ namespace Duel.EditorTools
             //   只是由同一个 Shake 入口触发（PlayerHeadCamera.TriggerShakeAndFov）。
             if (headCamera.radialBlur == null) headCamera.radialBlur = new CameraRadialBlur();
             headCamera.radialBlur.enabled = true;
-            headCamera.radialBlur.intensityRatio = 0.25f;   // 2:8（试过 1:8 后制作人要求加倍）
+            headCamera.radialBlur.intensityRatio = 0.125f;   // 1:8（试过 2:8，制作人最终选回 1:8）
             headCamera.radialBlur.duration = 0.22f;
             headCamera.radialBlur.peakPosition = 0.22f;
             headCamera.radialBlur.easePower = 1f;
