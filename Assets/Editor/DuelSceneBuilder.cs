@@ -1317,6 +1317,42 @@ namespace Duel.EditorTools
             // 左手补一把剑（双剑）
             AddLeftSword(instance);
 
+            // ★ 2026-12-08 制作人要求：主角左手也换成自备的标准单手剑。
+            //   AddLeftSword 生成的 LeftSword 是程序烘焙出来的旧剑网格，
+            //   这里只隐藏它的【MeshRenderer】，不删 GameObject ——
+            //   因为刀光的两个锚点（BladeRoot_L / BladeTip_L）和拖尾（刀光_左手）
+            //   都挂在这个节点下面，删了刀光就没了。
+            //   新剑由 WeaponMount 挂到 mixamorig:LeftHand 上。
+            {
+                Transform oldSword = FindBone(instance.transform, "LeftSword");
+                if (oldSword != null)
+                {
+                    var oldMr = oldSword.GetComponent<MeshRenderer>();
+                    if (oldMr != null)
+                    {
+                        oldMr.enabled = false;
+                        Debug.Log("[DuelSceneBuilder] 已隐藏主角旧左手剑网格（保留刀光锚点）：" + oldSword.name);
+                    }
+                }
+
+                Transform leftHandBone = FindBone(instance.transform, "LeftHand");
+                var pMount = playerRoot.GetComponent<Duel.WeaponMount>();
+                if (pMount == null) pMount = playerRoot.gameObject.AddComponent<Duel.WeaponMount>();
+                pMount.leftHand = leftHandBone;
+                pMount.rightHand = null;   // 主角右手仍是模型自带的剑，不走这套
+                // 复用敌人的左手配置：主角和敌人是同一套 Paladin 骨架，
+                // 手骨骼的局部坐标系一致，所以 gripRotation/gripOffset 可以直接复用。
+                pMount.leftWeapon = AssetDatabase.LoadAssetAtPath<Duel.WeaponDefinition>(
+                    "Assets/Weapons/Sword_OneHand_Left.asset");
+                pMount.rightWeapon = null;
+                pMount.Rebuild();
+                Debug.Log("[DuelSceneBuilder] 主角左手武器系统已配置：" +
+                          (pMount.leftWeapon != null ? pMount.leftWeapon.displayName : "null"));
+                // 注意：刀光锚点（BladeRoot_L / BladeTip_L）不在这里重绑。
+                // 它们是由后面的 BuildMeshSwordTrails 创建的，必须等它跑完再挂到新剑上，
+                // 见下面 "刀光锚点重绑" 那段。
+            }
+
             // 剑是独立蒙皮网格、绑在 Sword_joint 上，不会再被手臂动画拉弯，
             // 所以不再需要给旧模型做的"手部刚体化"。
 
@@ -1325,6 +1361,61 @@ namespace Duel.EditorTools
             //   · 新方案刀身点自动生成：只要给每条刀光「刀根 + 刀尖」两个点
             const bool enableMeshSwordTrails = true;
             if (enableMeshSwordTrails) BuildMeshSwordTrails(instance, playerRoot);
+
+            // ★ 2026-12-08 刀光锚点重绑（必须在 BuildMeshSwordTrails 之后！）
+            //   BuildMeshSwordTrails 会把 BladeRoot_L / BladeTip_L 创建出来、
+            //   挂到【旧剑 LeftSword】下面，位置按旧剑（0.8m）算。
+            //   但主角左手已经换成新剑（0.9m），实测两者差 0.94m，刀光会飘。
+            //   刀光驱动只用这两个 Transform 的【世界位置】（刀身点生成器按线性插值），
+            //   所以把它们重绑到新剑下面、localPosition 设成新剑 mesh 的剑根/剑尖即可，
+            //   之后它们自动跟着剑一起移动缩放，永远匹配。
+            {
+                var pMount2 = playerRoot.GetComponent<Duel.WeaponMount>();
+                if (pMount2 != null && pMount2.LeftInstance != null)
+                {
+                    MeshFilter newMf = pMount2.LeftInstance.GetComponentInChildren<MeshFilter>();
+                    if (newMf != null && newMf.sharedMesh != null)
+                    {
+                        Bounds mb = newMf.sharedMesh.bounds;
+                        Vector3 bs = mb.size;
+                        Vector3 rootLocal, tipLocal;
+                        if (bs.x >= bs.y && bs.x >= bs.z)
+                        {
+                            rootLocal = new Vector3(mb.min.x, mb.center.y, mb.center.z);
+                            tipLocal = new Vector3(mb.max.x, mb.center.y, mb.center.z);
+                        }
+                        else if (bs.y >= bs.z)
+                        {
+                            rootLocal = new Vector3(mb.center.x, mb.min.y, mb.center.z);
+                            tipLocal = new Vector3(mb.center.x, mb.max.y, mb.center.z);
+                        }
+                        else
+                        {
+                            rootLocal = new Vector3(mb.center.x, mb.center.y, mb.min.z);
+                            tipLocal = new Vector3(mb.center.x, mb.center.y, mb.max.z);
+                        }
+
+                        Transform newSwordT = pMount2.LeftInstance.transform;
+                        Transform bRoot = FindBone(instance.transform, "BladeRoot_L");
+                        Transform bTip = FindBone(instance.transform, "BladeTip_L");
+                        if (bRoot != null)
+                        {
+                            bRoot.SetParent(newSwordT, false);
+                            bRoot.localPosition = rootLocal;
+                            bRoot.localRotation = Quaternion.identity;
+                        }
+                        if (bTip != null)
+                        {
+                            bTip.SetParent(newSwordT, false);
+                            bTip.localPosition = tipLocal;
+                            bTip.localRotation = Quaternion.identity;
+                        }
+                        Debug.Log("[DuelSceneBuilder] 刀光锚点已重绑到主角新剑：root=" + rootLocal.ToString("F5") +
+                                  " tip=" + tipLocal.ToString("F5") +
+                                  " (root=" + (bRoot != null) + " tip=" + (bTip != null) + ")");
+                    }
+                }
+            }
 
             // ★ 主角目前只有待机动画（女战士待机.fbx，11.25s）。
             //   Animator 挂在模型上、关掉根运动：动画不会推动角色位移，
