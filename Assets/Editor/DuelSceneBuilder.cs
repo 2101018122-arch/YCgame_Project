@@ -47,7 +47,7 @@ namespace Duel.EditorTools
         ///   左砍不需要额外补偿，保持 0。
         /// </summary>
         const float AttackYawOffsetL = 0f;
-        const float AttackYawOffsetR = -40f;   // 右砍（当前映射到 SlashL 动画）单独补 -40°
+        const float AttackYawOffsetR = 0f;    // 归零：-40° 改为烘焙进 SlashL 的转身曲线（见 BuildEnemy 里的 OffsetYawCurve）
 
         const string ScenePath = "Assets/Scenes/Duel_Arena.unity";
         const string MaterialFolder = "Assets/Materials/Duel";
@@ -594,6 +594,14 @@ namespace Duel.EditorTools
                 // SlashR 是旋身斩、Death 倒地后朝向要保留，这两个不做末帧归零
                 bool closeLoop = rig.stateNames[i] != "SlashR" && rig.stateNames[i] != "Death";
                 rig.stateRootYaw[i] = BuildRootYawCurve(enemyClips[i], closeLoop);
+
+                // ★ 2026-12-08 制作人定：补偿要烘焙进动画曲线本身，而不是加在 modelHolder 容器上。
+                //   容器上的偏移会被动画自身的大幅转身盖掉，看不出来；加进曲线则是真的一起转。
+                //   给 SlashL（当前映射到右攻击）整条曲线加 -40°。
+                if (rig.stateNames[i] == "SlashL" && rig.stateRootYaw[i] != null)
+                {
+                    rig.stateRootYaw[i] = OffsetYawCurve(rig.stateRootYaw[i], -40f);
+                }
             }
             rig.stateRootMoveX = BuildRootMoveCurves(enemyClips, "RootT.x");
             rig.stateRootMoveY = BuildRootMoveCurves(enemyClips, "RootT.y");
@@ -1677,6 +1685,23 @@ namespace Duel.EditorTools
 
             // atan2(y, w) * 2 得到绕 Y 的扭转角（度）
             return Mathf.Atan2(twistY / mag, twistW / mag) * 2f * Mathf.Rad2Deg;
+        }
+
+        /// <summary>
+        /// 给整条转身曲线的每个关键帧都加上一个固定角度偏移（度）。
+        /// 用途：某个动作的朝向需要单独修正时，直接改烘焙出来的曲线，
+        /// 这样补偿是真的作用在骨架旋转上，而不是加在外层容器上被动画自身的大小盖掉。
+        /// </summary>
+        static AnimationCurve OffsetYawCurve(AnimationCurve src, float degrees)
+        {
+            if (src == null || src.length == 0) return src;
+            var keys = new Keyframe[src.length];
+            for (int i = 0; i < src.length; i++)
+            {
+                Keyframe k = src.keys[i];
+                keys[i] = new Keyframe(k.time, k.value + degrees, k.inTangent, k.outTangent);
+            }
+            return new AnimationCurve(keys);
         }
 
         static AnimationCurve BuildRootYawCurve(AnimationClip clip, bool closeLoop = true)
