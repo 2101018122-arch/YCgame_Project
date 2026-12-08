@@ -210,7 +210,14 @@ namespace Duel
             {
                 if (bodyRenderers[i] != null && bodyRenderers[i].sharedMaterial != null)
                 {
-                    baseColors[i] = bodyRenderers[i].sharedMaterial.color;
+                    // ★ 2026-12-08：不能直接取 sharedMaterial.color —— Material.color 走的是
+                    //   "_Color" 属性，Standard / URP-Lit 有，但卡通材质（ASP/Character）用的是
+                    //   "_BaseColor"，直接取会刷 "doesn't have a color property '_Color'" 的报错，
+                    //   而且拿不到真实颜色。这里两个属性名都试一遍。
+                    Material m = bodyRenderers[i].sharedMaterial;
+                    if (m.HasProperty("_BaseColor")) baseColors[i] = m.GetColor("_BaseColor");
+                    else if (m.HasProperty("_Color")) baseColors[i] = m.GetColor("_Color");
+                    else baseColors[i] = Color.white;
                 }
             }
         }
@@ -831,7 +838,12 @@ namespace Duel
                 Color final = Color.Lerp(grayed, Color.white, hitFlash * 0.85f);
 
                 r.GetPropertyBlock(mpb);
+                // ★ 2026-12-08：颜色属性名两个管线的 shader 不一样 ——
+                //   Standard / URP-Lit 用 "_Color"，ASP/Character 等卡通材质用 "_BaseColor"。
+                //   两个都写；shader 里没有的那个属性，MaterialPropertyBlock 会安静忽略，
+                //   不像 material.SetColor 那样报错。
                 mpb.SetColor("_Color", final);
+                mpb.SetColor("_BaseColor", final);
                 r.SetPropertyBlock(mpb);
             }
 
@@ -844,6 +856,7 @@ namespace Duel
                     if (r == null) continue;
                     r.GetPropertyBlock(mpb);
                     mpb.SetColor("_Color", weaponColor);
+                    mpb.SetColor("_BaseColor", weaponColor);
                     mpb.SetColor("_EmissionColor", weaponColor * (0.6f + weaponHeat * 2.4f));
                     r.SetPropertyBlock(mpb);
                 }

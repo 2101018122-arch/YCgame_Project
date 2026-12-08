@@ -53,6 +53,7 @@ namespace Duel
                     swordMaterial.name = source.name + "_Glow";
                     swordRenderer.sharedMaterial = swordMaterial;
                     if (swordMaterial.HasProperty("_Color")) originalColor = swordMaterial.GetColor("_Color");
+                    else if (swordMaterial.HasProperty("_BaseColor")) originalColor = swordMaterial.GetColor("_BaseColor");
                     prepared = true;
                 }
 
@@ -60,13 +61,16 @@ namespace Duel
                 swordMaterial.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 swordMaterial.SetColor("_EmissionColor", color * emissionIntensity);
                 // 同时把基础色也染成发光色，没有 Bloom 时也能一眼看出剑变蓝
+                // ★ 2026-12-08：卡通材质（ASP/Character）没有 _Color，用 _BaseColor
                 if (swordMaterial.HasProperty("_Color")) swordMaterial.SetColor("_Color", color * 1.6f);
+                if (swordMaterial.HasProperty("_BaseColor")) swordMaterial.SetColor("_BaseColor", color * 1.6f);
             }
             else if (prepared && swordMaterial != null)
             {
                 swordMaterial.SetColor("_EmissionColor", Color.black);
                 swordMaterial.DisableKeyword("_EMISSION");
                 if (swordMaterial.HasProperty("_Color")) swordMaterial.SetColor("_Color", originalColor);
+                if (swordMaterial.HasProperty("_BaseColor")) swordMaterial.SetColor("_BaseColor", originalColor);
             }
 
             if (glowLight != null)
