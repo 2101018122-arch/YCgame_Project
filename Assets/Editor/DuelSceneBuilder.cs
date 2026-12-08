@@ -1,6 +1,7 @@
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace Duel.EditorTools
 {
@@ -631,6 +632,9 @@ namespace Duel.EditorTools
             };
             rig.bodyRenderers = enemyRoot.GetComponentsInChildren<Renderer>(true);
 
+            // ★ 2026-12-08 制作人要求：敌人去掉盾牌、去掉原剑，换成自备的剑并双持。
+            ReplaceEnemyWeapons(instance, rig);
+
             // ★ 敌人全程关根运动，转身/位移靠烘焙曲线重放（制作人 2026-12-07）。
             //   现在敌人用的是主角动作的副本，所以直接复用同一套烘焙逻辑：
             //   · stateRootYaw       → 转身（绝对角度，不累积）
@@ -1029,6 +1033,94 @@ namespace Duel.EditorTools
             }
             if (replaced > 0)
                 Debug.Log("[DuelSceneBuilder] 敌人内嵌材质已替换为工程材质：" + replaced + " 个 Renderer");
+        }
+
+        /// <summary>
+        /// 敌人武器替换：隐藏帕拉丁自带的盾和剑，换成自备的单手剑，双手各一把（双持）。
+        ///
+        /// ★ 2026-12-08 制作人要求。
+        ///   原来帕拉丁的剑和盾是【内嵌在模型里的两个 SkinnedMeshRenderer】
+        ///   （Paladin_J_Nordstrom_Sword / _Shield），没法单独删，直接 enabled=false 隐藏。
+        ///   新剑来自 Assets/Models/Weapons/Sword_OneHand.fbx（制作人提供）。
+        ///
+        /// ★★ 缩放有坑：这个 FBX 的根节点自带 100 倍缩放（Blender 单位换算，fileScale=0.01），
+        ///   而 mesh 本地长轴 Z 只有 0.02234m。如果直接把 localScale 设成 0.38，
+        ///   会把这 100 倍覆盖掉 —— 剑会小 100 倍（实测世界长度只有 0.009m）。
+        ///   正确做法是按目标世界长度反算：
+        ///       worldLen = meshLen × localScale × 父骨骼 lossyScale
+        ///   → localScale = targetLen / (meshLen × lossyScale)
+        /// </summary>
+        static void ReplaceEnemyWeapons(GameObject modelInstance, EnemyRig rig)
+        {
+            if (modelInstance == null) return;
+
+            // ① 隐藏自带的盾和剑
+            foreach (var s in modelInstance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                string n = s.gameObject.name;
+                if (n.Contains("Shield") || n.Contains("Sword"))
+                {
+                    s.enabled = false;
+                    Debug.Log("[DuelSceneBuilder] 已隐藏敌人自带武器：" + n);
+                }
+            }
+
+            // ② 找双手骨骼
+            Transform leftHand = FindBone(modelInstance.transform, "LeftHand");
+            Transform rightHand = FindBone(modelInstance.transform, "RightHand");
+            if (leftHand == null || rightHand == null)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 找不到手部骨骼，跳过换武器");
+                return;
+            }
+
+            // ③ 加载新剑
+            const string swordPath = "Assets/Models/Weapons/Sword_OneHand.fbx";
+            GameObject swordPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(swordPath);
+            if (swordPrefab == null)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 找不到剑模型：" + swordPath);
+                return;
+            }
+
+            // 量 mesh 长轴（取 X/Y/Z 最大的那个，不写死轴名）
+            float meshLen = 0f;
+            foreach (var mf in swordPrefab.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf.sharedMesh == null) continue;
+                Vector3 bs = mf.sharedMesh.bounds.size;
+                meshLen = Mathf.Max(meshLen, Mathf.Max(bs.x, Mathf.Max(bs.y, bs.z)));
+                break;
+            }
+            if (meshLen < 0.0001f)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 剑模型 mesh 尺寸异常，跳过");
+                return;
+            }
+
+            const float targetLen = 0.90f;   // 单手剑合理长度
+            float parentLossy = leftHand.lossyScale.x;
+            float needScale = targetLen / (meshLen * parentLossy);
+
+            // 剑在本地的朝向：实测最优是让剑尖朝身体外侧下方
+            Quaternion swordRot = Quaternion.Euler(-45f, 270f, 180f);
+
+            foreach (var pair in new KeyValuePair<string, Transform>[]
+            {
+                new KeyValuePair<string, Transform>("Sword_Left", leftHand),
+                new KeyValuePair<string, Transform>("Sword_Right", rightHand),
+            })
+            {
+                GameObject sw = (GameObject)PrefabUtility.InstantiatePrefab(swordPrefab);
+                sw.name = pair.Key;
+                sw.transform.SetParent(pair.Value, false);
+                sw.transform.localPosition = Vector3.zero;
+                sw.transform.localRotation = swordRot;
+                sw.transform.localScale = Vector3.one * needScale;
+            }
+
+            Debug.Log("[DuelSceneBuilder] 敌人双持剑已装配：mesh 长 " + meshLen.ToString("F4") +
+                      "m → 缩放 " + needScale.ToString("F2") + " → 目标 " + targetLen.ToString("F2") + "m");
         }
 
         /// <summary>打开 FBX 的材质导入，让内嵌贴图（diffuse / normal / specular）生效。</summary>
