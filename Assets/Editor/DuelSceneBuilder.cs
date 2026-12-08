@@ -629,7 +629,32 @@ namespace Duel.EditorTools
                 dodgeLeftClip != null ? dodgeLeftClip.length : 0f,
                 dodgeRightClip != null ? dodgeRightClip.length : 0f
             };
-            rig.bodyRenderers = enemyRoot.GetComponentsInChildren<Renderer>(true);
+            // ★★ 2026-12-08 制作人指出：这个模型里四个 SkinnedMeshRenderer 的【名字是错乱的】。
+            //   实测世界包围盒位置 + 顶点数可以确定真实身份：
+            //     "Paladin_J_Nordstrom_Helmet"  center x=0.560，紧邻 LeftHand(x=0.554)
+            //                                   → 其实是【盾牌】（制作人确认）
+            //     "Paladin_J_Nordstrom_Shield"  center y=1.646，紧邻 Head(y=1.591)
+            //                                   → 其实是【头盔】，绝不能隐藏
+            //     "Paladin_J_Nordstrom_Sword"   8587 顶点、覆盖全身 1.78m
+            //                                   → 其实是【身体】
+            //     "Paladin_J_Nordstrom"         197 顶点、细长
+            //                                   → 其实是【剑】
+            //   所以按名字找 "Shield" 会隐藏错东西（把头盔去掉）。
+            // ★ 制作人要求：去掉敌人手上的盾（保留剑）。这里显式隐藏真正的盾。
+            {
+                var kept = new System.Collections.Generic.List<Renderer>();
+                foreach (var r in enemyRoot.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r != null && r.gameObject.name == "Paladin_J_Nordstrom_Helmet")
+                    {
+                        r.enabled = false;
+                        Debug.Log("[DuelSceneBuilder] 已隐藏敌人盾牌（网格名是 Helmet）：" + r.gameObject.name);
+                        continue;
+                    }
+                    kept.Add(r);
+                }
+                rig.bodyRenderers = kept.ToArray();
+            }
 
             // ★ 敌人全程关根运动，转身/位移靠烘焙曲线重放（制作人 2026-12-07）。
             //   现在敌人用的是主角动作的副本，所以直接复用同一套烘焙逻辑：
