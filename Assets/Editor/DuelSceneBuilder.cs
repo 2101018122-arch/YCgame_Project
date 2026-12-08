@@ -20,7 +20,7 @@ namespace Duel.EditorTools
         ///   注意 Enemy_Guard 根节点本身是 identity（2026-12-07 去掉过 180°），
         ///   补偿集中放在这里和 AttackYawOffset 上，不要往根节点上加。
         /// </summary>
-        const float EnemyFacingYaw = 40f;    // 固定基准 40°（与主角 bodyBaseYaw 一致）
+        const float EnemyFacingYaw = 220f;   // 固定基准 40° + 180°
 
         /// <summary>敌人在父节点下的水平偏移。
         /// Enemy_Guard 根节点是 identity（2026-12-07 去掉过 180° 补偿），
@@ -47,7 +47,7 @@ namespace Duel.EditorTools
         ///   左砍不需要额外补偿，保持 0。
         /// </summary>
         const float AttackYawOffsetL = 0f;
-        const float AttackYawOffsetR = 0f;    // 归零：-40° 改为烘焙进 SlashL 的转身曲线（见 BuildEnemy 里的 OffsetYawCurve）
+        const float AttackYawOffsetR = 0f;
 
         const string ScenePath = "Assets/Scenes/Duel_Arena.unity";
         const string MaterialFolder = "Assets/Materials/Duel";
@@ -594,14 +594,6 @@ namespace Duel.EditorTools
                 // SlashR 是旋身斩、Death 倒地后朝向要保留，这两个不做末帧归零
                 bool closeLoop = rig.stateNames[i] != "SlashR" && rig.stateNames[i] != "Death";
                 rig.stateRootYaw[i] = BuildRootYawCurve(enemyClips[i], closeLoop);
-
-                // ★ 2026-12-08 制作人定：补偿要烘焙进动画曲线本身，而不是加在 modelHolder 容器上。
-                //   容器上的偏移会被动画自身的大幅转身盖掉，看不出来；加进曲线则是真的一起转。
-                //   给 SlashL（当前映射到右攻击）整条曲线加 -40°。
-                if (rig.stateNames[i] == "SlashL" && rig.stateRootYaw[i] != null)
-                {
-                    rig.stateRootYaw[i] = OffsetYawCurve(rig.stateRootYaw[i], -40f);
-                }
             }
             rig.stateRootMoveX = BuildRootMoveCurves(enemyClips, "RootT.x");
             rig.stateRootMoveY = BuildRootMoveCurves(enemyClips, "RootT.y");
