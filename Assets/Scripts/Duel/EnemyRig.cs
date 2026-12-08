@@ -190,9 +190,26 @@ namespace Duel
         Quaternion modelHomeLocalRot;
         bool modelHomeSaved;
 
-        float staggerPose, hitFlash, weaponHeat;
+        float staggerPose, weaponHeat;   // hitFlash 已由 hitFlashFrames（帧计数）取代
         MaterialPropertyBlock mpb;
         Color[] baseColors;
+
+        /// <summary>
+        /// 受击闪白还要保持几帧。
+        /// ★ 2026-12-08 制作人定：受击时整体变纯白、定格 2 帧后硬切回正常色。
+        ///   原来是 hitFlash 按每秒 4.0 的速度线性衰减（约 15 帧），
+        ///   且 Lerp 系数封顶 0.85（最高只到 85% 白），不够"脆"。
+        ///   现在改成帧计数：受击瞬间置 2，每帧减 1，减到 0 就直接恢复原色，中间不插值。
+        /// </summary>
+        int hitFlashFrames;
+
+        /// <summary>受击闪白保持的帧数（制作人定 2 帧）。</summary>
+        public int hitFlashFrameCount = 2;
+
+        [Tooltip("闪白时 _BaseColor 的倍率：最终颜色 = 贴图 × 该值，靠过曝冲成纯白")]
+        // 2026-12-08 制作人定 3。取 8 会过曝到细节全失、糊成一片白块；
+        // 3 倍足够"瞬间全白"，还能留住轮廓和金色描边。
+        public float hitFlashBoost = 3f;
 
         void Awake()
         {
@@ -377,7 +394,8 @@ namespace Duel
 
         public void OnHit(bool crit, char dir)
         {
-            hitFlash = crit ? 1f : 0.7f;
+            // ★ 2026-12-08：受击闪白改为"纯白定格 N 帧后硬切"，不再用 hitFlash 小数渐变。
+            hitFlashFrames = Mathf.Max(1, hitFlashFrameCount);
 
             if (modelAnimator == null) return;
 
@@ -410,7 +428,8 @@ namespace Duel
 
         public void ResetPose()
         {
-            staggerPose = hitFlash = weaponHeat = 0f;
+            staggerPose = weaponHeat = 0f;
+            hitFlashFrames = 0;
             deathPlayed = false;
             // 清掉受击挂起状态，避免跨局残留
             hitAnimEndTime = 0f;
@@ -442,7 +461,8 @@ namespace Duel
 
             // 程序化的抬手/挥砍姿势已删除，动作全部由动画驱动
             staggerPose = Mathf.MoveTowards(staggerPose, 0f, dt * 1.1f);
-            hitFlash = Mathf.MoveTowards(hitFlash, 0f, dt * 4f);
+            // 受击闪白：按帧倒计时，到 0 就硬切回原色（不做线性衰减）
+            if (hitFlashFrames > 0) hitFlashFrames--;
             weaponHeat = Mathf.MoveTowards(weaponHeat, 0f, dt * 1.2f);
 
             UpdateModelAnimator();
@@ -828,14 +848,28 @@ namespace Duel
             if (mpb == null) mpb = new MaterialPropertyBlock();
 
             float gray = staggerPose * 0.75f;
+            // 闪白期间直接给纯白（硬切），不在帧内做插值
+            bool flashing = hitFlashFrames > 0;
             for (int i = 0; i < bodyRenderers.Length; i++)
             {
                 Renderer r = bodyRenderers[i];
                 if (r == null) continue;
 
-                Color baseColor = (baseColors != null && i < baseColors.Length) ? baseColors[i] : Color.white;
-                Color grayed = Color.Lerp(baseColor, new Color(0.36f, 0.38f, 0.42f), gray);
-                Color final = Color.Lerp(grayed, Color.white, hitFlash * 0.85f);
+                Color final;
+                if (flashing)
+                {
+                    // ★ 2026-12-08 关键点：_BaseColor 是【乘算因子】，最终颜色 = 贴图 × _BaseColor。
+                    //   材质的 _BaseColor 本来就是 (1,1,1)，再设成白等于没变 —— 贴图颜色照样显示出来。
+                    //   要"整体变白"必须把它乘到远大于 1，让 贴图×倍率 过曝到白。
+                    //   8 倍足够把所有贴图冲成纯白（实测最暗的贴图区域也超过 1.0）。
+                    final = new Color(hitFlashBoost, hitFlashBoost, hitFlashBoost, 1f);
+                }
+                else
+                {
+                    // 不在闪白期：用材质原本的基色，只保留 staggerPose 的灰化
+                    Color baseColor = (baseColors != null && i < baseColors.Length) ? baseColors[i] : Color.white;
+                    final = Color.Lerp(baseColor, new Color(0.36f, 0.38f, 0.42f), gray);
+                }
 
                 r.GetPropertyBlock(mpb);
                 // ★ 2026-12-08：颜色属性名两个管线的 shader 不一样 ——
