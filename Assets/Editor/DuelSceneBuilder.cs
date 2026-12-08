@@ -1397,6 +1397,18 @@ namespace Duel.EditorTools
             headCamera.rollTilt.ySink = 0.030f;
             headCamera.rollTilt.referenceStrength = 10f;
             headCamera.rollTilt.retriggerBoost = 1.15f;
+
+            // ★ 2026-12-09 FOV 缩放系统（独立系统，与震动同源触发）
+            //   参考图："FOV拉高视野变广边缘畸变" / "Zoom 减少信息量增加压迫感" / "缓动跟随"
+            //   这里取 Zoom 方向（负值 = 视野变窄）——打击瞬间压缩视野更有压迫感。
+            if (headCamera.fovZoom == null) headCamera.fovZoom = new CameraFovZoom();
+            headCamera.fovZoom.enabled = true;
+            headCamera.fovZoom.fovDelta = -6f;      // 负 = 拉近
+            headCamera.fovZoom.duration = 0.26f;
+            headCamera.fovZoom.peakPosition = 0.25f;
+            headCamera.fovZoom.easePower = 1f;
+            headCamera.fovZoom.referenceStrength = 10f;
+            headCamera.fovZoom.retriggerBoost = 1.15f;
             // ★ 2026-12-08 制作人定案：放开高度锁定，镜头重新跟随头骨起伏。
             //   高度 = 头骨高度 + offset.y，offset.y 取 0.05 —— 也就是保留之前
             //   "抬高 5cm" 的结论（1.76 → 1.81 那一档），只是不再硬锁死。

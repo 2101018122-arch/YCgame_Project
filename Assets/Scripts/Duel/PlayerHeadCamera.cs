@@ -117,6 +117,21 @@ namespace Duel
         [Tooltip("攻击判定时的画面倾斜。可单独关闭，不影响震动")]
         public CameraRollTilt rollTilt = new CameraRollTilt();
 
+        [Header("FOV 缩放系统")]
+        [Tooltip("判定命中时拉一下视野。与震动同源触发，可单独关闭")]
+        public CameraFovZoom fovZoom = new CameraFovZoom();
+
+        // FOV 基准值：第一次运行时从相机上抓一次，之后所有缩放都叠加在它上面，
+        // 保证效果结束后严格回到原值（不会越跑越偏）。
+        float baseFov;
+        bool baseFovCaptured;
+
+        /// <summary>只触发 FOV 缩放。</summary>
+        public void TriggerFov(float strength)
+        {
+            if (fovZoom != null) fovZoom.Trigger(strength);
+        }
+
         /// <summary>触发一次完整的命中反馈（震动 + 倾斜）。强度沿用 DuelGame.ShakeAmount 的量纲。</summary>
         public void TriggerImpact(float strength, float hitSide = 0f)
         {
@@ -130,6 +145,13 @@ namespace Duel
             if (shake != null) shake.Trigger(strength);
         }
 
+        /// <summary>震动同源触发：震动 + FOV 一起（Roll 倾斜有独立触发时机，不在这里）。</summary>
+        public void TriggerShakeAndFov(float strength)
+        {
+            TriggerShake(strength);
+            TriggerFov(strength);
+        }
+
         /// <summary>只触发 Roll 倾斜。hitSide 仅当 direction = FollowHit 时生效。</summary>
         public void TriggerRollTilt(float strength, float hitSide = 0f)
         {
@@ -141,6 +163,7 @@ namespace Duel
         {
             if (shake != null) shake.Reset();
             if (rollTilt != null) rollTilt.Reset();
+            if (fovZoom != null) fovZoom.Reset();
         }
 
         void Start()
@@ -253,6 +276,24 @@ namespace Duel
             //   也会正常走完计时，不会因为没走第一人称分支而卡在中间。
             if (shake != null) shake.Tick(Time.deltaTime);
             if (rollTilt != null) rollTilt.Tick(Time.deltaTime);
+
+            // ★ FOV 缩放：放在所有视角分支之前统一应用，
+            //   第一人称 / 第三人称 / 敌人视角都能看到镜头缩放。
+            //   基准值只抓一次，之后永远写「基准 + 偏移」，回正时严格回到基准。
+            if (fovZoom != null)
+            {
+                fovZoom.Tick(Time.deltaTime);
+                Camera cam = cameraTransform.GetComponent<Camera>();
+                if (cam != null)
+                {
+                    if (!baseFovCaptured)
+                    {
+                        baseFov = cam.fieldOfView;
+                        baseFovCaptured = true;
+                    }
+                    cam.fieldOfView = baseFov + fovZoom.Evaluate();
+                }
+            }
 
             Transform basis = bodyRoot != null ? bodyRoot : transform;
             float hitYaw = EvaluateHitYaw(Time.deltaTime);

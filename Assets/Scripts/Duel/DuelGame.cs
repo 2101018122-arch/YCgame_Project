@@ -158,15 +158,15 @@ namespace Duel
         ///   两者各有开关，可以只留其中一个。
         /// </summary>
         /// <summary>
-        /// 触发震动（只震，不倾斜）。
+        /// 触发震动（只震 + FOV 同源缩放，不倾斜）。
         /// ★ 2026-12-09：倾斜有独立的触发时机（只有扣血/格挡成功/拼刀成功），
-        ///   所以这里必须只调 TriggerShake —— 之前调 TriggerImpact 会把倾斜一起带上，
-        ///   导致"打中敌人"也倾斜，不符合制作人要求。
+        ///   所以这里不能调 TriggerImpact（那会把倾斜一起带上 = 打中敌人也倾斜）。
+        ///   FOV 缩放按制作人要求与震动同源 —— 震动在哪触发，FOV 就在哪触发。
         /// </summary>
         void Shake(float strength)
         {
             if (strength > ShakeAmount) ShakeAmount = strength;
-            if (headCamera != null) headCamera.TriggerShake(strength);
+            if (headCamera != null) headCamera.TriggerShakeAndFov(strength);
         }
 
         /// <summary>
