@@ -454,8 +454,22 @@ namespace Duel.EditorTools
         /// <summary>敌人换成「待机动作」里自带的女角色，并接上待机 + 左劈砍两段动画。</summary>
         static void AttachEnemyModel(Transform enemyRoot, EnemyRig rig)
         {
-            // 制作人 2026-12-07：敌人模型换成帕拉丁（和主角同一套骨架，动画零偏差）
-            const string modelPath = "Assets/Characters/Player1/Model/Player1_Placeholder.fbx";
+            // ★ 2026-12-08 制作人定：敌人模型换成二次元少女 Hayakawa_Aoi（早川あおい）。
+            //
+            //   ★★ 关键：必须用 Assets/Prefabs/Enemy_Aoi.prefab，不能用原始 FBX！
+            //   ASP 包里那个 Hayakawa_Aoi.fbx 是【残缺导出】—— 整个角色只剩 1 个 subMesh，
+            //   材质是个空的占位材质 Body_M.003（_BaseMap 为 null）。
+            //   而 Demo 场景里的同一个角色是 7 个 SkinnedMeshRenderer、9 个材质
+            //   （Body_M / Cloth_M / Head_M / Hair / Face_* / Other_Mesh ...），配色才完整。
+            //   直接用 FBX 无论怎么换贴图都只能染到一个部位，全身发白 —— 这是踩过的坑。
+            //   所以这里改成从 Demo 场景造型另存的预制体。
+            //
+            //   选它的理由：Humanoid + 自带 ASP/Character 卡通材质（和主角风格统一），
+            //   实测现有 10 段敌人动画能直接重定向播放（骨骼从 mixamorig:* 变成无前缀的
+            //   Hips/Spine/Chest 等，Humanoid 会自动映射，不需要重烘动画）。
+            //   其它候选：unitychan（140骨、1.68m）、UnityChanSSU（163骨、1.84m）也都能用；
+            //   05_akaza 是 6 套变体并列（宽 3.57m）没法直接用。
+            const string modelPath = "Assets/Prefabs/Enemy_Aoi.prefab";
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             if (prefab == null)
             {
@@ -463,11 +477,11 @@ namespace Duel.EditorTools
                 return;
             }
 
-            // FBX 里内嵌了 diffuse / normal / specular 三张贴图，但导入时没生成材质。
-            // 打开「导入材质」，Unity 会自动提取贴图并建材质。
-            EnsureTexturedImport("Assets/Models/Anims/Enemy1_Placeholder_Idle.fbx");
-            EnsureTexturedImport("Assets/Models/Anims/Enemy1_Placeholder_HitL.fbx");
-            EnsureTexturedImport("Assets/Models/Anims/Enemy1_Placeholder_HitR.fbx");
+            // 下面三个 EnsureTexturedImport 是给旧帕拉丁模型抽内嵌贴图用的。
+            // Hayakawa_Aoi 的材质是独立资产、贴图齐全，不需要再动这些 FBX 的导入设置。
+            // EnsureTexturedImport("Assets/Models/Anims/Enemy1_Placeholder_Idle.fbx");
+            // EnsureTexturedImport("Assets/Models/Anims/Enemy1_Placeholder_HitL.fbx");
+            // EnsureTexturedImport("Assets/Models/Anims/Enemy1_Placeholder_HitR.fbx");
 
             // 关闭占位几何体
             foreach (string partName in new[] { "Body", "Leg_L", "Leg_R" })
@@ -479,46 +493,46 @@ namespace Duel.EditorTools
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             instance.name = "Enemy_Character";
 
-            // ★ 2026-12-08：把 FBX 内嵌的材质换成工程里的独立材质。
-            //   EnsureTexturedImport 把 materialLocation 设成 InPrefab，材质是嵌在 FBX
-            //   prefab 内部的（资产路径为空），换成 URP 后它们仍是 Standard shader →
-            //   在 URP 下渲染成粉红。这里统一替换成 Assets/Materials/Duel/ 下的材质，
-            //   以后调材质（换卡通 shader 等）就只需要改那些独立资产。
-            ReplaceEnemyEmbeddedMaterials(instance);
+            // ★ 2026-12-08：内嵌材质替换也跳过了。
+            //   ReplaceEnemyEmbeddedMaterials 只处理"资产路径为空"的 FBX 内嵌材质
+            //   （旧的帕拉丁就是这样，换成 URP 后变粉红）。Hayakawa_Aoi 的材质全是
+            //   独立资产（Assets/ASP/Demo/Models/hayakawaAoi/Materials/*.mat），
+            //   这个函数会自动跳过它们，留着也不会误伤 —— 但没必要再跑一遍。
+            // ReplaceEnemyEmbeddedMaterials(instance);
 
-            // ★ 敌人尺寸（制作人 2026-12-07）：回退"缩到 2m"的操作，改为**自动对齐主角身高**
-            //   （对应提交 6c851a8 的做法：量模型原始总高，按 主角身高/原始总高 缩放）
+            // ★ 敌人尺寸（制作人 2026-12-07）：自动对齐主角身高。
             //   enemyBodyHeight <= 0 表示"对齐主角"，> 0 表示"指定绝对身高"。
-            const float enemyBodyHeight = 0f;   // 0 = 对齐主角身高（回退到 a08511b 之前）
-            Transform hips = null;
-            float rawHipsY = 1f, rawToeY = 0f;
-            bool hasToe = false;
-            foreach (var t in instance.GetComponentsInChildren<Transform>(true))
+            //
+            // ★★ 2026-12-08 重构：改为**直接用渲染器包围盒**量身高，不再靠骨骼名找
+            //   HeadTop_End / LeftToeBase。原因是换模型后骨骼命名五花八门：
+            //     旧帕拉丁    mixamorig:HeadTop_End / mixamorig:LeftToeBase
+            //     unitychan   Character1_Head（没有 HeadTop_End）
+            //     Hayakawa_Aoi  L_Toes / L_Foot（没有 LeftToeBase，也没有 HeadTop_End）
+            //   按名字匹配一旦落空，rawToeY 就停在 0，算出的原始高度偏小，
+            //   缩放被放大到 1.9 倍 —— 实测敌人变成 3.12m 高。
+            //   包围盒对任何模型都成立，robust 得多。
+            const float enemyBodyHeight = 0f;
+            const float playerBodyHeight = 1.799f;   // 主角实测身高（脚底 0.170 → 头顶 1.969）
+
+            // 先把包围盒算出来（此时 instance 还没挂到 holder 下，处于本地坐标系）
+            float rawTotalH = 0f;
+            Bounds rawBounds = new Bounds();
+            bool hasBounds = false;
+            foreach (var mr in instance.GetComponentsInChildren<Renderer>(true))
             {
-                string n = t.name.ToLowerInvariant();
-                Vector3 lp = instance.transform.InverseTransformPoint(t.position);
-                if (hips == null && (n.EndsWith(":hips") || n == "hips")) { hips = t; rawHipsY = lp.y; }
-                if (!hasToe && (n.EndsWith(":lefttoebase") || n.EndsWith(":lefttoe"))) { rawToeY = lp.y; hasToe = true; }
+                if (!hasBounds) { rawBounds = mr.bounds; hasBounds = true; }
+                else rawBounds.Encapsulate(mr.bounds);
             }
-            if (rawHipsY < 0.1f) rawHipsY = 1f;
+            if (hasBounds) rawTotalH = rawBounds.size.y;
+            if (rawTotalH < 0.1f)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 敌人模型包围盒异常（高 " + rawTotalH.ToString("F3") + "m），跳过缩放");
+                rawTotalH = playerBodyHeight;
+            }
 
             const float playerFootY = 0.170f;   // 主角脚趾世界高度（实测，两边统一悬空量）
-            float rawBodyH = hasToe ? Mathf.Abs(rawHipsY - rawToeY) : rawHipsY;
-            if (rawBodyH < 0.05f) rawBodyH = rawHipsY;
-
-            // 以"整体视觉身高"定缩放
-            float rawTopY = 0f;
-            bool hasTop = false;
-            foreach (var t in instance.GetComponentsInChildren<Transform>(true))
-            {
-                string n = t.name.ToLowerInvariant();
-                if (n.EndsWith(":headtop_end")) { rawTopY = instance.transform.InverseTransformPoint(t.position).y; hasTop = true; break; }
-            }
-            float rawTotalH = hasTop ? Mathf.Abs(rawTopY - rawToeY) : rawBodyH;
-            if (rawTotalH < 0.1f) rawTotalH = rawBodyH;
 
             // 目标身高：enemyBodyHeight > 0 时用它，否则对齐主角身高 1.799m
-            const float playerBodyHeight = 1.799f;   // 主角实测身高（脚底 0.170 → 头顶 1.969）
             float targetBodyH = enemyBodyHeight > 0.01f ? enemyBodyHeight : playerBodyHeight;
             float baseScale = targetBodyH / rawTotalH;
 
@@ -533,18 +547,22 @@ namespace Duel.EditorTools
             instance.transform.localRotation = Quaternion.Euler(0f, EnemyModelYaw, 0f);
             instance.transform.localScale = Vector3.one;
 
-            // 量缩放后的实际脚底，抬到主角的悬空高度（只做这一次修正）
-            float curToeY = 0f;
-            bool gotToe = false;
-            foreach (var t in instance.GetComponentsInChildren<Transform>(true))
+            // 量缩放后的实际脚底，抬到主角的悬空高度（只做这一次修正）。
+            // ★ 同样改成用渲染器包围盒的底边，不再找 L_Toes / LeftToeBase 之类的骨骼名。
+            float curBottomY = 0f;
+            bool gotBottom = false;
+            Bounds scaledBounds = new Bounds();
+            foreach (var mr in instance.GetComponentsInChildren<Renderer>(true))
             {
-                string n = t.name.ToLowerInvariant();
-                if (n.EndsWith(":lefttoebase") || n.EndsWith(":lefttoe")) { curToeY = t.position.y; gotToe = true; break; }
+                if (!gotBottom) { scaledBounds = mr.bounds; gotBottom = true; }
+                else scaledBounds.Encapsulate(mr.bounds);
             }
-            float lift = gotToe ? (playerFootY - curToeY) : 0f;
+            if (gotBottom) curBottomY = scaledBounds.min.y;
+            float lift = gotBottom ? (playerFootY - curBottomY) : 0f;
             holder.transform.localPosition = new Vector3(EnemyHolderX, lift, EnemyHolderZ);
             Debug.Log("[DuelSceneBuilder] 敌人尺寸对齐：原始总高 " + rawTotalH.ToString("F3") + "m → 缩放 " +
-                      baseScale.ToString("F3") + " → 脚底抬升 " + lift.ToString("F3") + "m");
+                      baseScale.ToString("F3") + " → 脚底抬升 " + lift.ToString("F3") + "m"
+                      + " → 目标身高 " + targetBodyH.ToString("F3") + "m");
 
             // 只要蒙皮身体，别把 FBX 里附带的其他网格一起显示
             foreach (Renderer r in instance.GetComponentsInChildren<Renderer>(true))
@@ -552,19 +570,32 @@ namespace Duel.EditorTools
                 if (!(r is SkinnedMeshRenderer)) r.enabled = false;
             }
 
-            ApplyExtractedTextures(instance, modelPath);
+            // ★ 2026-12-08：Hayakawa_Aoi 自带完整材质（7 个蒙皮网格 / 9 个材质，全是
+            //   ASP/Character 等卡通 shader + 自己的贴图），不需要从 FBX 里抽贴图重建材质。
+            //   而且 ApplyExtractedTextures 内部会用 Shader.Find("Standard") 新建材质并覆盖
+            //   所有 SkinnedMeshRenderer —— 在 URP 下会直接变粉红，所以这里必须跳过。
+            //   （旧的帕拉丁需要它，因为它的 FBX 材质是内嵌的、得重新提取贴图。）
+            // ApplyExtractedTextures(instance, modelPath);
 
             Animator animator = instance.GetComponent<Animator>();
             if (animator == null) animator = instance.AddComponent<Animator>();
 
-            // 直接用这个角色自带的 Humanoid Avatar
-            Avatar avatar = null;
-            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(modelPath))
+            // 直接用这个角色自带的 Humanoid Avatar。
+            // ★ 注意：modelPath 现在是 .prefab，LoadAllAssetsAtPath 拿不到 Avatar
+            //   （Avatar 是在原始 FBX 里的子资产）。所以先看 prefab 实例上的 Animator
+            //   是否已经带着 avatar —— 从场景造型另存 prefab 时它是保留的。
+            if (animator.avatar == null || !animator.avatar.isHuman)
             {
-                Avatar candidate = o as Avatar;
-                if (candidate != null && candidate.isHuman) { avatar = candidate; break; }
+                Avatar avatar = null;
+                foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(modelPath))
+                {
+                    Avatar candidate = o as Avatar;
+                    if (candidate != null && candidate.isHuman) { avatar = candidate; break; }
+                }
+                if (avatar != null) animator.avatar = avatar;
             }
-            if (avatar != null) animator.avatar = avatar;
+            Debug.Log("[DuelSceneBuilder] 敌人 Avatar = " +
+                      (animator.avatar != null ? animator.avatar.name + " (isHuman=" + animator.avatar.isHuman + ")" : "null"));
 
             // ★ 敌人动画 = 主角动作的副本（制作人 2026-12-07）
             //   Enemy1_Placeholder_*.fbx 是从 Player1_Placeholder_*.fbx 复制的，
@@ -591,8 +622,16 @@ namespace Duel.EditorTools
             rig.attackYawOffsetL = AttackYawOffsetL;
             rig.attackYawOffsetR = AttackYawOffsetR;
             rig.idleState = "Idle";
-            // 拼刀扭身用的骨骼：Spine2 下面挂着双肩/双臂/脖子，扭它等于上半身整体被磕开
-            rig.torsoTwistBone = FindBone(animator.transform, "Spine2");
+            // 拼刀扭身用的骨骼：Spine2 下面挂着双肩/双臂/脖子，扭它等于上半身整体被磕开。
+            // ★ 2026-12-08：换模型后骨架命名变了，逐级回退找。
+            //   mixamorig:Spine2（旧帕拉丁）→ Character1_Spine2（unitychan 系）
+            //   → Chest（Hayakawa_Aoi 的脊柱只有 Hips/Spine/Chest，没有 Spine2）
+            Transform twistBone = FindBone(animator.transform, "Spine2");
+            if (twistBone == null) twistBone = FindBone(animator.transform, "Chest");
+            if (twistBone == null) twistBone = FindBone(animator.transform, "Spine1");
+            rig.torsoTwistBone = twistBone;
+            Debug.Log("[DuelSceneBuilder] 拼刀扭身骨骼 = " +
+                      (twistBone != null ? twistBone.name : "null（找不到，扭身失效）"));
             // 拼刀扭身数值（每次构建都固化，避免场景里残留旧值）
             rig.torsoTwistAngleLeft = 30f;
             rig.torsoTwistAngleRight = 60f;
@@ -911,8 +950,24 @@ namespace Duel.EditorTools
                     }
                     if (!isPlayer && !isEnemy) continue;
 
+                    // ★ 2026-12-08：换 Hayakawa_Aoi 之后要区别对待。
+                    //   她是 7 个蒙皮网格 / 9 个材质（Body_M、Cloth_M、Head_M、Hair、Face_*…），
+                    //   每个部位都有自己的贴图和 RampMap，本身就已经是 ASP 卡通材质。
+                    //   如果像原来那样无脑全刷成同一个 PlayerToon，7 个网格会全用主角那张贴图，
+                    //   配色直接废掉。
+                    //   所以这里只替换"还不是卡通材质"的那些（Standard / URP-Lit / PlayerToon），
+                    //   已经是 ASP/* 的一律保留。
                     var mats = r.sharedMaterials;
-                    for (int i = 0; i < mats.Length; i++) mats[i] = toonMat;
+                    bool changed = false;
+                    for (int i = 0; i < mats.Length; i++)
+                    {
+                        Material m = mats[i];
+                        if (m != null && m.shader != null && m.shader.name.StartsWith("ASP/"))
+                            continue;   // 已经是卡通材质，保留它自己的贴图/参数
+                        mats[i] = toonMat;
+                        changed = true;
+                    }
+                    if (!changed) continue;
                     r.sharedMaterials = mats;
                     applied++;
                 }

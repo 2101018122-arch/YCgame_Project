@@ -304,7 +304,7 @@ Material:
     - _MatCapReflectionStrength: 1
     - _MatCapRollStabilize: 1
     - _MatCap_Color: 0
-    - _MaterialID: 1
+    - _MaterialID: 8
     - _Metallic: 0
     - _Mode: 0
     - _Nearest_Distance: 0.5
@@ -403,7 +403,7 @@ Material:
     - _AlphaClipUVCtrl: {r: 1, g: 0, b: 0, a: 0}
     - _Ap_RimLightColor: {r: 1, g: 1, b: 1, a: 1}
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
-    - _CharacterCenterWS: {r: 0, g: 0.78, b: -2.5, a: 0}
+    - _CharacterCenterWS: {r: 0, g: 0.79999995, b: 1.75, a: 0}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _ColorShift: {r: 0, g: 0, b: 0, a: 1}
     - _DefaultUVChannel: {r: 1, g: 0, b: 0, a: 0}
@@ -411,8 +411,8 @@ Material:
     - _DepthRimLightColor: {r: 1, g: 1, b: 1, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
     - _Emissive_Color: {r: 0, g: 0, b: 0, a: 1}
-    - _FaceFrontDirection: {r: 0.0000007678469, g: 0.03603113, b: 0.99935067, a: 0}
-    - _FaceRightDirection: {r: 1, g: -0.0000011744269, b: -0.00000072600244, a: 0}
+    - _FaceFrontDirection: {r: -0.6423709, g: 0.03603114, b: -0.7655467, a: 0}
+    - _FaceRightDirection: {r: -0.76604414, g: -0.0000011762604, b: 0.64278823, a: 0}
     - _FaceUVCtrl: {r: 0, g: 1, b: 0, a: 0}
     - _FakeLightColor: {r: 0.8392157, g: 0.68028253, b: 0.3764706, a: 0}
     - _FakeLightEuler: {r: 180, g: -474.2, b: 0, a: 0}
