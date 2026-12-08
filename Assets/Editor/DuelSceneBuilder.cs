@@ -455,7 +455,10 @@ namespace Duel.EditorTools
             // ★ 2026-12-09 敌人闪避残影（必须放在 AttachEnemyModel 之后 ——
             //   GhostEffect 靠 GetComponentsInChildren<SkinnedMeshRenderer>() 收集身体，
             //   模型还没挂上时收集到的是空列表，残影就什么也画不出来）
-            rig.afterimage = AttachAfterimage(root, root.transform);
+            //   收集范围限定 Enemy_Character：Enemy_Guard 下还有占位几何体（Body/Leg_* 等），
+            //   那些是敌人模型挂上来之前的占位方块，不该进残影。
+            Transform enemyBody = FindBone(root.transform, "Enemy_Character");
+            rig.afterimage = AttachAfterimage(root, enemyBody != null ? enemyBody : root.transform);
 
             return rig;
         }
@@ -1607,7 +1610,10 @@ namespace Duel.EditorTools
             rig.animator = animator;
 
             // ★ 2026-12-09 主角闪避残影（制作人要求：左右闪避都要有残影 + 状态机）
-            rig.afterimage = AttachAfterimage(playerRoot.gameObject, playerRoot);
+            //   收集范围必须限定在 PlayerBody —— 挂在 Player 根上的话，
+            //   子树里的 Main Camera/Card_3D（手牌 3D 卡）会被一起复制，
+            //   残影里会冒出一堆蓝色方板。
+            rig.afterimage = AttachAfterimage(playerRoot.gameObject, instance.transform);
 
             // 刀光驱动：在这一步把 rig 补上（刀光是在更早的步骤创建的，那时还没有 rig）
             var trailDriver = playerRoot.GetComponent<刀光驱动>();
@@ -1832,26 +1838,35 @@ namespace Duel.EditorTools
         ///
         /// ★ 2026-12-09 新增。制作人要求闪避残影，并且由一个状态机负责。
         ///
-        /// 注意 GhostEffect 是第三方脚本（Assets/GhostEffect/Script/GhostEffect.cs），
-        /// 它内部用 gameObject.GetComponentsInChildren&lt;SkinnedMeshRenderer&gt;() 收集要画的身体，
-        /// 所以必须挂在【角色根节点】（Player / Enemy_Guard）上，
-        /// 不能挂在骨骼或武器上，否则只会捕获到一部分网格。
+        /// ★★ collectRoot 必须指定成【只包含角色网格的那个节点】，不能留空。
+        ///   原版 GhostEffect 用自己的 gameObject 往下收集全部网格，而主角是 Player 根节点 ——
+        ///   它的子树里有 Main Camera/Card_3D（手牌 3D 卡，3 张 × 每张 3 个 quad）。
+        ///   留空的话每次闪避都会把 3 张卡一起复制，表现为身后冒出一堆蓝色方板。
+        ///   主角传 PlayerBody、敌人传 Enemy_Character。
         /// </summary>
-        static DodgeAfterimageMachine AttachAfterimage(GameObject charRoot, Transform logOwner)
+        static DodgeAfterimageMachine AttachAfterimage(GameObject charRoot, Transform collectRoot)
         {
             if (charRoot == null) return null;
 
             // GhostEffect 在全局命名空间（第三方脚本），不需要命名空间前缀
             var ghost = charRoot.GetComponent<GhostEffect>();
             if (ghost == null) ghost = charRoot.AddComponent<GhostEffect>();
+            ghost.collectRoot = collectRoot;
 
             var machine = charRoot.GetComponent<DodgeAfterimageMachine>();
             if (machine == null) machine = charRoot.AddComponent<DodgeAfterimageMachine>();
             machine.profile = AssetDatabase.LoadAssetAtPath<AfterimageProfile>(
                 "Assets/Afterimage/DefaultAfterimage.asset");
 
+            int meshCount = 0;
+            if (collectRoot != null)
+                meshCount = collectRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length
+                          + collectRoot.GetComponentsInChildren<MeshFilter>(true).Length;
+
             Debug.Log("[DuelSceneBuilder] 闪避残影已挂载于 " + charRoot.name +
-                      "（profile=" + (machine.profile != null ? machine.profile.name : "null") + "）");
+                      "  收集范围=" + (collectRoot != null ? collectRoot.name : "（未指定，用自身）") +
+                      "  候选网格=" + meshCount +
+                      "  profile=" + (machine.profile != null ? machine.profile.name : "null"));
             return machine;
         }
 

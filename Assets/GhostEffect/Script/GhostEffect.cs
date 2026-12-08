@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -75,6 +75,28 @@ public class GhostEffect : MonoBehaviour
 
     private List<GhostObject> m_GhostShadowList = new List<GhostObject>();
 
+    // ★ 2026-12-09 新增：收集范围限制。
+    //   原版是 gameObject.GetComponentsInChildren(...)，会把"角色身上所有网格"
+    //   都算进来。但本项目主角是 Player 根节点，它的子树里还挂着
+    //     Main Camera/Card_3D/*（手牌 3D 卡，每张 3 个 quad）
+    //   于是每次闪避残影都把 3 张卡牌复制一遍 —— 表现为身后冒出一堆蓝色方板。
+    //   设了 collectRoot 就只从该节点往下收集（主角填 PlayerBody、敌人填 Enemy_Character）。
+    public Transform collectRoot;
+
+    private Transform CollectRoot
+    {
+        get { return collectRoot != null ? collectRoot : transform; }
+    }
+
+    /// <summary>跳过渲染器自身被关闭的网格（比如主角的旧剑 LeftSword 就是 enabled=false）。</summary>
+    private static bool IsRendererUsable(Renderer r)
+    {
+        if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) return false;
+        if (r is SkinnedMeshRenderer) return ((SkinnedMeshRenderer)r).sharedMesh != null;
+        var mf = r.GetComponent<MeshFilter>();
+        return mf != null && mf.sharedMesh != null;
+    }
+
     private List<SkinnedMeshRenderer> m_SkinnedMeshRendererList = null;
     private List<SkinnedMeshRenderer> cachedSkinnedMeshRenderer
     {
@@ -83,7 +105,11 @@ public class GhostEffect : MonoBehaviour
             if(m_SkinnedMeshRendererList == null)
             {
                 m_SkinnedMeshRendererList = new List<SkinnedMeshRenderer>();
-                gameObject.GetComponentsInChildren(m_SkinnedMeshRendererList);
+                CollectRoot.GetComponentsInChildren(true, m_SkinnedMeshRendererList);
+                // 过滤掉被关掉的（隐藏的旧剑/备用武器等）
+                for (int i = m_SkinnedMeshRendererList.Count - 1; i >= 0; --i)
+                    if (!IsRendererUsable(m_SkinnedMeshRendererList[i]))
+                        m_SkinnedMeshRendererList.RemoveAt(i);
             }
             return m_SkinnedMeshRendererList;
         }
@@ -96,7 +122,15 @@ public class GhostEffect : MonoBehaviour
             if(m_MeshFilterList == null)
             {
                 m_MeshFilterList = new List<MeshFilter>();
-                gameObject.GetComponentsInChildren(m_MeshFilterList);
+                CollectRoot.GetComponentsInChildren(true, m_MeshFilterList);
+                for (int i = m_MeshFilterList.Count - 1; i >= 0; --i)
+                {
+                    var mf = m_MeshFilterList[i];
+                    if (mf == null || mf.sharedMesh == null) { m_MeshFilterList.RemoveAt(i); continue; }
+                    var r = mf.GetComponent<Renderer>();
+                    // 没有 Renderer 的（纯数据）或已被关闭的都跳过
+                    if (r != null && (!r.enabled || !r.gameObject.activeInHierarchy)) m_MeshFilterList.RemoveAt(i);
+                }
             }
             return m_MeshFilterList;
         }
