@@ -227,6 +227,7 @@ namespace Duel
             public bool FreezeBoth;
             public bool PlayHitAnim;
             public int Stage;          // 1=第一刀 2=连砍第二刀 3=三联第三刀
+            public DamageKind Kind;    // 伤害飘字类型（决定颜色）
         }
         readonly List<PendingPlayerHit> pendingPlayerHits = new List<PendingPlayerHit>();
         char firstSwingDir;            // 本次挥砍第一刀的方向（连砍/三联动画按它选左右）
@@ -252,6 +253,14 @@ namespace Duel
         char pendingEnemyDir;
         int pendingEnemyStagger;
         float pendingStopSeconds;
+        DamageKind pendingEnemyKind = DamageKind.Normal;   // 飘字类型（拼刀走 Clash）
+
+        [Header("伤害飘字")]
+        [Tooltip("飘字生成高度（敌人脚底往上多少米）")]
+        public float damageNumberHeight = 1.35f;
+
+        [Tooltip("伤害飘字系统（独立系统，自己的 Canvas）")]
+        public DamageNumbers damageNumbers;
 
         // 冻帧结束后才播的受击动画
         bool pendingEnemyHitAnim;
@@ -308,7 +317,7 @@ namespace Duel
                         ? (hit.Dir == 'L' ? 'R' : 'L')
                         : hit.Dir;
 
-                    DamageEnemy(hit.Damage, hit.Crit, enemyHitDir, hit.PlayHitAnim);
+                    DamageEnemy(hit.Damage, hit.Crit, enemyHitDir, hit.PlayHitAnim, hit.Kind);
                     // ★ 命中顿帧：默认双方一起冻（playerAttackFreezesSelf），
                     //   只冻敌人时主角的挥砍会继续播完，第一人称下看不出"停"。
                     if (hit.FreezeBoth || playerAttackFreezesSelf)
@@ -541,10 +550,12 @@ namespace Duel
         /// 延迟敌人的受击反应：先让它把攻击动画继续播 delaySeconds，
         /// 到点后冻帧（冻在攻击姿势上），冻帧结束才播受击动画。
         /// </summary>
-        void ScheduleEnemyReaction(int damage, bool crit, char dir, int stagger, float delaySeconds, float stopSeconds)
+        void ScheduleEnemyReaction(int damage, bool crit, char dir, int stagger, float delaySeconds, float stopSeconds,
+            DamageKind kind = DamageKind.Normal)
         {
             pendingEnemyDamage = damage;
             pendingEnemyCrit = crit;
+            pendingEnemyKind = kind;
             pendingEnemyDir = dir;
             pendingEnemyStagger = stagger;
             pendingStopSeconds = stopSeconds;
@@ -656,7 +667,9 @@ namespace Duel
                 Dir = dir,
                 FreezeBoth = false,
                 PlayHitAnim = true,
-                Stage = stage
+                Stage = stage,
+                // ★ crit 在这套判定里等于"敌人处于破防/僵直状态" → 黄色；否则白色
+                Kind = crit ? DamageKind.Exposed : DamageKind.Normal
             });
         }
 
@@ -681,7 +694,8 @@ namespace Duel
                 Dir = dir,
                 FreezeBoth = freezeBoth,
                 PlayHitAnim = playHitAnim,
-                Stage = 1          // ★ 这是本次挥砍的第 1 刀（连砍/三联靠它统计已落地刀数）
+                Stage = 1,         // ★ 这是本次挥砍的第 1 刀（连砍/三联靠它统计已落地刀数）
+                Kind = crit ? DamageKind.Exposed : DamageKind.Normal
             });
         }
 
@@ -697,7 +711,7 @@ namespace Duel
             HitStop(pendingStopSeconds);
 
             // ② 伤害、特效、震屏结算（受击动画要等冻帧结束）
-            DamageEnemy(pendingEnemyDamage, pendingEnemyCrit, pendingEnemyDir, false);
+            DamageEnemy(pendingEnemyDamage, pendingEnemyCrit, pendingEnemyDir, false, pendingEnemyKind);
 
             // ③ 敌人收招进位（僵直 / 恢复）
             //    注意：这里不调 OnParried —— 它会立刻切回待机姿势，
@@ -1225,7 +1239,9 @@ namespace Duel
                 // 玩家侧反应立刻播（防御受击）
                 if (kind == "guard" && armsRig != null) armsRig.PlayGuardImpact(dir);
 
-                ScheduleEnemyReaction(enemyDmg, true, dir, stagger, delay, stopSeconds);
+                // ★ 拼刀造成的差额伤害 → 飘字用灰色（普通攻击命中用白色/黄色）
+                ScheduleEnemyReaction(enemyDmg, true, dir, stagger, delay, stopSeconds,
+                    kind == "clash" ? DamageKind.Clash : DamageKind.Normal);
             }
             else
             {
@@ -1284,13 +1300,30 @@ namespace Duel
             }
         }
 
-        void DamageEnemy(int dmg, bool crit, char dir, bool playHitAnim = true)
+        void DamageEnemy(int dmg, bool crit, char dir, bool playHitAnim = true,
+            DamageKind kind = DamageKind.Normal)
         {
             if (Phase != RunPhase.Fight) return;
+
+            // ★ 2026-12-09 伤害飘字（只给敌人）。
+            //   crit 在这套系统里就等于"敌人处于破防/僵直状态挨打"（见 AddSwingHit：
+            //   swingHitCrit[stage] = exposed），所以没显式指定类型时按 crit 推断成黄色。
+            //   拼刀差额由调用方显式传 Clash → 灰色。
+            if (kind == DamageKind.Normal && crit) kind = DamageKind.Exposed;
 
             EnemyHp = Mathf.Max(0, EnemyHp - dmg);
             StatsDealt += dmg;
             Shake(crit ? 11f : 7f);
+
+            // 判定那一刻弹出伤害数字（位置取敌人胸口偏上）
+            if (dmg > 0 && damageNumbers != null && enemyRig != null)
+            {
+                Vector3 numberPos = enemyRig.transform.position
+                    + Vector3.up * damageNumberHeight
+                    + Vector3.right * (dir == 'L' ? -0.12f : 0.12f);
+                damageNumbers.Spawn(numberPos, dmg, kind);
+            }
+
             // 受击动画可以延后播（延迟敌人反应时，等冻帧结束再播）
             if (playHitAnim && enemyRig != null) enemyRig.OnHit(crit, dir);
             if (playHitAnim && fx != null) fx.EnemyHit(crit);
@@ -1350,6 +1383,7 @@ namespace Duel
             WhiteFlash = 0f;
             ShakeAmount = 0f;
             if (headCamera != null) headCamera.ResetImpact();
+            if (damageNumbers != null) damageNumbers.ClearAll();
             StatsPerfect = 0;
             StatsWrong = 0;
             StatsWhiff = 0;

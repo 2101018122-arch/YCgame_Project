@@ -88,11 +88,14 @@ namespace Duel.EditorTools
             // 主角：全身蒙皮模型 + 动画（不再用占位几何体手臂）
             PlayerAnimRig armsRig = playerRoot.GetComponent<PlayerAnimRig>();
             DuelHud hud = BuildHud();
+            // ★ 2026-12-09 伤害飘字：独立系统 + 独立 Canvas（制作人要求单独一个系统）
+            DamageNumbers damageNumbers = BuildDamageNumbers();
             CardHandView cards = BuildCardHand(camera.transform);
             DuelFx fx = BuildFx(camera.transform);
             DuelAudio audio = BuildAudio();
 
             DuelGame game = BuildGameSystem(enemyRig, armsRig, hud, cards, fx, camera.transform);
+            game.damageNumbers = damageNumbers;
 
             enemyRig.game = game;
             // 敌人一刀的接触时刻（毫秒，从攻击动画开头算）。
@@ -2917,6 +2920,19 @@ namespace Duel.EditorTools
             GameObject go = new GameObject("DuelHUD");
             DuelHud hud = go.AddComponent<DuelHud>();
             return hud;
+        }
+
+        /// <summary>
+        /// 伤害飘字系统：独立节点、独立 Canvas，不占用 HUD 的层级。
+        /// ★ 2026-12-09 制作人要求"飘字单独做成一个系统"。
+        /// </summary>
+        static DamageNumbers BuildDamageNumbers()
+        {
+            GameObject go = new GameObject("DamageNumbers");
+            DamageNumbers dn = go.AddComponent<DamageNumbers>();
+            dn.font = DuelFont.Get();
+            dn.canvasSortingOrder = 60;   // 高于 HUD 的 50，数字盖在血条上面
+            return dn;
         }
 
         static DuelAudio BuildAudio()
