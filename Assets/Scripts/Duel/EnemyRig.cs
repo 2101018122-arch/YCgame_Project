@@ -713,14 +713,28 @@ namespace Duel
         {
             if (modelAnimator == null || !modelHomeSaved) return;
 
-            // ★ 2026-12-08（制作人定）：敌人**不重放转身曲线**。
-            //   敌人的 Idle/Slash/Hit/Dodge 换成了主角那套 z-40 新动作，
-            //   其中 SlashL/SlashR 是主角的「旋身斩」，转身曲线从 0 一路冲到 ±148 度。
-            //   主角那边有一整套朝向补偿（bodyBaseYaw、stateBaseYaw 等）能消化这个幅度，
-            //   敌人只有 baseYaw=40 一个基准，照搬曲线就会在抬手那一帧甩出去一百多度。
-            //   敌人维持固定朝向即可：localRotation 锁在 modelHomeLocalRot 上，朝向由
-            //   modelHolder 的 baseYaw 决定（见 ApplyFacing）。
-            modelAnimator.transform.localRotation = modelHomeLocalRot;
+            // ★ 2026-12-08：敌人和主角用同一套动作、同一套公式
+            //   yaw = 曲线值 + baseYaw
+            //   主角把这两个量合在一起写进 body 的 Y 轴（覆盖式，见 ApplyStateYaw），
+            //   敌人这边基准 baseYaw 已经由 modelHolder 提供，所以这里只写曲线值。
+            var curve = GetRootYawCurve(currentModelState);
+
+            if (curve == null || curve.length == 0)
+            {
+                // 没有曲线的过渡状态（Recover / Stagger 等）：平滑回到基准朝向
+                modelAnimator.transform.localRotation = Quaternion.RotateTowards(
+                    modelAnimator.transform.localRotation, modelHomeLocalRot, 360f * Time.deltaTime);
+                return;
+            }
+
+            // 状态与 Animator 不一致时（切换刚登记还没生效）按动作起点取值，曲线首帧为 0
+            AnimatorStateInfo cur = modelAnimator.GetCurrentAnimatorStateInfo(0);
+            bool stateMatches = cur.shortNameHash == Animator.StringToHash(currentModelState);
+            float t = stateMatches ? GetCurrentStateTime() : 0f;
+
+            float yaw = curve.Evaluate(t);
+            Vector3 baseEuler = modelHomeLocalRot.eulerAngles;
+            modelAnimator.transform.localRotation = Quaternion.Euler(baseEuler.x, baseEuler.y + yaw, baseEuler.z);
         }
 
         /// <summary>把动画原本的位移重放回模型（相对原位、首尾归零、不累积）。</summary>
