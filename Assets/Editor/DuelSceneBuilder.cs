@@ -941,6 +941,11 @@ namespace Duel.EditorTools
             //   1% 肉眼同样看不见，但不会破坏骨骼层级。
             headCamera.hideHeadModel = true;
             headCamera.hiddenHeadScale = 0.01f;
+            // ★ 编辑模式下也要是这个缩放：重建场景会重新实例化模型、Head 骨骼回到 1.0，
+            //   所以这里直接写一次 —— 摆位时看到的头就是隐藏后的样子，和 Play 里一致。
+            //   （PlayerHeadCamera.OnValidate 也会应用，但重建时不走 Inspector 流程）
+            if (headCamera.headBone != null)
+                headCamera.headBone.localScale = Vector3.one * headCamera.hiddenHeadScale;
             // 相机高度：制作人 2026-12-06 决定去掉高度限制，让镜头跟着头骨一起升降
             //（之前的固定高度会在角色跃起/下蹲时把人"甩出画面"，也掩盖了动画本身的起伏）
             headCamera.pinCameraHeight = false;

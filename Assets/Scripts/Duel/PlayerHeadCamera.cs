@@ -99,6 +99,19 @@ namespace Duel
             ApplyHeadHidden();
         }
 
+        /// <summary>
+        /// 编辑模式下也应用头部缩放（制作人 2026-12-08）。
+        /// Start() 只在运行时跑，所以之前在 Scene 视图里 Head 骨骼一直是 1.0，
+        /// 摆位时看到的头是正常的、一进 Play 才消失，两边的观感对不上。
+        /// OnValidate 在 Inspector 改动或组件加载时调用，正好用来把编辑态同步过去。
+        /// </summary>
+        void OnValidate()
+        {
+            if (Application.isPlaying) return;   // 运行时交给 Start / LateUpdate 管
+            posed = false;                       // 允许重新应用（改缩放值后要能立刻看到）
+            ApplyHeadHidden();
+        }
+
         /// <summary>主角被某一侧击中：镜头按方向甩一下，随后慢慢回正。</summary>
         public void OnPlayerHit(char dir)
         {
