@@ -105,10 +105,12 @@ namespace Duel.EditorTools
             //   不写的话重建也会沿用旧值。
             enemyRig.hitFlashFrameCount = 2;
             enemyRig.hitFlashBoost = 3f;
-            // ★ 2026-12-08 受击形变强度：制作人先看过 0.85/1.10 觉得太明显，
-            //   改成很轻的一档 0.94/1.04（幅度不到原来一半，只有细小的弹动）。
-            enemyRig.squashScaleX = 0.94f;
-            enemyRig.squashScaleY = 1.04f;
+            // ★ 2026-12-08 受击形变强度（制作人逐步收敛的结果）：
+            //   0.85/1.10 → 太明显 → 0.94/1.04 → 还是太明显
+            //   → 最终定：横向压 1.5%、纵向拉 0.7%，即 0.985 / 1.007。
+            //   纵向尤其要小，稍大一点就会觉得人物被扯长了。
+            enemyRig.squashScaleX = 0.985f;
+            enemyRig.squashScaleY = 1.007f;
             armsRig.game = game;
             hud.game = game;
             cards.game = game;
