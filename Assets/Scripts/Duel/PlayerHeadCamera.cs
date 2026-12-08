@@ -17,7 +17,8 @@ namespace Duel
 
         [Header("第一人称")]
         [Tooltip("相对头部骨骼的偏移：右 / 上 / 前")]
-        public Vector3 offset = new Vector3(0f, 0.06f, 0.03f);
+        // 2026-12-08 制作人要求相机高度调高一点：y 由 0.06 提到 0.25（构建器里也写同一个值）
+        public Vector3 offset = new Vector3(0f, 0.25f, 0.03f);
 
         [Tooltip("默认的前后偏移（米）：开发者面板的「默认」按钮会回到这个值")]
         public const float DefaultOffsetZ = 0.03f;

@@ -1132,7 +1132,12 @@ namespace Duel.EditorTools
             headCamera.headBone = FindBone(player.transform, "Head");
             headCamera.cameraTransform = cameraTransform;
             headCamera.bodyRoot = player.transform;
-            headCamera.offset = new Vector3(0f, 0.06f, 0.20f);
+            // ★ 2026-12-08 制作人要求"相机高度调高一点"：offset.y 由 0.06 提到 0.25。
+            //   头骨世界高度约 1.78m，0.06 时相机落在 1.76m（约鼻梁），偏低；
+            //   0.25 后约 1.95m，接近人物头顶，符合第一人称习惯。
+            //   注意 pinCameraHeight 仍是 false —— 高度继续跟随头骨起伏（呼吸/挥砍会动），
+            //   这是"试偏移"方案；若要镜头纹丝不动，再打开 pinCameraHeight 走固定高度。
+            headCamera.offset = new Vector3(0f, 0.25f, 0.20f);
             // ★ 2026-12-08 制作人定：第一人称下头部缩到最小。
             //   单个蒙皮网格没法单独关掉头部那一截，缩骨骼是通用做法（见 ApplyHeadHidden）。
             //   取 0.01（1%）而不是 0：骨骼零缩放会让子骨骼（眼睛、HeadTop_End）一起塌成零，
