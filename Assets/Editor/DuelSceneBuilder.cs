@@ -987,8 +987,31 @@ namespace Duel.EditorTools
                     }
                     if (!isPlayer && !isEnemy) continue;
 
+                    // ★★ 2026-12-08 两个必须跳过的情形（原来无脑全刷成 PlayerToon，
+                    //   把武器的材质也冲掉了，表现为"剑的贴图错误"）：
+                    //   ① 武器实例：WeaponMount 生成的剑自带 mat_Grey Matte / mat_Metal /
+                    //      mat_Withe 三个 URP/Lit 材质（Basemesh 包只给纯色，没有贴图），
+                    //      被换成主角的 PlayerToon + Paladin_diffuse 后看起来就像贴了皮肤。
+                    //   ② 已经是 ASP/* 的材质：保留它自己的贴图和 RampMap，
+                    //      否则多部位模型（比如 Hayakawa_Aoi 的 7 个网格）会全用同一张贴图。
+                    bool isWeapon = false;
+                    for (Transform t = r.transform; t != null; t = t.parent)
+                    {
+                        if (t.name.StartsWith("Weapon_")) { isWeapon = true; break; }
+                        if (t.name == "PlayerBody" || t.name == "Enemy_Character") break;
+                    }
+                    if (isWeapon) continue;
+
                     var mats = r.sharedMaterials;
-                    for (int i = 0; i < mats.Length; i++) mats[i] = toonMat;
+                    bool changed = false;
+                    for (int i = 0; i < mats.Length; i++)
+                    {
+                        Material m = mats[i];
+                        if (m != null && m.shader != null && m.shader.name.StartsWith("ASP/")) continue;
+                        mats[i] = toonMat;
+                        changed = true;
+                    }
+                    if (!changed) continue;
                     r.sharedMaterials = mats;
                     applied++;
                 }

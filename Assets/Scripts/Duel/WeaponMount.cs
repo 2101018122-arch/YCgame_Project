@@ -51,15 +51,41 @@ namespace Duel
             DestroyInstance(ref leftInstance);
             DestroyInstance(ref rightInstance);
 
+            // ★ 2026-12-08：还要按名字清理手骨骼下已存在的武器。
+            //   原因：leftInstance/rightInstance 是私有字段、没标 [SerializeField]，
+            //   编辑模式下构建器生成过一套（场景里存在），进 Play 时这两个字段
+            //   是 null —— 上面两个 DestroyInstance 直接跳过，而场景里那套还在，
+            //   于是又新建一套 → 实测两只手各挂了两把剑（共 6 个实例）。
+            //   这里统一按前缀清理，保证任何时刻只有一套。
+            CleanChildren(leftHand, "Weapon_Left");
+            CleanChildren(rightHand, "Weapon_Right");
+
             leftInstance = Mount(leftWeapon, leftHand, "Weapon_Left");
             rightInstance = Mount(rightWeapon, rightHand, "Weapon_Right");
+        }
+
+        static void CleanChildren(Transform hand, string prefix)
+        {
+            if (hand == null) return;
+            var toKill = new System.Collections.Generic.List<GameObject>();
+            foreach (Transform c in hand)
+            {
+                if (c == null) continue;
+                if (c.name.StartsWith(prefix)) toKill.Add(c.gameObject);
+            }
+            for (int i = 0; i < toKill.Count; i++)
+                if (toKill[i] != null) Object.DestroyImmediate(toKill[i]);
         }
 
         static void DestroyInstance(ref GameObject inst)
         {
             if (inst == null) return;
-            if (Application.isPlaying) Destroy(inst);
-            else DestroyImmediate(inst);
+            // ★ 2026-12-08：统一用 DestroyImmediate。
+            //   原来运行时用 Destroy()（延迟到帧末才真正删），如果同一帧里
+            //   Rebuild 被调用两次（构建器一次 + Awake 一次），旧实例还在、
+            //   新实例又建了一份 —— 实测场景里出现两套剑（一套材质正常、一套被覆盖）。
+            //   这里改成立即销毁，保证任何时刻只有一套。
+            Object.DestroyImmediate(inst);
             inst = null;
         }
 
