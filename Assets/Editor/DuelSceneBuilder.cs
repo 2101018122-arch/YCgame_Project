@@ -15,14 +15,12 @@ namespace Duel.EditorTools
         /// 敌人模型的朝向基准（modelHolder 的本地 Y 轴角度）。
         /// 待机 / 左砍 / 受击 / 死亡 都由这个值决定，转身曲线在它之上叠加。
         ///
-        /// ★ 2026-12-08 制作人要求恢复 180° 补偿：
-        ///   敌人站在 (0, 0.02, 2.55)，玩家在原点，敌人→玩家方向是世界 180°（-Z）。
-        ///   原有基准 40°（与主角 bodyBaseYaw 一致），在它基础上再加 180° 转过来面对玩家，
-        ///   所以取 220°。转身曲线（SlashL 等）在这个基准之上叠加，和主角那边同一套口径。
+        /// ★ 2026-12-08 制作人最终确定：保持最原始的 40° 基准，这里不做整体 180° 翻转。
+        ///   需要修正的动作由「单动作补偿」处理（攻击类见 AttackYawOffsetL/R）。
         ///   注意 Enemy_Guard 根节点本身是 identity（2026-12-07 去掉过 180°），
-        ///   补偿集中放在这里，不要再往根节点上加。
+        ///   补偿集中放在这里和 AttackYawOffset 上，不要再往根节点上加。
         /// </summary>
-        const float EnemyFacingYaw = 220f;   // 40° 动画基准 + 180° 面向玩家
+        const float EnemyFacingYaw = 40f;   // 40° 动画基准（与主角 bodyBaseYaw 一致）
 
         /// <summary>敌人在父节点下的水平偏移。
         /// Enemy_Guard 根节点是 identity（2026-12-07 去掉过 180° 补偿），
@@ -43,13 +41,12 @@ namespace Duel.EditorTools
         /// <summary>
         /// 劈砍动画自带的朝向补偿角（叠加在 baseYaw 之上，见 EnemyRig.ApplyFacing）。
         ///
-        /// ★ 2026-12-08 制作人定：右砍单独补 140°。
-        ///   推导：最初是 40° 基准；整体转 180° 后（baseYaw 220）右砍表现出的方向是错的，
-        ///   说明这条动画在 180° 翻转后需要单独的修正量，取值 140°。
+        /// ★ 2026-12-08 制作人定：右砍在 baseYaw(40 + 180) 的基础上**再单独补 180°**。
+        ///   也就是说顺序是「先补 40 的动画基准 → 再整体转 180 → 右砍这一个动作自己再转 180」。
         ///   左砍不需要额外补偿，保持 0。
         /// </summary>
         const float AttackYawOffsetL = 0f;
-        const float AttackYawOffsetR = 140f;
+        const float AttackYawOffsetR = 180f;
 
         const string ScenePath = "Assets/Scenes/Duel_Arena.unity";
         const string MaterialFolder = "Assets/Materials/Duel";
