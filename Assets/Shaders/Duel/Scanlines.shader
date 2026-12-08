@@ -1,18 +1,26 @@
 // 噪波垂直扫描线（后处理）。由 DuelScanlineFeature 调用，
 // 强度来自全局 _DuelScanline（0~1），与 Roll 轴侧倾同源触发。
 //
-// 三个叠加层：
-//   ① 垂直线条  —— x 方向周期条纹，间隙压暗
-//   ② 噪波明暗  —— 逐线、按时间跳变的随机亮度
-//   ③ 水平抖动  —— 每条线横向错位，做出信号撕裂感
+// ★ 2026-12-09 第二版：全屏生效。
+//   第一版是"均匀竖纹压暗 + 横向抖动"，方向不对（要垂直方向）。
+//   中间试过"只沿边缘出现"的对比度驱动版，但制作人明确要求【全屏】，所以改成：
+//
+//     ① 屏幕按列量化（_Columns），每列一个随时间跳变的随机值
+//     ② 该列整体沿【垂直方向】错位 dy —— 形成竖直的撕裂/拖影
+//     ③ 每列亮度按随机值起伏 —— 噪波感
+//     ④ 列与列之间画一条细暗线 —— 扫描线本体
+//
+//   三者都在全屏范围内均匀生效，不依赖画面内容。
 Shader "Hidden/Duel/Scanlines"
 {
     Properties
     {
         _Intensity ("Intensity", Range(0, 1)) = 0
-        _LineCount ("Line Count", Float) = 120
-        _Noise ("Noise", Range(0, 1)) = 1
-        _Jitter ("Jitter", Range(0, 0.1)) = 0.012
+        _Columns ("Columns", Float) = 480
+        _Streak ("Vertical Streak (UV)", Range(0, 0.2)) = 0.05
+        _Noise ("Column Brightness Noise", Range(0, 1)) = 1
+        _LineStrength ("Line Strength", Range(0, 1)) = 0.35
+        _NoiseTick ("Noise Tick (per second)", Float) = 24
     }
 
     SubShader
@@ -32,37 +40,45 @@ Shader "Hidden/Duel/Scanlines"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
             float _Intensity;
-            float _LineCount;
+            float _Columns;
+            float _Streak;
             float _Noise;
-            float _Jitter;
+            float _LineStrength;
+            float _NoiseTick;
+
+            float Hash11(float x)
+            {
+                return frac(sin(x * 127.1) * 43758.5453);
+            }
 
             half4 Frag(Varyings input) : SV_Target
             {
                 float2 uv = input.texcoord;
-                half3 col = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv).rgb;
-
                 float s = _Intensity;
-                if (s <= 0.0001) return half4(col, 1);
 
-                // ① 垂直线条：沿 x 周期，1 = 线心，0 = 间隙
-                float phase = frac(uv.x * _LineCount);
-                float lineMask = saturate(1.0 - abs(phase - 0.5) * 2.0);
-                // 只把"间隙"压暗，线心保持原亮度
-                float stripe = lerp(1.0, 0.55 + 0.45 * lineMask, s);
+                // 强度为 0 时直通
+                if (s <= 0.0001) return half4(SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv).rgb, 1);
 
-                // ② 噪波：每条线一个随机值，按时间跳变（24 次/秒，不要每帧跳否则太闪）
-                float seed = floor(uv.x * _LineCount);
-                float tick = floor(_Time.y * 24.0);
-                float n = frac(sin(seed * 91.17 + tick * 47.13) * 43758.5453);
-                float noiseMul = lerp(1.0, 0.55 + 0.45 * n, s * _Noise);
+                float cols = max(1.0, _Columns);
+                float col = floor(uv.x * cols);
+                float tick = floor(_Time.y * max(1.0, _NoiseTick));
 
-                // ③ 水平抖动：每条线按自己的随机值横向错位
-                float shift = (n - 0.5) * _Jitter * s;
-                half3 shifted = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv + float2(shift, 0)).rgb;
+                // 每列一个随机值（列号 + 时间片），相邻列互不相同
+                float n = Hash11(col * 1.13 + tick * 37.0);
 
-                half3 outCol = lerp(col, shifted, s);
-                outCol *= stripe * noiseMul;
+                // ② 垂直错位：整列沿 y 方向平移，幅度按噪声
+                float dy = (n - 0.5) * 2.0 * _Streak * s;
+                half3 col1 = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv + float2(0.0, dy)).rgb;
 
+                // ③ 列亮度噪波
+                float brightMul = lerp(1.0, 0.55 + 0.45 * n, s * _Noise);
+
+                // ④ 列与列之间的细暗线（扫描线本体）
+                float phase = frac(uv.x * cols);
+                float lineMask = saturate(1.0 - abs(phase - 0.5) * 2.0);   // 1 = 线心
+                float lineMul = lerp(1.0, 0.45 + 0.55 * lineMask, s * _LineStrength);
+
+                half3 outCol = col1 * brightMul * lineMul;
                 return half4(outCol, 1);
             }
             ENDHLSL

@@ -28,14 +28,20 @@ namespace Duel
         [System.Serializable]
         public sealed class Settings
         {
-            [Tooltip("垂直条纹数量（越大越密）")]
-            public float lineCount = 150f;
+            [Tooltip("屏幕按多少列量化（越大条越细）。480 @1080p ≈ 每 4px 一列")]
+            public float columns = 480f;
 
-            [Tooltip("噪波强度：0 = 只有条纹，1 = 明显的随机明暗")]
+            [Tooltip("每列垂直错位长度（UV）。越大竖直撕裂越明显")]
+            [Range(0f, 0.2f)] public float streak = 0.05f;
+
+            [Tooltip("列亮度噪波强度（0 = 关闭，1 = 最强）")]
             [Range(0f, 1f)] public float noise = 1f;
 
-            [Tooltip("水平抖动幅度（UV）。越大撕裂感越强")]
-            [Range(0f, 0.1f)] public float jitter = 0.012f;
+            [Tooltip("列间细暗线的强度（扫描线本体）")]
+            [Range(0f, 1f)] public float lineStrength = 0.35f;
+
+            [Tooltip("噪声跳变频率（每秒）。太高会闪，24 比较像信号干扰")]
+            public float noiseTickPerSecond = 24f;
 
             [Tooltip("低于这个强度就跳过整段后处理")]
             public float threshold = 0.002f;
@@ -106,9 +112,11 @@ namespace Duel
 
                 float intensity = Mathf.Clamp01(Shader.GetGlobalFloat(IntensityProperty));
                 material.SetFloat("_Intensity", intensity);
-                material.SetFloat("_LineCount", Mathf.Max(1f, settings.lineCount));
+                material.SetFloat("_Columns", Mathf.Max(1f, settings.columns));
+                material.SetFloat("_Streak", Mathf.Max(0f, settings.streak));
                 material.SetFloat("_Noise", Mathf.Clamp01(settings.noise));
-                material.SetFloat("_Jitter", Mathf.Max(0f, settings.jitter));
+                material.SetFloat("_LineStrength", Mathf.Clamp01(settings.lineStrength));
+                material.SetFloat("_NoiseTick", Mathf.Max(1f, settings.noiseTickPerSecond));
 
                 CommandBuffer cmd = CommandBufferPool.Get(ProfilerTag);
                 var source = renderingData.cameraData.renderer.cameraColorTargetHandle;
