@@ -54,6 +54,9 @@ namespace Duel
         [Tooltip("往哪边倒。FollowHit = 跟着受击方向（左受击向左倒）")]
         public DirectionMode direction = DirectionMode.FollowHit;
 
+        [Tooltip("反方向（勾上后：左受击向右倒）。用来快速 A/B 对比两种手感")]
+        public bool reverse = false;
+
         [Header("下沉补偿")]
         [Tooltip("倾斜期间相机向下压的位移（米）。抵消 Roll 造成的画幅偏上，回正时归零")]
         public float ySink = 0.030f;
@@ -114,6 +117,9 @@ namespace Duel
                     dirSign = hitSide < 0f ? -1f : 1f;
                     break;
             }
+
+            // 反方向开关：勾上就整体翻符号
+            if (reverse) dirSign = -dirSign;
 
             Active = true;
         }

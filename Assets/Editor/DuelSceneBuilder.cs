@@ -1391,6 +1391,7 @@ namespace Duel.EditorTools
             headCamera.rollTilt.duration = 0.32f;
             headCamera.rollTilt.peakPosition = 0.28f;
             headCamera.rollTilt.direction = CameraRollTilt.DirectionMode.FollowHit;
+            headCamera.rollTilt.reverse = false;   // 勾上 = 左受击向右倒（A/B 对比用）
             headCamera.rollTilt.ySink = 0.030f;
             headCamera.rollTilt.referenceStrength = 10f;
             headCamera.rollTilt.retriggerBoost = 1.15f;
