@@ -18,10 +18,14 @@ namespace Duel
         [Header("第一人称")]
         [Tooltip("相对头部骨骼的偏移：右 / 上 / 前")]
         // 2026-12-08：放开高度锁定后，y 重新决定高度。0.075 = 在头骨基础上抬高 7.5cm
-        public Vector3 offset = new Vector3(0f, 0.075f, 0.03f);
+        // 2026-12-08 制作人要求：前后偏移由 0.03 改为 0.10（镜头往前多探 7cm）
+        public Vector3 offset = new Vector3(0f, 0.075f, 0.10f);
 
         [Tooltip("默认的前后偏移（米）：开发者面板的「默认」按钮会回到这个值")]
-        public const float DefaultOffsetZ = 0.03f;
+        // ★ 这个值同时决定 DevCheats.Awake() 里 CameraForwardOffset 的初始值 ——
+        //   而 PlayerHeadCamera.LateUpdate 只要发现 CameraForwardOffset 非 0，
+        //   就会用它覆盖 offset.z。所以真正生效的是这个常量，改它才会在游戏里生效。
+        public const float DefaultOffsetZ = 0.10f;
 
         [Tooltip("是否把相机的水平位置锁死（不跟头骨的横向移动，只保留高度起伏）")]
         public bool pinCameraHorizontal = true;

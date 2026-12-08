@@ -1339,7 +1339,12 @@ namespace Duel.EditorTools
             headCamera.bodyRoot = player.transform;
             // ★ 2026-12-08：放开高度锁定后，高度重新由本偏移决定。
             //   制作人试过 5cm 觉得不够，改为抬高 7.5cm（0.075）。
-            headCamera.offset = new Vector3(0f, 0.075f, 0.20f);
+            // 前后偏移：制作人 2026-12-08 要求 0.03 → 0.10（往前多探 7cm）。
+            // ★ 注意：实际运行时 offset.z 会被 DevCheats.CameraForwardOffset 覆盖
+            //   （PlayerHeadCamera.LateUpdate 里只要那个值非 0 就用它），
+            //   而那个值的初始来源是 PlayerHeadCamera.DefaultOffsetZ 常量。
+            //   所以真正决定手感的常量在 PlayerHeadCamera，这里保持同值避免困惑。
+            headCamera.offset = new Vector3(0f, 0.075f, 0.10f);
             // ★ 2026-12-08 制作人定：第一人称下头部缩到最小。
             //   单个蒙皮网格没法单独关掉头部那一截，缩骨骼是通用做法（见 ApplyHeadHidden）。
             //   取 0.01（1%）而不是 0：骨骼零缩放会让子骨骼（眼睛、HeadTop_End）一起塌成零，
