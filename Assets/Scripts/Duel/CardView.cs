@@ -22,6 +22,35 @@ namespace Duel
 
         Material frameMaterial;
 
+        /// <summary>
+        /// 创建卡牌用的不透明材质。
+        /// ★ 2026-12-08：工程已切到 URP。原来这里写死 Shader.Find("Standard")，
+        ///   Standard 在 URP 下渲染出来就是粉红（没有可用的 URP Pass）。
+        ///   优先取 URP/Lit，取不到再回退 Standard（保 Built-in 兼容）。
+        /// </summary>
+        public static Material CreateOpaqueMaterial()
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit");
+            if (sh == null) sh = Shader.Find("Standard");
+            return new Material(sh);
+        }
+
+        /// <summary>设底色：URP/Lit 用 _BaseColor，Standard 用 _Color，两个都试。</summary>
+        public static void SetBaseColor(Material m, Color c)
+        {
+            if (m == null) return;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", c);
+        }
+
+        /// <summary>设光滑度：URP/Lit 用 _Smoothness，Standard 用 _Glossiness。</summary>
+        public static void SetSmoothness(Material m, float v)
+        {
+            if (m == null) return;
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", v);
+            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", v);
+        }
+
         public static CardView Create(Transform parent, Font font, string objectName, Material faceMaterial)
         {
             GameObject root = new GameObject(objectName);
@@ -33,7 +62,7 @@ namespace Duel
             GameObject frame = Primitive(PrimitiveType.Cube, root.transform, "Frame",
                 new Vector3(0f, 0f, 0f), new Vector3(0.30f, 0.42f, 0.012f));
             view.frameRenderer = frame.GetComponent<Renderer>();
-            view.frameMaterial = new Material(Shader.Find("Standard"));
+            view.frameMaterial = CreateOpaqueMaterial();
             view.frameRenderer.sharedMaterial = view.frameMaterial;
 
             // 牌面
@@ -200,8 +229,8 @@ namespace Duel
         {
             if (card == null) return;
 
-            frameMaterial.color = card.Color;
-            frameMaterial.SetFloat("_Glossiness", 0.35f);
+            SetBaseColor(frameMaterial, card.Color);
+            SetSmoothness(frameMaterial, 0.35f);
             frameMaterial.EnableKeyword("_EMISSION");
             frameMaterial.SetColor("_EmissionColor", card.Color * 0.35f);
 

@@ -124,9 +124,11 @@ namespace Duel
         {
             if (font == null) font = DuelFont.Get();
 
-            faceMaterial = new Material(Shader.Find("Standard"));
-            faceMaterial.color = new Color(0.055f, 0.065f, 0.10f);
-            faceMaterial.SetFloat("_Glossiness", 0.25f);
+            // ★ 2026-12-08：改用 CardView 的兼容工厂。原来写死 Shader.Find("Standard")，
+            //   Standard 在 URP 下是粉红；_Glossiness 也是 Standard 专有属性名。
+            faceMaterial = CardView.CreateOpaqueMaterial();
+            CardView.SetBaseColor(faceMaterial, new Color(0.055f, 0.065f, 0.10f));
+            CardView.SetSmoothness(faceMaterial, 0.25f);
 
             GameObject root = new GameObject("LandedCards");
             root.transform.SetParent(transform, false);
