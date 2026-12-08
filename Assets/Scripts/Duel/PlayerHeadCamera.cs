@@ -121,6 +121,10 @@ namespace Duel
         [Tooltip("判定命中时拉一下视野。与震动同源触发，可单独关闭")]
         public CameraFovZoom fovZoom = new CameraFovZoom();
 
+        [Header("径向模糊（后处理，与震动同源触发）")]
+        [Tooltip("独立系统：自己的时长/曲线，只是和震动在同一个判定点触发")]
+        public CameraRadialBlur radialBlur = new CameraRadialBlur();
+
         // FOV 基准值：第一次运行时从相机上抓一次，之后所有缩放都叠加在它上面，
         // 保证效果结束后严格回到原值（不会越跑越偏）。
         float baseFov;
@@ -132,7 +136,7 @@ namespace Duel
             if (fovZoom != null) fovZoom.Trigger(strength);
         }
 
-        /// <summary>触发一次完整的命中反馈（震动 + 倾斜）。强度沿用 DuelGame.ShakeAmount 的量纲。</summary>
+        /// <summary>触发一次完整的命中反馈（震动 + FOV + 径向模糊）。三者【同源】触发。</summary>
         public void TriggerImpact(float strength, float hitSide = 0f)
         {
             TriggerShake(strength);
@@ -145,11 +149,22 @@ namespace Duel
             if (shake != null) shake.Trigger(strength);
         }
 
-        /// <summary>震动同源触发：震动 + FOV 一起（Roll 倾斜有独立触发时机，不在这里）。</summary>
+        /// <summary>只触发径向模糊（后处理）。</summary>
+        public void TriggerRadialBlur(float strength)
+        {
+            if (radialBlur != null) radialBlur.Trigger(strength);
+        }
+
+        /// <summary>
+        /// 震动 + FOV + 径向模糊 —— 这三者【同源】。
+        /// DuelGame.Shake() 调它，所以三个效果永远在同一个判定点一起出现。
+        /// （Roll 倾斜有独立的触发时机，不在这里。）
+        /// </summary>
         public void TriggerShakeAndFov(float strength)
         {
             TriggerShake(strength);
             TriggerFov(strength);
+            TriggerRadialBlur(strength);
         }
 
         /// <summary>只触发 Roll 倾斜。hitSide 仅当 direction = FollowHit 时生效。</summary>
@@ -164,6 +179,8 @@ namespace Duel
             if (shake != null) shake.Reset();
             if (rollTilt != null) rollTilt.Reset();
             if (fovZoom != null) fovZoom.Reset();
+            if (radialBlur != null) radialBlur.Reset();
+            Shader.SetGlobalFloat(DuelRadialBlurFeature.IntensityProperty, 0f);
         }
 
         void Start()
@@ -276,6 +293,18 @@ namespace Duel
             //   也会正常走完计时，不会因为没走第一人称分支而卡在中间。
             if (shake != null) shake.Tick(Time.deltaTime);
             if (rollTilt != null) rollTilt.Tick(Time.deltaTime);
+
+            // ★ 径向模糊：独立系统，和震动同源触发（同一个 Shake 入口调 TriggerRadialBlur）。
+            //   这里只负责推进它自己的计时、把强度写进全局参数给后处理用。
+            if (radialBlur != null)
+            {
+                radialBlur.Tick(Time.deltaTime);
+                Shader.SetGlobalFloat(DuelRadialBlurFeature.IntensityProperty, radialBlur.Evaluate());
+            }
+            else
+            {
+                Shader.SetGlobalFloat(DuelRadialBlurFeature.IntensityProperty, 0f);
+            }
 
             // ★ FOV 缩放：放在所有视角分支之前统一应用，
             //   第一人称 / 第三人称 / 敌人视角都能看到镜头缩放。

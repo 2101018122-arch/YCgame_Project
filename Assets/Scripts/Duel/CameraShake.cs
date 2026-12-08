@@ -50,6 +50,26 @@ namespace Duel
         /// <summary>是否正在震动。</summary>
         public bool Active { get; private set; }
 
+        /// <summary>
+        /// 当前震动强度（归一化 0~1，参考强度 = 1，起拍瞬间最高）。
+        /// ★ 2026-12-09 新增：供后处理（径向模糊）取用 ——
+        ///   制作人要求"径向模糊和震动一起出现，强度比 1:8"，
+        ///   所以后处理直接拿这个值 ÷ 8 当模糊强度，两者天然同源、同步起止。
+        /// </summary>
+        public float NormalizedIntensity
+        {
+            get
+            {
+                if (!enabled || !Active || duration <= 0.0001f) return 0f;
+
+                float t01 = Mathf.Clamp01(time / duration);
+                float envelope = Mathf.Pow(1f - t01, Mathf.Max(0.01f, decayPower));
+                float punch = 1f + punchAmount * Mathf.Exp(-t01 * 12f);
+                // 除以"起拍峰值"（1 + punchAmount）让 t=0 时的参考强度正好是 1
+                return Mathf.Clamp01(amplitudeScale * envelope * punch / Mathf.Max(0.01f, 1f + punchAmount));
+            }
+        }
+
         float time;
         float amplitudeScale;
         float dirSign;

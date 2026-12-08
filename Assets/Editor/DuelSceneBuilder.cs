@@ -1412,6 +1412,18 @@ namespace Duel.EditorTools
             headCamera.fovZoom.easePower = 1f;
             headCamera.fovZoom.referenceStrength = 10f;
             headCamera.fovZoom.retriggerBoost = 1.15f;
+
+            // ★ 2026-12-09 径向模糊（独立系统，与震动同源触发 / 强度 1:8）
+            //   注意：不是读震动的内部状态，而是自己的计时 + 自己的曲线，
+            //   只是由同一个 Shake 入口触发（PlayerHeadCamera.TriggerShakeAndFov）。
+            if (headCamera.radialBlur == null) headCamera.radialBlur = new CameraRadialBlur();
+            headCamera.radialBlur.enabled = true;
+            headCamera.radialBlur.intensityRatio = 0.125f;   // 1:8
+            headCamera.radialBlur.duration = 0.22f;
+            headCamera.radialBlur.peakPosition = 0.22f;
+            headCamera.radialBlur.easePower = 1f;
+            headCamera.radialBlur.referenceStrength = 10f;
+            headCamera.radialBlur.retriggerBoost = 1.15f;
             // ★ 2026-12-08 制作人定案：放开高度锁定，镜头重新跟随头骨起伏。
             //   高度 = 头骨高度 + offset.y，offset.y 取 0.05 —— 也就是保留之前
             //   "抬高 5cm" 的结论（1.76 → 1.81 那一档），只是不再硬锁死。
