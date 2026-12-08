@@ -27,8 +27,9 @@ namespace Duel
         public bool enabled = true;
 
         [Header("强度")]
-        [Tooltip("强度换算比例：震动强度 × 该值 = 输出（1:8 → 0.125）")]
-        [Range(0f, 1f)] public float intensityRatio = 0.125f;
+        [Tooltip("强度换算比例：震动强度 × 该值 = 输出（1:8 → 0.125；2:8 → 0.25）")]
+        // 2026-12-09 制作人试过 1:8（0.125）后要求试 2:8
+        [Range(0f, 1f)] public float intensityRatio = 0.25f;
 
         [Header("节奏")]
         [Tooltip("一次模糊从起手到完全消失用多久（秒）")]
