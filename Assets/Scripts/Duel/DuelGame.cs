@@ -151,14 +151,16 @@ namespace Duel
         public float ShakeAmount { get; private set; }
 
         /// <summary>
-        /// 触发一次镜头冲击。
+        /// 触发一次镜头反馈。
         /// ★ 2026-12-09：ShakeAmount 保留（其它系统可能读它），
-        ///   真正的镜头表现交给 PlayerHeadCamera.CameraImpact —— 衰减振荡 + Roll + 下沉。
+        ///   实际镜头表现由 PlayerHeadCamera 里两个【独立】系统负责：
+        ///     CameraShake（位移震动）+ CameraRollTilt（Roll 轴倾斜）。
+        ///   两者各有开关，可以只留其中一个。
         /// </summary>
-        void Shake(float strength)
+        void Shake(float strength, float hitSide = 0f)
         {
             if (strength > ShakeAmount) ShakeAmount = strength;
-            if (headCamera != null) headCamera.TriggerImpact(strength);
+            if (headCamera != null) headCamera.TriggerImpact(strength, hitSide);
         }
 
         public int StatsPerfect { get; private set; }
@@ -421,8 +423,8 @@ namespace Duel
             ShakeAmount *= Mathf.Pow(0.86f, t * 60f);
             WhiteFlash = Mathf.Max(0f, WhiteFlash - t / 0.32f);
 
-            // ★ 2026-12-09：镜头抖动统一由 PlayerHeadCamera 的 CameraImpact 负责
-            //   （衰减振荡 + Roll 倾斜 + 下沉补偿）。这里不再写 viewCamera.localPosition ——
+            // ★ 2026-12-09：镜头抖动统一由 PlayerHeadCamera 的两套系统负责
+            //   （CameraShake 位移震动 + CameraRollTilt 倾斜）。这里不再写 viewCamera.localPosition ——
             //   原来这里和 PlayerHeadCamera 各抖一次，等于叠了两层随机噪声。
             if (viewCamera != null && !externalCameraControl && headCamera == null)
             {

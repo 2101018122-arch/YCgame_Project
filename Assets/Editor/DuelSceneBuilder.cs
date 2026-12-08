@@ -1368,20 +1368,32 @@ namespace Duel.EditorTools
             if (headCamera.headBone != null)
                 headCamera.headBone.localScale = Vector3.one * headCamera.hiddenHeadScale;
 
-            // ★ 2026-12-09 打击镜头冲击（制作人要求：攻击判定时镜头抖动）。
-            //   这里显式写一遍参数 —— impact 是 [Serializable] 类字段，
-            //   场景里会存一份序列化副本；不写的话以后改 CameraImpact 的代码默认值
-            //   也不会作用到已有场景（和之前 hitFlashBoost 踩过的是同一个坑）。
-            if (headCamera.impact == null) headCamera.impact = new CameraImpact();
-            headCamera.impact.positionAmplitude = 0.020f;
-            headCamera.impact.horizontalRatio = 0.32f;
-            headCamera.impact.frequency = 16f;
-            headCamera.impact.duration = 0.30f;
-            headCamera.impact.decayPower = 1.8f;
-            headCamera.impact.rollAmplitude = 1.2f;
-            headCamera.impact.rollFrequencyScale = 0.55f;
-            headCamera.impact.ySink = 0.012f;
-            headCamera.impact.referenceStrength = 10f;
+            // ★ 2026-12-09 打击镜头反馈：拆成两个独立系统（制作人要求分开）
+            //   震动系统 = 位移震荡；Roll 倾斜系统 = 画面倾斜 + 下沉补偿。
+            //   这里显式写一遍参数 —— 它们是 [Serializable] 类字段，场景会存一份副本，
+            //   不写的话以后改代码默认值也不会作用到已有场景
+            //   （和之前 hitFlashBoost 踩过的是同一个坑）。
+            if (headCamera.shake == null) headCamera.shake = new CameraShake();
+            headCamera.shake.enabled = true;
+            headCamera.shake.positionAmplitude = 0.020f;
+            headCamera.shake.horizontalRatio = 0.32f;
+            headCamera.shake.frequency = 16f;
+            headCamera.shake.duration = 0.30f;
+            headCamera.shake.decayPower = 1.8f;
+            headCamera.shake.punchAmount = 0.6f;
+            headCamera.shake.referenceStrength = 10f;
+
+            if (headCamera.rollTilt == null) headCamera.rollTilt = new CameraRollTilt();
+            headCamera.rollTilt.enabled = true;
+            headCamera.rollTilt.angleAmplitude = 1.2f;
+            headCamera.rollTilt.frequency = 8.8f;      // 独立频率（原来 = 震动 16 × 0.55）
+            headCamera.rollTilt.duration = 0.30f;
+            headCamera.rollTilt.decayPower = 1.8f;
+            headCamera.rollTilt.punchAmount = 0.6f;
+            headCamera.rollTilt.randomPhaseRange = 6.283f;
+            headCamera.rollTilt.direction = CameraRollTilt.DirectionMode.Random;
+            headCamera.rollTilt.ySink = 0.012f;
+            headCamera.rollTilt.referenceStrength = 10f;
             // ★ 2026-12-08 制作人定案：放开高度锁定，镜头重新跟随头骨起伏。
             //   高度 = 头骨高度 + offset.y，offset.y 取 0.05 —— 也就是保留之前
             //   "抬高 5cm" 的结论（1.76 → 1.81 那一档），只是不再硬锁死。

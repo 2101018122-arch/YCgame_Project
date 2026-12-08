@@ -105,21 +105,42 @@ namespace Duel
         float currentHitYaw;
         float currentHitPush;
 
-        // ★ 2026-12-09 打击镜头冲击（衰减振荡 + Roll 倾斜 + 下沉补偿）
-        [Header("打击镜头冲击")]
-        [Tooltip("判定命中时的镜头冲击：衰减振荡、Roll 倾斜、Y 下沉")]
-        public CameraImpact impact = new CameraImpact();
+        // ★ 2026-12-09 打击镜头反馈，拆成两个独立系统（制作人要求分开）：
+        //   shake    = 位移震动（上下/左右摆动）
+        //   rollTilt = Roll 轴倾斜（画面绕视线轴转，附带下沉补偿）
+        //   两者各有独立的开关/振幅/频率/时长/包络，互不影响。
+        [Header("震动系统（位移）")]
+        [Tooltip("攻击判定时的镜头位移动荡。可单独关闭，不影响 Roll 倾斜")]
+        public CameraShake shake = new CameraShake();
 
-        /// <summary>触发一次镜头冲击。强度沿用 DuelGame.ShakeAmount 的量纲（7~11）。</summary>
-        public void TriggerImpact(float strength)
+        [Header("Roll 轴倾斜系统")]
+        [Tooltip("攻击判定时的画面倾斜。可单独关闭，不影响震动")]
+        public CameraRollTilt rollTilt = new CameraRollTilt();
+
+        /// <summary>触发一次完整的命中反馈（震动 + 倾斜）。强度沿用 DuelGame.ShakeAmount 的量纲。</summary>
+        public void TriggerImpact(float strength, float hitSide = 0f)
         {
-            if (impact != null) impact.Trigger(strength);
+            TriggerShake(strength);
+            TriggerRollTilt(strength, hitSide);
         }
 
-        /// <summary>中断当前冲击（重开/切场景）。</summary>
+        /// <summary>只触发震动。</summary>
+        public void TriggerShake(float strength)
+        {
+            if (shake != null) shake.Trigger(strength);
+        }
+
+        /// <summary>只触发 Roll 倾斜。hitSide 仅当 direction = FollowHit 时生效。</summary>
+        public void TriggerRollTilt(float strength, float hitSide = 0f)
+        {
+            if (rollTilt != null) rollTilt.Trigger(strength, hitSide);
+        }
+
+        /// <summary>中断两套系统的当前反馈（重开/切场景）。</summary>
         public void ResetImpact()
         {
-            if (impact != null) impact.Reset();
+            if (shake != null) shake.Reset();
+            if (rollTilt != null) rollTilt.Reset();
         }
 
         void Start()
@@ -228,9 +249,10 @@ namespace Duel
         {
             if (cameraTransform == null) return;
 
-            // ★ 冲击时间推进放在最前面：这样即使切到敌人视角/第三人称，
-            //   冲击也会正常走完计时，不会因为没走第一人称分支而卡在中间。
-            if (impact != null) impact.Tick(Time.deltaTime);
+            // ★ 两套系统的计时推进都放在最前面：这样即使切到敌人视角/第三人称，
+            //   也会正常走完计时，不会因为没走第一人称分支而卡在中间。
+            if (shake != null) shake.Tick(Time.deltaTime);
+            if (rollTilt != null) rollTilt.Tick(Time.deltaTime);
 
             Transform basis = bodyRoot != null ? bodyRoot : transform;
             float hitYaw = EvaluateHitYaw(Time.deltaTime);
@@ -306,22 +328,21 @@ namespace Duel
                 if (pinCameraHeight)
                     position.y = fixedCameraHeight;
 
-                // ★ 2026-12-09：这里原来是 Random.insideUnitSphere 白噪声抖动，
-                //   现在换成 CameraImpact 的衰减振荡 + Roll + 下沉（见 CameraImpact.cs）。
-                //   posOffset 在相机局部空间：x = 右、y = 上。
-                float impactRight, impactUp, impactRoll;
-                if (impact != null)
-                    impact.Evaluate(out impactRight, out impactUp, out impactRoll);
-                else
-                {
-                    impactRight = impactUp = impactRoll = 0f;
-                }
+                // ★ 2026-12-09：原来是 Random.insideUnitSphere 白噪声抖动，
+                //   现在拆成两套独立系统，各自输出偏移后在这里相加：
+                //     shake    → posRight / posUp（位移震荡）
+                //     rollTilt → sinkUp（倾斜带来的下沉补偿）
+                //   局部空间：x = 相机右、y = 相机上。用基准物体的 right/up 转世界。
+                float shakeRight = 0f, shakeUp = 0f;
+                if (shake != null) shake.Evaluate(out shakeRight, out shakeUp);
 
-                if (Mathf.Abs(impactRight) > 0.00001f || Mathf.Abs(impactUp) > 0.00001f)
-                {
-                    // 局部空间 → 世界：用相机的 right/up 基准（basis 是身体朝向，够用）
-                    position += basis.right * impactRight + basis.up * impactUp;
-                }
+                float rollDeg = 0f, tiltSinkUp = 0f;
+                if (rollTilt != null) rollTilt.Evaluate(out rollDeg, out tiltSinkUp);
+
+                float offRight = shakeRight;
+                float offUp = shakeUp + tiltSinkUp;
+                if (Mathf.Abs(offRight) > 0.00001f || Mathf.Abs(offUp) > 0.00001f)
+                    position += basis.right * offRight + basis.up * offUp;
 
                 // 受击推挤：往被打的反方向顶出去（左被打 → 往右顶）
                 if (Mathf.Abs(currentHitPush) > 0.0001f)
@@ -353,8 +374,8 @@ namespace Duel
                         if (Mathf.Abs(hitYaw) > 0.0001f)
                             look = Quaternion.AngleAxis(hitYaw, Vector3.up) * look;
                         // ★ Roll 轴倾斜：绕相机自身前向轴转（局部空间乘法，所以放在最后）
-                        if (Mathf.Abs(impactRoll) > 0.0001f)
-                            look = look * Quaternion.Euler(0f, 0f, impactRoll);
+                        if (Mathf.Abs(rollDeg) > 0.0001f)
+                            look = look * Quaternion.Euler(0f, 0f, rollDeg);
                         cameraTransform.rotation = look;
                     }
                 }
