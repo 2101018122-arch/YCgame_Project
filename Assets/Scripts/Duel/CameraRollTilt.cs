@@ -35,14 +35,18 @@ namespace Duel
 
         [Header("角度")]
         [Tooltip("参考强度下的最大 Roll 角度（度）。正值 = 画面右低（顺时针）")]
-        public float angleAmplitude = 1.2f;
+        // 2026-12-09 制作人反馈"倾斜不够明显"：1.2° → 2.6° → 4.0°（峰值约 3.9°）
+        public float angleAmplitude = 4.0f;
 
         [Header("节奏")]
         [Tooltip("Roll 摆动频率（Hz）。独立于震动频率 —— 建议比震动慢，更有厚重感")]
-        public float frequency = 8.8f;
+        // 2026-12-09：8.8 → 7.0。慢一点更"看得见是倾斜"，
+        // 太快会读成抖动而不是倾斜。
+        public float frequency = 7.0f;
 
         [Tooltip("一次倾斜持续多久（秒）。可以和震动时长不同")]
-        public float duration = 0.30f;
+        // 2026-12-09：0.30 → 0.34，稍微留长一点让倾斜能被看清
+        public float duration = 0.34f;
 
         [Tooltip("包络收敛速度：1 = 线性衰减，越大开头越猛")]
         public float decayPower = 1.8f;
@@ -59,7 +63,8 @@ namespace Duel
 
         [Header("下沉补偿")]
         [Tooltip("倾斜期间相机向下压的位移（米）。抵消 Roll 造成的画幅偏上，结束时归零")]
-        public float ySink = 0.012f;
+        // 2026-12-09：倾斜角度加大后画幅偏上更明显，下沉同步 0.012 → 0.020 → 0.030
+        public float ySink = 0.030f;
 
         [Header("强度基准")]
         [Tooltip("强度归一化基准：Trigger(该值) 时角度等于 angleAmplitude")]
@@ -112,7 +117,15 @@ namespace Duel
                     break;
             }
 
-            phaseOffset = randomPhaseRange > 0.0001f ? Random.value * randomPhaseRange : 0f;
+            // ★ 固定方向时必须把起始相位钉成 0。
+            //   否则 sin(随机相位) 可能一开始就是负的，把 dirSign 的符号翻掉 ——
+            //   实测选了 Clockwise 却出现 -3.72° 的峰值，第一眼倒的方向是反的。
+            //   只有 Random 模式才随机相位（那种模式下左右本来就要变化）。
+            if (direction == DirectionMode.Random)
+                phaseOffset = randomPhaseRange > 0.0001f ? Random.value * randomPhaseRange : 0f;
+            else
+                phaseOffset = 0f;
+
             Active = true;
         }
 

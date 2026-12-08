@@ -1385,14 +1385,15 @@ namespace Duel.EditorTools
 
             if (headCamera.rollTilt == null) headCamera.rollTilt = new CameraRollTilt();
             headCamera.rollTilt.enabled = true;
-            headCamera.rollTilt.angleAmplitude = 1.2f;
-            headCamera.rollTilt.frequency = 8.8f;      // 独立频率（原来 = 震动 16 × 0.55）
-            headCamera.rollTilt.duration = 0.30f;
+            // 2026-12-09 制作人"倾斜不够明显"：1.2° → 2.6° → 4.0°，7.0Hz，0.34s
+            headCamera.rollTilt.angleAmplitude = 4.0f;
+            headCamera.rollTilt.frequency = 7.0f;      // 独立频率（不再寄生在震动频率上）
+            headCamera.rollTilt.duration = 0.34f;
             headCamera.rollTilt.decayPower = 1.8f;
             headCamera.rollTilt.punchAmount = 0.6f;
             headCamera.rollTilt.randomPhaseRange = 6.283f;
             headCamera.rollTilt.direction = CameraRollTilt.DirectionMode.Random;
-            headCamera.rollTilt.ySink = 0.012f;
+            headCamera.rollTilt.ySink = 0.030f;
             headCamera.rollTilt.referenceStrength = 10f;
             // ★ 2026-12-08 制作人定案：放开高度锁定，镜头重新跟随头骨起伏。
             //   高度 = 头骨高度 + offset.y，offset.y 取 0.05 —— 也就是保留之前
