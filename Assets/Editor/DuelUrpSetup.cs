@@ -67,35 +67,9 @@ namespace Duel.EditorTools
                 var featureMap = dataSo.FindProperty("m_RendererFeatureMap");
                 if (features == null) continue;
 
-                // 已经注册过就跳过
-                bool exists = false;
-                for (int k = 0; k < features.arraySize; k++)
-                {
-                    var existing = features.GetArrayElementAtIndex(k).objectReferenceValue as DuelRadialBlurFeature;
-                    if (existing != null) { exists = true; break; }
-                }
-                if (exists) continue;
-
-                // 创建 Feature 实例并作为子资产存进 RendererData
-                var feature = ScriptableObject.CreateInstance<DuelRadialBlurFeature>();
-                feature.name = "DuelRadialBlurFeature";
-                AssetDatabase.AddObjectToAsset(feature, data);
-                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out string guidStr, out long localId);
-
-                features.arraySize++;
-                features.GetArrayElementAtIndex(features.arraySize - 1).objectReferenceValue = feature;
-
-                if (featureMap != null)
-                {
-                    featureMap.arraySize++;
-                    var element = featureMap.GetArrayElementAtIndex(featureMap.arraySize - 1);
-                    element.longValue = localId;
-                }
-
-                dataSo.ApplyModifiedPropertiesWithoutUndo();
-                EditorUtility.SetDirty(data);
-                changedAny = true;
-                Debug.Log(FeatureLabel + " 已注册 DuelRadialBlurFeature 到 " + AssetDatabase.GetAssetPath(data));
+                // 逐个检查需要注册的 Feature 类型（按类型判断，幂等）
+                changedAny |= EnsureOne(dataSo, features, featureMap, data, typeof(DuelRadialBlurFeature), "DuelRadialBlurFeature");
+                changedAny |= EnsureOne(dataSo, features, featureMap, data, typeof(DuelScanlineFeature), "DuelScanlineFeature");
             }
 
             if (changedAny)
@@ -106,6 +80,38 @@ namespace Duel.EditorTools
                 EditorUtility.SetDirty(pipeline);
                 AssetDatabase.SaveAssets();
             }
+        }
+
+        /// <summary>确保某一种 Feature 已存在于 RendererData（不存在就创建并挂上去）。</summary>
+        static bool EnsureOne(SerializedObject dataSo, SerializedProperty features, SerializedProperty featureMap,
+            ScriptableRendererData data, System.Type featureType, string assetName)
+        {
+            // 已存在就跳过
+            for (int k = 0; k < features.arraySize; k++)
+            {
+                var obj = features.GetArrayElementAtIndex(k).objectReferenceValue;
+                if (obj != null && obj.GetType() == featureType) return false;
+            }
+
+            var feature = ScriptableObject.CreateInstance(featureType);
+            feature.name = assetName;
+            AssetDatabase.AddObjectToAsset(feature, data);
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out string guidStr, out long localId);
+
+            features.arraySize++;
+            features.GetArrayElementAtIndex(features.arraySize - 1).objectReferenceValue = feature;
+
+            if (featureMap != null)
+            {
+                featureMap.arraySize++;
+                var element = featureMap.GetArrayElementAtIndex(featureMap.arraySize - 1);
+                element.longValue = localId;
+            }
+
+            dataSo.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(data);
+            Debug.Log(FeatureLabel + " 已注册 " + assetName + " 到 " + AssetDatabase.GetAssetPath(data));
+            return true;
         }
     }
 }

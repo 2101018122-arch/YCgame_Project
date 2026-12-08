@@ -170,18 +170,18 @@ namespace Duel
         }
 
         /// <summary>
-        /// 只触发 Roll 倾斜（不叠加震动）。
+        /// 只触发 Roll 倾斜 + 噪波扫描线（两者同源，不叠加震动）。
         /// ★ 2026-12-09 制作人定的触发时机，只有三种：
         ///     · 主角扣血
         ///     · 格挡成功（含完美格挡/普通格挡，破防不算）
         ///     · 拼刀成功（同方向对拼且没被压制）
-        ///   打中敌人【不】倾斜。
+        ///   打中敌人【不】触发。
         /// dir 是受击方向：'L' → 向左倒，'R' → 向右倒。
         /// </summary>
         void TiltHit(float strength, char dir)
         {
             if (headCamera == null) return;
-            headCamera.TriggerRollTilt(strength, dir == 'L' ? -1f : 1f);
+            headCamera.TriggerTiltAndScanlines(strength, dir == 'L' ? -1f : 1f);
         }
 
         public int StatsPerfect { get; private set; }
