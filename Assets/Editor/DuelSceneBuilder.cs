@@ -1,6 +1,7 @@
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace Duel.EditorTools
 {
@@ -454,8 +455,15 @@ namespace Duel.EditorTools
         /// <summary>敌人换成「待机动作」里自带的女角色，并接上待机 + 左劈砍两段动画。</summary>
         static void AttachEnemyModel(Transform enemyRoot, EnemyRig rig)
         {
-            // 制作人 2026-12-07：敌人模型换成帕拉丁（和主角同一套骨架，动画零偏差）
-            const string modelPath = "Assets/Characters/Player1/Model/Player1_Placeholder.fbx";
+            // ★ 2026-12-08 制作人要求"敌人不要再引用主角的资源"：
+            //   原来敌人直接加载主角的 Assets/Characters/Player1/Model/Player1_Placeholder.fbx，
+            //   avatar 也是共用的 Player1_PlaceholderAvatar。
+            //   现在独立出一份 Assets/Characters/Enemy1/Model/Enemy_Placeholder.fbx
+            //   （AssetDatabase.CopyAsset 复制，会生成新 GUID + 独立 avatar
+            //    Enemy_PlaceholderAvatar，已验证 isHuman=True / isValid=True）。
+            //   好处：以后单独改敌人模型不会影响主角。
+            //   注意：两者骨架仍是同一套 Paladin（美术只有这一套），所以动画重定向依旧成立。
+            const string modelPath = "Assets/Characters/Enemy1/Model/Enemy_Placeholder.fbx";
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
             if (prefab == null)
             {
@@ -478,6 +486,17 @@ namespace Duel.EditorTools
 
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             instance.name = "Enemy_Character";
+
+            // ★★ 2026-12-08 制作人要求"全修命名"：这个 FBX 里 4 个网格的名字
+            //   和真实内容完全错位，先把它们改对，后续所有逻辑都用新名字。
+            //   实测特征（顶点数是该模型的固定属性）：
+            //     Paladin_J_Nordstrom          197 顶点 → 其实是【剑】
+            //     Paladin_J_Nordstrom_Helmet    83 顶点 → 其实是【盾】（在左手边）
+            //     Paladin_J_Nordstrom_Shield   932 顶点 → 其实是【头盔】（在头顶）
+            //     Paladin_J_Nordstrom_Sword   8587 顶点 → 其实是【身体】
+            //   改完后：Body / Helmet / Shield / Sword 各自名副其实。
+            RenameEnemyMeshes(instance);
+
 
             // ★ 2026-12-08：把 FBX 内嵌的材质换成工程里的独立材质。
             //   EnsureTexturedImport 把 materialLocation 设成 InPrefab，材质是嵌在 FBX
@@ -522,7 +541,8 @@ namespace Duel.EditorTools
             float targetBodyH = enemyBodyHeight > 0.01f ? enemyBodyHeight : playerBodyHeight;
             float baseScale = targetBodyH / rawTotalH;
 
-            GameObject holder = new GameObject("myHolderder");
+            // ★ 2026-12-08：原来叫 "myHolderder"（拼写错误 + 不明所以），改成 "EnemyHolder"。
+            GameObject holder = new GameObject("EnemyHolder");
             holder.transform.SetParent(enemyRoot, false);
             holder.transform.localScale = Vector3.one * baseScale;
             holder.transform.localPosition = new Vector3(EnemyHolderX, 0f, EnemyHolderZ);
@@ -643,23 +663,23 @@ namespace Duel.EditorTools
             // ★ 制作人要求：去掉敌人手上的盾（保留剑）。这里显式隐藏真正的盾。
             //   同时把内嵌的【剑】也隐藏 —— 现在武器由 WeaponMount 系统接管，
             //   见下面的 ReplaceEnemyWeapons。
-            //   "Paladin_J_Nordstrom" 是内嵌的剑（197 顶点、细长）。
+            // ★ 2026-12-08：网格已在 RenameEnemyMeshes 里改成真名，所以这里按新名字找。
             {
                 var kept = new System.Collections.Generic.List<Renderer>();
                 foreach (var r in enemyRoot.GetComponentsInChildren<Renderer>(true))
                 {
                     if (r == null) continue;
                     string rn = r.gameObject.name;
-                    if (rn == "Paladin_J_Nordstrom_Helmet")
+                    if (rn == "Shield")
                     {
                         r.enabled = false;
-                        Debug.Log("[DuelSceneBuilder] 已隐藏敌人盾牌（网格名是 Helmet）：" + rn);
+                        Debug.Log("[DuelSceneBuilder] 已隐藏敌人盾牌：" + rn);
                         continue;
                     }
-                    if (rn == "Paladin_J_Nordstrom")
+                    if (rn == "Sword")
                     {
                         r.enabled = false;
-                        Debug.Log("[DuelSceneBuilder] 已隐藏敌人内嵌剑（网格名是 Paladin_J_Nordstrom）：" + rn);
+                        Debug.Log("[DuelSceneBuilder] 已隐藏敌人内嵌剑：" + rn);
                         continue;
                     }
                     kept.Add(r);
@@ -973,7 +993,7 @@ namespace Duel.EditorTools
 
             int applied = 0;
             // ★ 注意：PlayerBody / Enemy_Character 不是场景根节点，
-            //   它们的根分别是 Player 和 Enemy_Guard（中间还隔着 PlayerBodyYaw / myHolderder）。
+            //   它们的根分别是 Player 和 Enemy_Guard（中间还隔着 PlayerBodyYaw / EnemyHolder）。
             //   所以这里遍历全部 Renderer，再顺着父级链判断它属于哪一侧。
             foreach (var root in scene.GetRootGameObjects())
             {
@@ -1087,6 +1107,72 @@ namespace Duel.EditorTools
         }
 
         /// <summary>
+        /// 把敌人模型里 4 个名字错位的网格改成真名。
+        ///
+        /// ★ 2026-12-08 新增（制作人要求"全修命名"）。
+        ///   这个 FBX（Player1_Placeholder.fbx）导出的网格名和内容完全错位：
+        ///     索引0  "Paladin_J_Nordstrom"          197 顶点 → 剑
+        ///     索引1  "Paladin_J_Nordstrom_Helmet"    83 顶点 → 盾
+        ///     索引2  "Paladin_J_Nordstrom_Shield"   932 顶点 → 头盔
+        ///     索引3  "Paladin_J_Nordstrom_Sword"   8587 顶点 → 身体
+        ///   判断依据是顶点数 + 世界包围盒位置（都实测过）：
+        ///     · 顶点最多的（8587）一定是身体 —— 全身蒙皮
+        ///     · 顶点最少的（83）是盾 —— 一块简单平板
+        ///     · 剩下两个里，包围盒中心 y 最高的（1.646）是头盔 —— 在头顶
+        ///     · 另一个（中心 x 最大，靠左手）是剑
+        ///   这样即使以后换了模型，只要还是"1 身体 + 1 头盔 + 1 盾 + 1 剑"的结构，
+        ///   这套相对判断依然成立，不需要硬编码顶点数。
+        /// </summary>
+        static void RenameEnemyMeshes(GameObject instance)
+        {
+            var list = new List<SkinnedMeshRenderer>();
+            foreach (var s in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (s.sharedMesh != null) list.Add(s);
+            if (list.Count < 4)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 网格数不足 4（" + list.Count + "），跳过重命名");
+                return;
+            }
+
+            // ① 顶点最多 = 身体
+            SkinnedMeshRenderer body = list[0];
+            foreach (var s in list) if (s.sharedMesh.vertexCount > body.sharedMesh.vertexCount) body = s;
+
+            // ② 剩下三个里顶点最少 = 盾（一块简单平板）
+            var rest = new List<SkinnedMeshRenderer>();
+            foreach (var s in list) if (s != body) rest.Add(s);
+            SkinnedMeshRenderer shield = rest[0];
+            foreach (var s in rest) if (s.sharedMesh.vertexCount < shield.sharedMesh.vertexCount) shield = s;
+
+            // ③ 剩下的两个里，包围盒中心 y 更高 = 头盔（在头顶），另一个 = 剑
+            var two = new List<SkinnedMeshRenderer>();
+            foreach (var s in rest) if (s != shield) two.Add(s);
+            SkinnedMeshRenderer helmet, sword;
+            if (two.Count >= 2)
+            {
+                if (two[0].bounds.center.y >= two[1].bounds.center.y) { helmet = two[0]; sword = two[1]; }
+                else { helmet = two[1]; sword = two[0]; }
+            }
+            else { helmet = two[0]; sword = null; }
+
+            var map = new List<KeyValuePair<SkinnedMeshRenderer, string>>();
+            map.Add(new KeyValuePair<SkinnedMeshRenderer, string>(body, "Body"));
+            map.Add(new KeyValuePair<SkinnedMeshRenderer, string>(shield, "Shield"));
+            map.Add(new KeyValuePair<SkinnedMeshRenderer, string>(helmet, "Helmet"));
+            if (sword != null) map.Add(new KeyValuePair<SkinnedMeshRenderer, string>(sword, "Sword"));
+
+            foreach (var kv in map)
+            {
+                string oldName = kv.Key.gameObject.name;
+                kv.Key.gameObject.name = kv.Value;
+                if (oldName != kv.Value)
+                    Debug.Log("[DuelSceneBuilder] 网格重命名：" + oldName + " → " + kv.Value +
+                              "（" + kv.Key.sharedMesh.vertexCount + " 顶点）");
+            }
+        }
+
+
+        /// <summary>
         /// 把 FBX 内嵌材质换成工程里的独立材质（Assets/Materials/Duel/）。
         ///
         /// ★ 2026-12-08 新增。背景：EnsureTexturedImport 把 ModelImporter.materialLocation
@@ -1153,7 +1239,7 @@ namespace Duel.EditorTools
         {
             GameObject root = new GameObject("AttackIndicator");
             root.transform.SetParent(enemyRoot, false);
-            // 跟着敌人位置走（myHolderder 的偏移已同步过来）
+            // 跟着敌人位置走（EnemyHolder 的偏移已同步过来）
             root.transform.localPosition = new Vector3(EnemyHolderX, 2.03f, EnemyHolderZ + 0.16f);
             root.transform.localScale = Vector3.one * 1.15f;
 

@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 8e3eceeb6a2582b48935a7fe8852dcaa
+guid: 0b130d7d5f7dd9d4aaa26ba8501d9763
 ModelImporter:
   serializedVersion: 22200
   internalIDToNameTable: []
@@ -78,7 +78,7 @@ ModelImporter:
     blendShapeNormalImportMode: 1
     normalSmoothingSource: 0
   referencedClips: []
-  importAnimation: 1
+  importAnimation: 0
   humanDescription:
     serializedVersion: 3
     human: []
