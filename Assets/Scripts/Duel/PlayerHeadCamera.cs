@@ -105,6 +105,23 @@ namespace Duel
         float currentHitYaw;
         float currentHitPush;
 
+        // ★ 2026-12-09 打击镜头冲击（衰减振荡 + Roll 倾斜 + 下沉补偿）
+        [Header("打击镜头冲击")]
+        [Tooltip("判定命中时的镜头冲击：衰减振荡、Roll 倾斜、Y 下沉")]
+        public CameraImpact impact = new CameraImpact();
+
+        /// <summary>触发一次镜头冲击。强度沿用 DuelGame.ShakeAmount 的量纲（7~11）。</summary>
+        public void TriggerImpact(float strength)
+        {
+            if (impact != null) impact.Trigger(strength);
+        }
+
+        /// <summary>中断当前冲击（重开/切场景）。</summary>
+        public void ResetImpact()
+        {
+            if (impact != null) impact.Reset();
+        }
+
         void Start()
         {
             ApplyHeadHidden();
@@ -211,6 +228,10 @@ namespace Duel
         {
             if (cameraTransform == null) return;
 
+            // ★ 冲击时间推进放在最前面：这样即使切到敌人视角/第三人称，
+            //   冲击也会正常走完计时，不会因为没走第一人称分支而卡在中间。
+            if (impact != null) impact.Tick(Time.deltaTime);
+
             Transform basis = bodyRoot != null ? bodyRoot : transform;
             float hitYaw = EvaluateHitYaw(Time.deltaTime);
 
@@ -285,8 +306,22 @@ namespace Duel
                 if (pinCameraHeight)
                     position.y = fixedCameraHeight;
 
-                if (game != null)
-                    position += Random.insideUnitSphere * (game.ShakeAmount * 0.0016f);
+                // ★ 2026-12-09：这里原来是 Random.insideUnitSphere 白噪声抖动，
+                //   现在换成 CameraImpact 的衰减振荡 + Roll + 下沉（见 CameraImpact.cs）。
+                //   posOffset 在相机局部空间：x = 右、y = 上。
+                float impactRight, impactUp, impactRoll;
+                if (impact != null)
+                    impact.Evaluate(out impactRight, out impactUp, out impactRoll);
+                else
+                {
+                    impactRight = impactUp = impactRoll = 0f;
+                }
+
+                if (Mathf.Abs(impactRight) > 0.00001f || Mathf.Abs(impactUp) > 0.00001f)
+                {
+                    // 局部空间 → 世界：用相机的 right/up 基准（basis 是身体朝向，够用）
+                    position += basis.right * impactRight + basis.up * impactUp;
+                }
 
                 // 受击推挤：往被打的反方向顶出去（左被打 → 往右顶）
                 if (Mathf.Abs(currentHitPush) > 0.0001f)
@@ -317,6 +352,9 @@ namespace Duel
                         // 受击偏转：绕世界 Y 轴甩一下（正角度 = 画面往左转）
                         if (Mathf.Abs(hitYaw) > 0.0001f)
                             look = Quaternion.AngleAxis(hitYaw, Vector3.up) * look;
+                        // ★ Roll 轴倾斜：绕相机自身前向轴转（局部空间乘法，所以放在最后）
+                        if (Mathf.Abs(impactRoll) > 0.0001f)
+                            look = look * Quaternion.Euler(0f, 0f, impactRoll);
                         cameraTransform.rotation = look;
                     }
                 }

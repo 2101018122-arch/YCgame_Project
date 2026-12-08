@@ -150,6 +150,17 @@ namespace Duel
         public float WhiteFlash { get; private set; }
         public float ShakeAmount { get; private set; }
 
+        /// <summary>
+        /// 触发一次镜头冲击。
+        /// ★ 2026-12-09：ShakeAmount 保留（其它系统可能读它），
+        ///   真正的镜头表现交给 PlayerHeadCamera.CameraImpact —— 衰减振荡 + Roll + 下沉。
+        /// </summary>
+        void Shake(float strength)
+        {
+            if (strength > ShakeAmount) ShakeAmount = strength;
+            if (headCamera != null) headCamera.TriggerImpact(strength);
+        }
+
         public int StatsPerfect { get; private set; }
         public int StatsWrong { get; private set; }
         public int StatsWhiff { get; private set; }
@@ -410,8 +421,12 @@ namespace Duel
             ShakeAmount *= Mathf.Pow(0.86f, t * 60f);
             WhiteFlash = Mathf.Max(0f, WhiteFlash - t / 0.32f);
 
-            if (viewCamera != null && !externalCameraControl)
+            // ★ 2026-12-09：镜头抖动统一由 PlayerHeadCamera 的 CameraImpact 负责
+            //   （衰减振荡 + Roll 倾斜 + 下沉补偿）。这里不再写 viewCamera.localPosition ——
+            //   原来这里和 PlayerHeadCamera 各抖一次，等于叠了两层随机噪声。
+            if (viewCamera != null && !externalCameraControl && headCamera == null)
             {
+                // 兜底：没有 PlayerHeadCamera 的场景（比如旧测试场景）才退回随机抖动
                 Vector3 jitter = Random.insideUnitSphere * (ShakeAmount * 0.0016f);
                 viewCamera.localPosition = cameraBaseLocalPosition + jitter;
             }
@@ -881,7 +896,7 @@ namespace Duel
             else { Banner("破防 " + (-guardBlocked)); stopSeconds = HitStopSecondsForDamage(-guardBlocked); }
 
             WhiteFlash = Mathf.Max(WhiteFlash, 0.16f);
-            ShakeAmount = Mathf.Max(ShakeAmount, 9f);
+            Shake(9f);
 
             if (guardBlocked < 0)
             {
@@ -1134,7 +1149,7 @@ namespace Duel
             else stopSeconds = HitStopSecondsForDamage(0f);
 
             WhiteFlash = Mathf.Max(WhiteFlash, 0.16f);
-            ShakeAmount = Mathf.Max(ShakeAmount, 9f);
+            Shake(9f);
 
             // 拼刀：敌人上半身被磕开扭一下（纯视觉，每次重置不叠加）
             // 保持时长与这次拼刀的冻帧一样长
@@ -1218,7 +1233,7 @@ namespace Duel
             PlayerHp = Mathf.Max(0, PlayerHp - dmg);
             StatsTaken += dmg;
             if (hud != null) hud.FlashPlayerHurt();
-            ShakeAmount = Mathf.Max(ShakeAmount, 10f);
+            Shake(10f);
             if (fx != null) fx.PlayerHurt();
 
             if (PlayerHp <= 0)
@@ -1238,7 +1253,7 @@ namespace Duel
 
             EnemyHp = Mathf.Max(0, EnemyHp - dmg);
             StatsDealt += dmg;
-            ShakeAmount = Mathf.Max(ShakeAmount, crit ? 11f : 7f);
+            Shake(crit ? 11f : 7f);
             // 受击动画可以延后播（延迟敌人反应时，等冻帧结束再播）
             if (playHitAnim && enemyRig != null) enemyRig.OnHit(crit, dir);
             if (playHitAnim && fx != null) fx.EnemyHit(crit);
@@ -1297,6 +1312,7 @@ namespace Duel
             GameScale = 1f;
             WhiteFlash = 0f;
             ShakeAmount = 0f;
+            if (headCamera != null) headCamera.ResetImpact();
             StatsPerfect = 0;
             StatsWrong = 0;
             StatsWhiff = 0;

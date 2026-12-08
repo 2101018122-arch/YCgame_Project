@@ -1367,6 +1367,21 @@ namespace Duel.EditorTools
             //   （PlayerHeadCamera.OnValidate 也会应用，但重建时不走 Inspector 流程）
             if (headCamera.headBone != null)
                 headCamera.headBone.localScale = Vector3.one * headCamera.hiddenHeadScale;
+
+            // ★ 2026-12-09 打击镜头冲击（制作人要求：攻击判定时镜头抖动）。
+            //   这里显式写一遍参数 —— impact 是 [Serializable] 类字段，
+            //   场景里会存一份序列化副本；不写的话以后改 CameraImpact 的代码默认值
+            //   也不会作用到已有场景（和之前 hitFlashBoost 踩过的是同一个坑）。
+            if (headCamera.impact == null) headCamera.impact = new CameraImpact();
+            headCamera.impact.positionAmplitude = 0.020f;
+            headCamera.impact.horizontalRatio = 0.32f;
+            headCamera.impact.frequency = 16f;
+            headCamera.impact.duration = 0.30f;
+            headCamera.impact.decayPower = 1.8f;
+            headCamera.impact.rollAmplitude = 1.2f;
+            headCamera.impact.rollFrequencyScale = 0.55f;
+            headCamera.impact.ySink = 0.012f;
+            headCamera.impact.referenceStrength = 10f;
             // ★ 2026-12-08 制作人定案：放开高度锁定，镜头重新跟随头骨起伏。
             //   高度 = 头骨高度 + offset.y，offset.y 取 0.05 —— 也就是保留之前
             //   "抬高 5cm" 的结论（1.76 → 1.81 那一档），只是不再硬锁死。
