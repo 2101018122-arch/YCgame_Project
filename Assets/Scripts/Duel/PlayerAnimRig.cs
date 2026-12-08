@@ -638,6 +638,12 @@ namespace Duel
             if (Mathf.Abs(roll) > 0.01f)
                 offset = Quaternion.Euler(0f, roll, 0f) * offset;
 
+            // ★ 2026-12-08：这里**不要**再按 body 的 localRotY 去补旋转。
+            //   实测确认：Transform.localPosition 是相对父物体的坐标，不受自身旋转影响
+            //   （把 localPosition 设成 (1,0,0)，子物体就朝父空间的 +X 走，跟 body 转多少度无关）。
+            //   之前误以为会被带动、加了一次反向旋转，反而把位移方向额外拧偏了 ~39°。
+            //   现在位移严格等于烘焙曲线，方向由 Blender 里 Armature 的 Z 轴决定
+            //   （死亡动画用 Z=0 导出后，位移水平角 7.8°，基本就是正前方）。
             body.localPosition = bodyHomeLocalPosition + offset;
         }
 
@@ -731,8 +737,11 @@ namespace Duel
             //   现在死亡分支只跳过"限位/回正"这些约束，姿态与位移照常按烘焙曲线重放。
             if (dead)
             {
-                ApplyRootMove(body);
+                // ★ 顺序很关键：先定朝向，再算位移。
+                //   ApplyRootMove 要用 body 当前帧的 localRotY 去抵消旋转，
+                //   如果先算位移再改朝向，读到的是上一帧的角度，补偿永远差一拍。
                 ApplyStateYaw(body);
+                ApplyRootMove(body);
                 return;
             }
 
@@ -793,6 +802,11 @@ namespace Duel
                 if (changed) body.localPosition = p;
             }
 
+            // ★ 先把朝向定下来，再重放位移。
+            //   ApplyRootMove 要读 body 当前帧的 localRotY 来抵消旋转对位移的影响，
+            //   顺序反了就会用到上一帧的角度，位移方向跟不上朝向（表现为斜着滑）。
+            ApplyStateYaw(body);
+
             // ★ 受击类状态：把片段里的根位移（被打退/换脚）重放出来
             ApplyRootMove(body);
 
@@ -835,12 +849,8 @@ namespace Duel
                 yawSeamPending = false;   // 自由模式下不攒接缝补偿，避免关掉时突然补一刀
             }
 
-            // ★ 把动画原本的"根旋转转身"重放回身体（只转、不位移、不累积）。
-            //   主角关掉了 Apply Root Motion，否则受击被打断时会把下沉量累积起来；
-            //   但关掉之后动画本该有的转身也一起没了（表现为"只有脚在转"）。
-            //   这里用构建器烘焙好的朝向曲线按片段进度驱动 body 的 Y 轴旋转。
-            //   （实现见 ApplyStateYaw，死亡分支也复用它）
-            ApplyStateYaw(body);
+            // ★ 朝向曲线已在上面 ApplyRootMove 之前应用过（见「先把朝向定下来」那段）。
+            //   这里不再重复调用，避免同一帧里朝向被写两次、顺序又反过来。
 
             // 调试记录：连段期间 yaw 最大偏离
             if (IsComboState())
