@@ -2923,15 +2923,19 @@ namespace Duel.EditorTools
         }
 
         /// <summary>
-        /// 伤害飘字系统：独立节点、独立 Canvas，不占用 HUD 的层级。
-        /// ★ 2026-12-09 制作人要求"飘字单独做成一个系统"。
+        /// 伤害飘字系统：独立物体，世界空间贴片文字（不是 HUD 画布）。
+        /// ★ 2026-12-09 制作人要求"飘字单独做成一个系统"，
+        ///   之后又要求"在敌人身边出现，类似贴图" → 改成 TextMesh 世界空间。
         /// </summary>
         static DamageNumbers BuildDamageNumbers()
         {
             GameObject go = new GameObject("DamageNumbers");
             DamageNumbers dn = go.AddComponent<DamageNumbers>();
             dn.font = DuelFont.Get();
-            dn.canvasSortingOrder = 60;   // 高于 HUD 的 50，数字盖在血条上面
+            dn.worldScale = 0.50f;   // 2026-12-09 制作人反馈"字太大了"，1.0 → 0.95 → 0.50
+            dn.spawnJitterX = 0.42f;
+            dn.spawnJitterY = 0.18f;
+            dn.maxLabels = 12;     // 同时存在上限（制作人定）
             return dn;
         }
 

@@ -257,7 +257,7 @@ namespace Duel
 
         [Header("伤害飘字")]
         [Tooltip("飘字生成高度（敌人脚底往上多少米）")]
-        public float damageNumberHeight = 1.35f;
+        public float damageNumberHeight = 1.25f;
 
         [Tooltip("伤害飘字系统（独立系统，自己的 Canvas）")]
         public DamageNumbers damageNumbers;

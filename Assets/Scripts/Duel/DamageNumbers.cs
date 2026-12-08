@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace Duel
 {
@@ -13,24 +12,23 @@ namespace Duel
     }
 
     /// <summary>
-    /// 伤害飘字系统（独立系统，只给敌人用）。
+    /// 伤害飘字系统（独立系统，只给敌人用）—— 世界空间版。
     ///
-    /// ★ 2026-12-09 新增，并按制作人要求做成【完全独立的系统】：
-    ///   自己创建 Canvas（排序比 HUD 高，盖在血条之上）、自己取字体、
-    ///   自己管理对象池和生命周期 —— 不依赖 DuelHud，也不占用 HUD 的层级。
-    ///   场景里就是一个 "DamageNumbers" 物体挂这个组件，DuelGame 持有引用直接调。
+    /// ★ 2026-12-09 新增，随后按制作人要求改成【世界空间贴片】形态：
+    ///   "在镜头里出现太违和了，去掉描边，让文字在敌人身边出现，类似贴图。"
+    ///   · 用 TextMesh 直接生成在场景里（不是 Screen Space Canvas），
+    ///     所以它跟敌人一样受透视影响，看起来是"场景里的一块字"而不是 HUD。
+    ///   · 去掉黑描边（纯色字形 + alpha 淡出）。
+    ///   · 每帧朝相机 billboard，保证始终正对镜头可读。
     ///
-    /// 制作人要求的表现：
-    ///   · 攻击判定那一下弹出来
-    ///   · 白字黑描边
-    ///   · 弹出来往上飘，0.7 秒淡出
+    /// 其余表现保持原需求：
+    ///   · 判定那一刻弹出、往上飘、0.7 秒淡出
     ///   · 按伤害数值定大小
-    ///   · 按类型给颜色：普通白 / 拼刀灰（显示实际造成的伤害）/ 破防增益黄
-    ///   · 每个数字生成位置随机偏移一点
+    ///   · 普通白 / 拼刀灰 / 破防增益黄
+    ///   · 每个数字位置随机偏移
     ///   · 半秒内砍出的伤害合成一个数往上滚
     ///
-    /// 世界坐标 → 屏幕坐标 → Canvas 局部坐标，所以数字贴在敌人身上跟着镜头走。
-    /// 合并不是简单相加：目标值变大后数字会从旧值"滚"到新值，看起来像计数跳动。
+    /// 场景里就是一个 "DamageNumbers" 物体挂这个组件，DuelGame 持有引用直接调。
     /// </summary>
     public sealed class DamageNumbers : MonoBehaviour
     {
@@ -40,28 +38,41 @@ namespace Duel
         const float MergeWindow = 0.5f;     // 半秒内合并
         const float PopTime = 0.12f;        // 弹出缩放持续
         const float PopAmount = 0.35f;      // 弹出时额外放大 35%
-        const float RiseDistance = 92f;     // 上飘距离（Canvas 单位）
 
-        // ---- 颜色 ----
+        // ---- 世界空间尺寸 ----
+        // TextMesh 的 characterSize 直接对应世界单位下的字高（约）。
+        const float CharacterSizePerUnit = 0.0011f;   // 字号 1 → 0.0011 世界单位
+        const float RiseDistance = 0.55f;             // 上飘距离（米）
+
+        // ---- 颜色（无描边，纯色）----
         static readonly Color ColorNormal = new Color(1f, 1f, 1f, 1f);
-        static readonly Color ColorClash = new Color(0.74f, 0.76f, 0.80f, 1f);
+        static readonly Color ColorClash = new Color(0.78f, 0.80f, 0.84f, 1f);
         static readonly Color ColorExposed = new Color(1f, 0.86f, 0.22f, 1f);
-        static readonly Color ColorOutline = new Color(0f, 0f, 0f, 1f);
-
-        [Header("独立 Canvas 设置")]
-        [Tooltip("画布排序：要高于 HUD（HUD 是 50），保证数字盖在血条上面")]
-        public int canvasSortingOrder = 60;
-
-        [Tooltip("参考分辨率，和 HUD 保持一致，避免缩放差异")]
-        public Vector2 referenceResolution = new Vector2(1920f, 1080f);
 
         [Header("字体")]
-        [Tooltip("留空则自动取 DuelFont（系统中文字体）")]
+        [Tooltip("留空则自动取 DuelFont（系统中文字体，数字够用）")]
         public Font font;
+
+        [Header("排版")]
+        [Tooltip("字的世界大小倍率。整体觉得字太大/太小就调这个")]
+        // 2026-12-09 制作人反馈"字太大了"：1.0 → 0.95 → 0.50
+        public float worldScale = 0.50f;
+
+        [Tooltip("每次生成时水平方向的随机偏移范围（米）")]
+        public float spawnJitterX = 0.42f;
+
+        [Tooltip("每次生成时垂直方向的随机偏移范围（米）")]
+        public float spawnJitterY = 0.18f;
+
+        [Tooltip("同时存在的飘字上限（超过就回收最旧的那个）")]
+        public int maxLabels = 12;
+
+        [Tooltip("让文字始终正对相机（关掉就固定朝向）")]
+        public bool billboard = true;
 
         [Header("调试")]
         [Tooltip("寿命倍率：1 = 正常 0.7 秒。调大可放慢整个动画，用来观察/截图")]
-        [Range(1f, 10f)] public float lifeScale = 1f;
+        [Range(1f, 20f)] public float lifeScale = 1f;
 
         /// <summary>单个数字的实际存活时长（含寿命倍率）。</summary>
         float LifeSpan { get { return LifeTime * Mathf.Max(0.1f, lifeScale); } }
@@ -69,62 +80,27 @@ namespace Duel
 
         sealed class Label
         {
-            public RectTransform rect;
-            public Text text;
-            public CanvasGroup group;
-            public Outline outline;
+            public Transform tr;
+            public TextMesh mesh;
             public float age;
             public float lastMergeTime;
             public float shownValue;      // 用于滚动显示
             public int target;            // 合并后的总伤害
             public DamageKind kind;
-            public Vector2 basePos;       // 起点（Canvas 局部坐标）
-            public float baseSize;
+            public Vector3 basePos;       // 起点（世界坐标）
+            public float baseSize;        // 字号
             public bool active;
         }
 
         readonly List<Label> labels = new List<Label>();
 
-        RectTransform container;   // 覆盖整个 Canvas
-        Canvas canvas;
         Camera cam;
-
-        /// <summary>没有相机时给个提示，方便排查（只在第一次 Spawn 时打印）。</summary>
         bool warnedNoCamera;
 
         void Awake()
         {
-            BuildOwnCanvas();
-        }
-
-        /// <summary>创建自己的 Canvas（独立于 HUD）。</summary>
-        void BuildOwnCanvas()
-        {
             if (font == null) font = DuelFont.Get();
             if (cam == null) cam = Camera.main;
-
-            GameObject canvasObject = new GameObject("DamageNumbers_Canvas");
-            canvasObject.transform.SetParent(transform, false);
-
-            canvas = canvasObject.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = canvasSortingOrder;
-
-            CanvasScaler scaler = canvasObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = referenceResolution;
-            scaler.matchWidthOrHeight = 0.5f;
-
-            // 不接 GraphicRaycaster：飘字不需要点击，省一层开销
-
-            GameObject layer = new GameObject("Layer", typeof(RectTransform));
-            layer.transform.SetParent(canvasObject.transform, false);
-            container = (RectTransform)layer.transform;
-            container.anchorMin = Vector2.zero;
-            container.anchorMax = Vector2.one;
-            container.offsetMin = Vector2.zero;
-            container.offsetMax = Vector2.zero;
-            container.pivot = new Vector2(0.5f, 0.5f);
         }
 
         /// <summary>
@@ -139,19 +115,10 @@ namespace Duel
                 if (!warnedNoCamera)
                 {
                     warnedNoCamera = true;
-                    Debug.LogWarning("[DamageNumbers] 找不到相机，无法把世界坐标转成屏幕坐标");
+                    Debug.LogWarning("[DamageNumbers] 找不到相机，无法做 billboard");
                 }
-                return;
             }
-            if (font == null || container == null) return;
-
-            Vector3 screen = cam.WorldToScreenPoint(worldPos);
-            if (screen.z < 0f) return;   // 在相机背后
-
-            Vector2 local;
-            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
-                    container, new Vector2(screen.x, screen.y), null, out local))
-                return;
+            if (font == null) return;
 
             float now = Time.unscaledTime;
 
@@ -172,9 +139,9 @@ namespace Duel
                 merge.lastMergeTime = now;
                 // 把寿命往回拨一点，让合并后的数字不会马上消失
                 merge.age = Mathf.Min(merge.age, FadeStart * 0.5f);
-                // 数字变大 → 尺寸跟着长大
+                // 数字变大 → 字号跟着长大
                 merge.baseSize = SizeFor(merge.target);
-                merge.text.fontSize = Mathf.RoundToInt(merge.baseSize);
+                ApplyCharacterSize(merge);
                 return;
             }
 
@@ -186,25 +153,25 @@ namespace Duel
             label.shownValue = 0f;
             label.kind = kind;
             label.baseSize = SizeFor(label.target);
-            label.text.fontSize = Mathf.RoundToInt(label.baseSize);
-            label.text.text = "0";
-            label.text.color = ColorFor(kind);
-            label.group.alpha = 1f;
+            label.mesh.text = "0";
+            label.mesh.color = ColorFor(kind);
 
-            // 每个数字生成位置随机偏移一点，避免连击时完全重叠
-            label.basePos = local + new Vector2(
-                Random.Range(-38f, 38f),
-                Random.Range(-14f, 22f));
+            // 位置：命中点 + 随机偏移（世界单位），像贴在敌人身边
+            label.basePos = worldPos + new Vector3(
+                Random.Range(-spawnJitterX, spawnJitterX),
+                Random.Range(-spawnJitterY, spawnJitterY),
+                0f);
 
-            label.rect.anchoredPosition = label.basePos;
-            label.rect.localScale = Vector3.one;
-            label.rect.gameObject.SetActive(true);
+            label.tr.position = label.basePos;
+            ApplyCharacterSize(label);
+            FaceCamera(label);
+            label.tr.gameObject.SetActive(true);
         }
 
         float SizeFor(int damage)
         {
-            // 按伤害定大小：基础 30，每点伤害 +2.2，上限 110
-            return Mathf.Clamp(30f + damage * 2.2f, 30f, 110f);
+            // 按伤害定大小：基础 30，每点伤害 +2.2，上限 130
+            return Mathf.Clamp(30f + damage * 2.2f, 30f, 130f);
         }
 
         static Color ColorFor(DamageKind kind)
@@ -217,10 +184,43 @@ namespace Duel
             }
         }
 
+        void ApplyCharacterSize(Label label)
+        {
+            float charSize = label.baseSize * CharacterSizePerUnit * Mathf.Max(0.05f, worldScale);
+            label.mesh.characterSize = charSize;
+            label.mesh.fontSize = 64;   // 纹理分辨率，越大越清晰（世界尺寸由 characterSize 决定）
+        }
+
+        void FaceCamera(Label label)
+        {
+            if (!billboard || cam == null) return;
+            label.tr.rotation = cam.transform.rotation;
+        }
+
         Label GetFreeLabel()
         {
             for (int i = 0; i < labels.Count; i++)
                 if (!labels[i].active) return labels[i];
+
+            // ★ 同时在场上限：达到 maxLabels 就回收最旧的那个，
+            //   保证新伤害永远看得见，也不会无限堆积。
+            int cap = Mathf.Max(1, maxLabels);
+            if (labels.Count >= cap)
+            {
+                Label oldest = null;
+                for (int i = 0; i < labels.Count; i++)
+                {
+                    Label l = labels[i];
+                    if (!l.active) return l;
+                    if (oldest == null || l.age > oldest.age) oldest = l;
+                }
+                if (oldest != null)
+                {
+                    oldest.active = false;
+                    oldest.tr.gameObject.SetActive(false);
+                    return oldest;
+                }
+            }
 
             Label label = CreateLabel();
             labels.Add(label);
@@ -229,50 +229,41 @@ namespace Duel
 
         Label CreateLabel()
         {
-            GameObject go = new GameObject("DamageNumber", typeof(RectTransform));
-            go.transform.SetParent(container, false);
+            GameObject go = new GameObject("DamageNumber");
+            go.transform.SetParent(transform, false);
 
-            RectTransform rect = (RectTransform)go.transform;
-            rect.anchorMin = new Vector2(0.5f, 0.5f);
-            rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(320f, 140f);
+            TextMesh mesh = go.AddComponent<TextMesh>();
+            mesh.font = font;
+            mesh.fontSize = 64;
+            mesh.anchor = TextAnchor.MiddleCenter;
+            mesh.alignment = TextAlignment.Center;
+            mesh.color = ColorNormal;
+            mesh.richText = false;
 
-            Text text = go.AddComponent<Text>();
-            text.font = font;
-            text.fontSize = 40;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
-            text.raycastTarget = false;
-            text.supportRichText = false;
-
-            // 黑描边：字号最大到 110，描边太细就看不出轮廓，这里给足厚度
-            Outline outline = go.AddComponent<Outline>();
-            outline.effectColor = ColorOutline;
-            outline.effectDistance = new Vector2(3.6f, -3.6f);
-            outline.useGraphicAlpha = true;
-
-            CanvasGroup group = go.AddComponent<CanvasGroup>();
-            group.blocksRaycasts = false;
-            group.interactable = false;
+            // TextMesh 需要 MeshRenderer 上的材质来显示字形。
+            // 用字体自带的 "GUI/Text Shader" 材质（支持透明度），
+            // 并且【不加 Outline】—— 制作人要求去掉描边。
+            MeshRenderer mr = go.GetComponent<MeshRenderer>();
+            if (mr == null) mr = go.AddComponent<MeshRenderer>();
+            if (font != null && font.material != null)
+                mr.sharedMaterial = font.material;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
 
             go.SetActive(false);
 
             return new Label
             {
-                rect = rect,
-                text = text,
-                group = group,
-                outline = outline,
+                tr = go.transform,
+                mesh = mesh,
                 active = false
             };
         }
 
         void Update()
         {
-            if (container == null) return;
-
             float dt = Time.unscaledDeltaTime;
 
             for (int i = 0; i < labels.Count; i++)
@@ -291,12 +282,12 @@ namespace Duel
                 }
                 int shown = Mathf.RoundToInt(l.shownValue);
                 string s = shown.ToString();
-                if (l.text.text != s) l.text.text = s;
+                if (l.mesh.text != s) l.mesh.text = s;
 
-                // ---- 上飘（缓出）----
+                // ---- 上飘（缓出，世界空间向上）----
                 float t01 = Mathf.Clamp01(l.age / LifeSpan);
                 float rise = 1f - (1f - t01) * (1f - t01);
-                l.rect.anchoredPosition = l.basePos + new Vector2(0f, RiseDistance * rise);
+                l.tr.position = l.basePos + Vector3.up * (RiseDistance * rise);
 
                 // ---- 弹出缩放 ----
                 float pop = 1f;
@@ -305,24 +296,28 @@ namespace Duel
                     float k = l.age / PopTime;
                     pop = 1f + PopAmount * Mathf.Sin(k * Mathf.PI);
                 }
-                l.rect.localScale = new Vector3(pop, pop, 1f);
+                l.tr.localScale = new Vector3(pop, pop, pop);
 
-                // ---- 淡出 / 回收 ----
+                // ---- 淡出 / 回收（改 alpha，不碰 RGB）----
                 if (l.age >= LifeSpan)
                 {
                     l.active = false;
-                    l.rect.gameObject.SetActive(false);
+                    l.tr.gameObject.SetActive(false);
                     continue;
                 }
+
+                float alpha = 1f;
                 if (l.age > FadeAt)
                 {
                     float k = (l.age - FadeAt) / Mathf.Max(0.0001f, LifeSpan - FadeAt);
-                    l.group.alpha = 1f - Mathf.Clamp01(k);
+                    alpha = 1f - Mathf.Clamp01(k);
                 }
-                else
-                {
-                    l.group.alpha = 1f;
-                }
+                Color c = ColorFor(l.kind);
+                c.a = alpha;
+                l.mesh.color = c;
+
+                // ---- 始终正对相机 ----
+                FaceCamera(l);
             }
         }
 
@@ -332,7 +327,7 @@ namespace Duel
             for (int i = 0; i < labels.Count; i++)
             {
                 labels[i].active = false;
-                if (labels[i].rect != null) labels[i].rect.gameObject.SetActive(false);
+                if (labels[i].tr != null) labels[i].tr.gameObject.SetActive(false);
             }
         }
     }
