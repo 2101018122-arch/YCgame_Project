@@ -12,10 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1ea8e22435f9b544f932b76662f56a25, type: 3}
   m_Name: DefaultAfterimage
   m_EditorClassIdentifier: 
-  tint: {r: 0.35, g: 0.75, b: 1, a: 1}
-  spawnInterval: 0.055
-  maxSamples: 10
-  fadeoutTime: 0.32
+  tint: {r: 0.192, g: 0.459, b: 0.335, a: 1}
+  spawnInterval: 0.12
+  maxSamples: 6
+  fadeoutTime: 0.26
   fresnelStrength: 1.2
   fresnelColorStrength: 1.6
   alpha: 1
