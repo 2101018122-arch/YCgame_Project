@@ -430,12 +430,7 @@ namespace Duel
             if (modelAnimator == null) return;
 
             var found = new System.Collections.Generic.List<Transform>();
-            // ★ 2026-12-08：换模型后骨架命名/层级都不一样，这里列全三种情况：
-            //   mixamorig:Hips / Spine / Spine1 / Spine2   （旧帕拉丁）
-            //   Character1_Hips / Spine / Spine1 / Spine2  （unitychan 系）
-            //   Hips / Spine / Chest                       （Hayakawa_Aoi，没有 Spine1/Spine2）
-            //   按 EndsWith 匹配，所以带不带前缀都能命中。
-            string[] names = { "hips", "spine", "spine1", "spine2", "chest" };
+            string[] names = { "hips", "spine", "spine1", "spine2" };
             foreach (var t in modelAnimator.GetComponentsInChildren<Transform>(true))
             {
                 string n = t.name.ToLowerInvariant();
