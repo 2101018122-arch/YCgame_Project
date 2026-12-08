@@ -1152,9 +1152,9 @@ namespace Duel.EditorTools
             headCamera.headBone = FindBone(player.transform, "Head");
             headCamera.cameraTransform = cameraTransform;
             headCamera.bodyRoot = player.transform;
-            // ★ 2026-12-08：高度改由 pinCameraHeight + fixedCameraHeight 接管（见下方），
-            //   所以这里 offset.y 改回 0 —— 留着非零值会让人误以为它还在管高度。
-            headCamera.offset = new Vector3(0f, 0f, 0.20f);
+            // ★ 2026-12-08：放开高度锁定后，高度重新由本偏移决定。
+            //   y = 0.05 保留了之前"在头骨基础上抬高 5cm"的结论。
+            headCamera.offset = new Vector3(0f, 0.05f, 0.20f);
             // ★ 2026-12-08 制作人定：第一人称下头部缩到最小。
             //   单个蒙皮网格没法单独关掉头部那一截，缩骨骼是通用做法（见 ApplyHeadHidden）。
             //   取 0.01（1%）而不是 0：骨骼零缩放会让子骨骼（眼睛、HeadTop_End）一起塌成零，
@@ -1166,14 +1166,12 @@ namespace Duel.EditorTools
             //   （PlayerHeadCamera.OnValidate 也会应用，但重建时不走 Inspector 流程）
             if (headCamera.headBone != null)
                 headCamera.headBone.localScale = Vector3.one * headCamera.hiddenHeadScale;
-            // ★ 2026-12-08 制作人定案：改用【固定高度】。
-            //   流程：先试 offset.y=0.25（相机 1.865m，抬高 10.5cm），制作人觉得多了，
-            //   改成抬高 5cm → 1.760 + 0.05 = 1.810m，并锁定高度、不再跟随头骨起伏。
-            //   pinCameraHeight = true 时 fixedCameraHeight 会直接覆盖高度计算，
-            //   offset.y 因此不再影响高度（只用它管 X/Z）。
-            //   注意这是【世界坐标绝对高度】：玩家一直站在 y=0 的地面上没问题，
-            //   以后若加入跳跃/平台位移，需要改成"玩家位置 + 相对高度"。
-            headCamera.pinCameraHeight = true;
+            // ★ 2026-12-08 制作人定案：放开高度锁定，镜头重新跟随头骨起伏。
+            //   高度 = 头骨高度 + offset.y，offset.y 取 0.05 —— 也就是保留之前
+            //   "抬高 5cm" 的结论（1.76 → 1.81 那一档），只是不再硬锁死。
+            //   注意：pinCameraHeight 为 false 时 fixedCameraHeight 完全不参与计算，
+            //   下面的值只是留着备查/随时可切回固定高度用。
+            headCamera.pinCameraHeight = false;
             headCamera.fixedCameraHeight = 1.810f;
             // ★ 2026-12-08 制作人要求低头 5 度：在"瞄准敌人胸口"的基础上再压 5°，
             //   敌人在画面里上移一点。见 PlayerHeadCamera.aimPitchOffset（负数 = 低头）。

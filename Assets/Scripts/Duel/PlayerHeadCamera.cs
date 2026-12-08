@@ -17,8 +17,8 @@ namespace Duel
 
         [Header("第一人称")]
         [Tooltip("相对头部骨骼的偏移：右 / 上 / 前")]
-        // 2026-12-08：高度已改由 pinCameraHeight + fixedCameraHeight 固定，y 不再起作用，归零。
-        public Vector3 offset = new Vector3(0f, 0f, 0.03f);
+        // 2026-12-08：放开高度锁定后，y 重新决定高度。0.05 = 在头骨基础上抬高 5cm
+        public Vector3 offset = new Vector3(0f, 0.05f, 0.03f);
 
         [Tooltip("默认的前后偏移（米）：开发者面板的「默认」按钮会回到这个值")]
         public const float DefaultOffsetZ = 0.03f;
@@ -27,8 +27,8 @@ namespace Duel
         public bool pinCameraHorizontal = true;
 
         [Tooltip("是否把相机高度固定住（不再跟头骨的上下起伏）")]
-        // 2026-12-08 制作人定案：改为固定高度（抬高 5cm → 1.810m）
-        public bool pinCameraHeight = true;
+        // 2026-12-08 制作人定：放开锁定，高度重新跟随头骨起伏（offset.y 仍抬高 5cm）
+        public bool pinCameraHeight = false;
 
         [Tooltip("固定高度（世界坐标绝对高度，单位米）")]
         public float fixedCameraHeight = 1.810f;
