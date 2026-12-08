@@ -125,10 +125,6 @@ namespace Duel
         [Tooltip("独立系统：自己的时长/曲线，只是和震动在同一个判定点触发")]
         public CameraRadialBlur radialBlur = new CameraRadialBlur();
 
-        [Header("噪波垂直扫描线（后处理，与 Roll 侧倾同源）")]
-        [Tooltip("独立系统：触发点跟 Roll 倾斜一致（扣血/格挡成功/拼刀成功）")]
-        public CameraScanlines scanlines = new CameraScanlines();
-
         // FOV 基准值：第一次运行时从相机上抓一次，之后所有缩放都叠加在它上面，
         // 保证效果结束后严格回到原值（不会越跑越偏）。
         float baseFov;
@@ -177,23 +173,6 @@ namespace Duel
             if (rollTilt != null) rollTilt.Trigger(strength, hitSide);
         }
 
-        /// <summary>只触发噪波垂直扫描线（后处理）。</summary>
-        public void TriggerScanlines(float strength)
-        {
-            if (scanlines != null) scanlines.Trigger(strength);
-        }
-
-        /// <summary>
-        /// Roll 倾斜 + 噪波扫描线 —— 这两者【同源】。
-        /// DuelGame.TiltHit() 调它（扣血 / 格挡成功 / 拼刀成功），
-        /// 和"震动 + FOV + 径向模糊"那条线完全分开。
-        /// </summary>
-        public void TriggerTiltAndScanlines(float strength, float hitSide = 0f)
-        {
-            TriggerRollTilt(strength, hitSide);
-            TriggerScanlines(strength);
-        }
-
         /// <summary>中断两套系统的当前反馈（重开/切场景）。</summary>
         public void ResetImpact()
         {
@@ -201,9 +180,7 @@ namespace Duel
             if (rollTilt != null) rollTilt.Reset();
             if (fovZoom != null) fovZoom.Reset();
             if (radialBlur != null) radialBlur.Reset();
-            if (scanlines != null) scanlines.Reset();
             Shader.SetGlobalFloat(DuelRadialBlurFeature.IntensityProperty, 0f);
-            Shader.SetGlobalFloat(DuelScanlineFeature.IntensityProperty, 0f);
         }
 
         void Start()
@@ -316,18 +293,6 @@ namespace Duel
             //   也会正常走完计时，不会因为没走第一人称分支而卡在中间。
             if (shake != null) shake.Tick(Time.deltaTime);
             if (rollTilt != null) rollTilt.Tick(Time.deltaTime);
-
-            // ★ 噪波垂直扫描线：和 Roll 倾斜同源（TriggerTiltAndScanlines）。
-            //   独立计时，这里只负责推进 + 写全局参数给后处理。
-            if (scanlines != null)
-            {
-                scanlines.Tick(Time.deltaTime);
-                Shader.SetGlobalFloat(DuelScanlineFeature.IntensityProperty, scanlines.Evaluate());
-            }
-            else
-            {
-                Shader.SetGlobalFloat(DuelScanlineFeature.IntensityProperty, 0f);
-            }
 
             // ★ 径向模糊：独立系统，和震动同源触发（同一个 Shake 入口调 TriggerRadialBlur）。
             //   这里只负责推进它自己的计时、把强度写进全局参数给后处理用。

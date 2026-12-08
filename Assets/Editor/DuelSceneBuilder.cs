@@ -1424,18 +1424,6 @@ namespace Duel.EditorTools
             headCamera.radialBlur.easePower = 1f;
             headCamera.radialBlur.referenceStrength = 10f;
             headCamera.radialBlur.retriggerBoost = 1.15f;
-
-            // ★ 2026-12-09 噪波垂直扫描线（独立系统，与 Roll 侧倾同源）
-            //   触发点在 DuelGame.TiltHit（扣血/格挡成功/拼刀成功），
-            //   和"震动+FOV+径向模糊"那条线分开。
-            if (headCamera.scanlines == null) headCamera.scanlines = new CameraScanlines();
-            headCamera.scanlines.enabled = true;
-            headCamera.scanlines.intensity = 1f;
-            headCamera.scanlines.duration = 0.24f;
-            headCamera.scanlines.peakPosition = 0.20f;
-            headCamera.scanlines.easePower = 1f;
-            headCamera.scanlines.referenceStrength = 10f;
-            headCamera.scanlines.retriggerBoost = 1.15f;
             // ★ 2026-12-08 制作人定案：放开高度锁定，镜头重新跟随头骨起伏。
             //   高度 = 头骨高度 + offset.y，offset.y 取 0.05 —— 也就是保留之前
             //   "抬高 5cm" 的结论（1.76 → 1.81 那一档），只是不再硬锁死。

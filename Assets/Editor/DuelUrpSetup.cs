@@ -69,7 +69,6 @@ namespace Duel.EditorTools
 
                 // 逐个检查需要注册的 Feature 类型（按类型判断，幂等）
                 changedAny |= EnsureOne(dataSo, features, featureMap, data, typeof(DuelRadialBlurFeature), "DuelRadialBlurFeature");
-                changedAny |= EnsureOne(dataSo, features, featureMap, data, typeof(DuelScanlineFeature), "DuelScanlineFeature");
             }
 
             if (changedAny)

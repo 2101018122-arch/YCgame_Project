@@ -170,7 +170,7 @@ namespace Duel
         }
 
         /// <summary>
-        /// 只触发 Roll 倾斜 + 噪波扫描线（两者同源，不叠加震动）。
+        /// 只触发 Roll 倾斜（不叠加震动）。
         /// ★ 2026-12-09 制作人定的触发时机，只有三种：
         ///     · 主角扣血
         ///     · 格挡成功（含完美格挡/普通格挡，破防不算）
@@ -181,7 +181,7 @@ namespace Duel
         void TiltHit(float strength, char dir)
         {
             if (headCamera == null) return;
-            headCamera.TriggerTiltAndScanlines(strength, dir == 'L' ? -1f : 1f);
+            headCamera.TriggerRollTilt(strength, dir == 'L' ? -1f : 1f);
         }
 
         public int StatsPerfect { get; private set; }
