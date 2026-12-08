@@ -20,7 +20,7 @@ namespace Duel.EditorTools
         ///   注意 Enemy_Guard 根节点本身是 identity（2026-12-07 去掉过 180°），
         ///   补偿集中放在这里和 AttackYawOffset 上，不要往根节点上加。
         /// </summary>
-        const float EnemyFacingYaw = 40f;   // 固定基准（与主角 bodyBaseYaw 一致）
+        const float EnemyFacingYaw = 220f;   // 固定基准 40° + 180°（敌人整体转过来面对玩家）
 
         /// <summary>敌人在父节点下的水平偏移。
         /// Enemy_Guard 根节点是 identity（2026-12-07 去掉过 180° 补偿），
