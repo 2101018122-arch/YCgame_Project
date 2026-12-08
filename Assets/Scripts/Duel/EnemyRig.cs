@@ -211,6 +211,33 @@ namespace Duel
         // 3 倍足够"瞬间全白"，还能留住轮廓和金色描边。
         public float hitFlashBoost = 3f;
 
+        // ================== 受击形变（squash & stretch）==================
+        // ★ 2026-12-08 新增。挨打时把整条脊柱的缩放横向压扁、纵向拉长，再平滑回弹。
+        //   只动 localScale，不动旋转/位置 —— 所以和 torsoTwist（改 Spine2 的旋转）
+        //   完全互不干扰，可以同时生效。
+        [Header("受击形变（squash & stretch）")]
+        [Tooltip("参与形变的骨骼（按顺序从下到上）。留空则自动取 Hips/Spine/Spine1/Spine2")]
+        public Transform[] squashBones;
+
+        [Tooltip("横向压扁到的比例（越小压得越扁）")]
+        public float squashScaleX = 0.85f;
+
+        [Tooltip("纵向拉长到的比例（越大拉得越长）")]
+        public float squashScaleY = 1.10f;
+
+        [Tooltip("压到最扁用多久（秒）")]
+        public float squashInTime = 0.06f;
+
+        [Tooltip("保持最扁形态多久（秒）")]
+        public float squashHoldTime = 0.04f;
+
+        [Tooltip("回弹到正常用多久（秒）")]
+        public float squashOutTime = 0.25f;
+
+        /// <summary>形变进行到第几秒；小于 0 表示当前没在形变。</summary>
+        float squashT = -1f;
+
+
         void Awake()
         {
             mpb = new MaterialPropertyBlock();
@@ -392,10 +419,102 @@ namespace Duel
             if (torsoTwistT >= total) torsoTwistActive = false;
         }
 
+        // ---------------- 受击形变 ----------------
+
+        /// <summary>没在 Inspector 里指定时，自动按名字找整条脊柱。</summary>
+        void EnsureSquashBones()
+        {
+            if (squashBones != null && squashBones.Length > 0) return;
+            if (modelAnimator == null) return;
+
+            var found = new System.Collections.Generic.List<Transform>();
+            string[] names = { "hips", "spine", "spine1", "spine2" };
+            foreach (var t in modelAnimator.GetComponentsInChildren<Transform>(true))
+            {
+                string n = t.name.ToLowerInvariant();
+                // 骨骼名可能带 mixamorig: 前缀，所以用 EndsWith 匹配
+                for (int i = 0; i < names.Length; i++)
+                {
+                    if (n == names[i] || n.EndsWith(":" + names[i]))
+                    {
+                        if (!found.Contains(t)) found.Add(t);
+                        break;
+                    }
+                }
+            }
+            // 按层级从下到上排序，方便排查
+            found.Sort((a, b) => TransformDepth(a).CompareTo(TransformDepth(b)));
+            squashBones = found.ToArray();
+            Debug.Log("[EnemyRig] 受击形变骨骼自动绑定：" +
+                      (squashBones.Length > 0 ? string.Join(", ", System.Array.ConvertAll(squashBones, x => x.name)) : "无"));
+        }
+
+        static int TransformDepth(Transform t)
+        {
+            int d = 0;
+            while (t.parent != null) { d++; t = t.parent; }
+            return d;
+        }
+
+        /// <summary>开始一次受击形变（从 0 计时）。</summary>
+        void TriggerSquash()
+        {
+            EnsureSquashBones();
+            if (squashBones == null || squashBones.Length == 0) return;
+            squashT = 0f;
+        }
+
+        /// <summary>
+        /// 形变曲线：0 → 压到最扁（squashInTime）→ 保持（squashHoldTime）→ 平滑回弹（squashOutTime）。
+        /// 返回 0~1 的形变量（1 = 完全形变）。
+        /// </summary>
+        float EvaluateSquash(float t)
+        {
+            if (t < squashInTime)
+            {
+                float k = Mathf.Clamp01(t / Mathf.Max(0.001f, squashInTime));
+                return Mathf.Sin(k * Mathf.PI * 0.5f);           // ease-out 压下去
+            }
+            float holdEnd = squashInTime + squashHoldTime;
+            if (t < holdEnd) return 1f;                          // 保持最扁
+            float k2 = Mathf.Clamp01((t - holdEnd) / Mathf.Max(0.001f, squashOutTime));
+            return 1f - Mathf.SmoothStep(0f, 1f, k2);            // 平滑回弹
+        }
+
+        /// <summary>
+        /// 叠加受击形变（在动画求值之后调用，只改 localScale）。
+        /// X/Z 压扁、Y 拉长 —— 肌肉受冲击时横向塌陷、纵向被挤长。
+        /// 只动缩放，所以不影响 torsoTwist（改旋转）和位移重放。
+        /// </summary>
+        void ApplySquash()
+        {
+            if (squashBones == null || squashBones.Length == 0) return;
+
+            float amount = squashT < 0f ? 0f : EvaluateSquash(squashT);
+            float sx = Mathf.Lerp(1f, squashScaleX, amount);
+            float sy = Mathf.Lerp(1f, squashScaleY, amount);
+
+            for (int i = 0; i < squashBones.Length; i++)
+            {
+                Transform b = squashBones[i];
+                if (b == null) continue;
+                b.localScale = new Vector3(sx, sy, sx);
+            }
+
+            if (squashT >= 0f)
+            {
+                squashT += Time.deltaTime;
+                float total = squashInTime + squashHoldTime + squashOutTime;
+                if (squashT >= total) squashT = -1f;
+            }
+        }
+
         public void OnHit(bool crit, char dir)
         {
             // 受击闪白：纯白定格 N 帧
             hitFlashFrames = Mathf.Max(1, hitFlashFrameCount);
+            // 受击形变：整条脊柱压扁再回弹
+            TriggerSquash();
 
             if (modelAnimator == null) return;
 
@@ -437,6 +556,13 @@ namespace Duel
             // 清掉拼刀扭身，避免跨局残留
             torsoTwistActive = false;
             torsoTwistT = 0f;
+            // 清掉受击形变，并把骨骼缩放归位（否则新一局会带着上一局的压扁）
+            if (squashBones != null)
+            {
+                for (int i = 0; i < squashBones.Length; i++)
+                    if (squashBones[i] != null) squashBones[i].localScale = Vector3.one;
+            }
+            squashT = -1f;
 
             if (modelAnimator != null)
             {
@@ -795,6 +921,9 @@ namespace Duel
         {
             // 拼刀扭身：必须放在动画求值之后，叠加到刚写好的姿势上
             ApplyTorsoTwist();
+
+            // 受击形变：同样在动画求值之后，只改 localScale，和上面的扭身互不干扰
+            ApplySquash();
 
             // ★ 烘焙重放（制作人 2026-12-07）：敌人已关根运动，
             //   动画原本靠根旋转/根位移做出的"转身 + 踏步"用曲线重放回来。
