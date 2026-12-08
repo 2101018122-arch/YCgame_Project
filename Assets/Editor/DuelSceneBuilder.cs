@@ -162,6 +162,10 @@ namespace Duel.EditorTools
             //   把 Standard 材质就地换成 URP/Lit（属性名一一对应，贴图/颜色都能带过去）。
             FixStandardMaterialsForUrp(scene);
 
+            // ★ 2026-12-08：把主角 / 敌人换成卡通材质（ASP/Character）。
+            //   放在 URP 兜底之后，这样不会被 Standard→URP/Lit 那一步覆盖回去。
+            ApplyToonMaterials(scene);
+
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.Refresh();
@@ -826,6 +830,51 @@ namespace Duel.EditorTools
             {
                 if (renderer is SkinnedMeshRenderer) renderer.sharedMaterial = material;
             }
+        }
+
+        /// <summary>
+        /// 把主角 / 敌人换成卡通材质（Assets/Materials/Duel/PlayerToon.mat，shader = ASP/Character）。
+        ///
+        /// ★ 2026-12-08 新增（工程切到 URP 之后）。
+        ///   PlayerToon.mat 是从 Anime Shading Plus 的 Demo 角色材质 Body_M.mat 复制来的 ——
+        ///   ASP/Character 有 119 个属性、10 个 keyword（_STYLE_CELSHADING、_ALPHATEST_ON、
+        ///   _SSSMAP、_RECEIVE_OFFSETED_SHADOW_ON ...），手工 new Material 再逐项赋值的做法
+        ///   会因为 keyword 不全而走到错误的 Pass，渲染出来就是一片粉红。复制现成材质能保证
+        ///   序列化数据完整，只把 _BaseMap 换成主角自己的贴图。
+        ///   在此基础上调了两项：_RampMap 用 HardRampMap（硬边明暗分级，卡通感最强）、
+        ///   _OutlineWidth 调到 4（描边更明显）。
+        ///
+        ///   注意：主角在第一人称下看不到自己（头部骨骼缩到 0.01），所以效果主要在敌人身上看。
+        /// </summary>
+        static void ApplyToonMaterials(UnityEngine.SceneManagement.Scene scene)
+        {
+            var toonMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Duel/PlayerToon.mat");
+            if (toonMat == null) return;   // 没做卡通材质就跳过
+
+            int applied = 0;
+            // ★ 注意：PlayerBody / Enemy_Character 不是场景根节点，
+            //   它们的根分别是 Player 和 Enemy_Guard（中间还隔着 PlayerBodyYaw / myHolderder）。
+            //   所以这里遍历全部 Renderer，再顺着父级链判断它属于哪一侧。
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    bool isPlayer = false, isEnemy = false;
+                    for (Transform t = r.transform; t != null; t = t.parent)
+                    {
+                        if (t.name == "PlayerBody") { isPlayer = true; break; }
+                        if (t.name == "Enemy_Character") { isEnemy = true; break; }
+                    }
+                    if (!isPlayer && !isEnemy) continue;
+
+                    var mats = r.sharedMaterials;
+                    for (int i = 0; i < mats.Length; i++) mats[i] = toonMat;
+                    r.sharedMaterials = mats;
+                    applied++;
+                }
+            }
+            if (applied > 0)
+                Debug.Log("[DuelSceneBuilder] 卡通材质已应用：主角 + 敌人共 " + applied + " 个 Renderer");
         }
 
         /// <summary>
