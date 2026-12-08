@@ -195,18 +195,23 @@ namespace Duel
         Color[] baseColors;
 
         /// <summary>
-        /// 受击闪白还要保持几帧。
-        /// ★ 2026-12-08 制作人定：受击时整体变纯白、定格 N 帧后硬切回正常色。
-        ///   旧的渐变方案（hitFlash 0~1 线性衰减、封顶 85% 白）已按制作人要求删除，
-        ///   原因：换成卡通材质后它其实完全失效 —— baseColor 本来就是 (1,1,1)，
-        ///   Color.Lerp(baseColor, white, k) 恒等于白色，_BaseColor 从头到尾没变。
+        /// 受击闪白强度（0~1，1 = 最白）。OnHit 时置 1，之后按 hitFlashFadeTime 线性淡出到 0。
+        /// ★ 2026-12-08 制作人反馈："2 帧硬切恢复太快，之前 15 帧带淡出的很好"。
+        ///   所以从"帧计数硬切"改回"时间驱动渐变"。
+        ///
+        ///   但【没有】照抄最早那版写法。最早的实现是
+        ///       Color.Lerp(grayed, Color.white, hitFlash * 0.85f)
+        ///   它在卡通材质下完全失效 —— baseColor 本来就是 (1,1,1)，
+        ///   Lerp 到白色恒等于白色，_BaseColor 从头到尾没变（只有灰化还能看出点东西）。
+        ///   现在改成【倍率渐变】：boost 在 1 ~ hitFlashBoost 之间插值，
+        ///   真正作用到"贴图 × 倍率"上，越白越接近峰值，淡出时平滑回落。
         /// </summary>
-        int hitFlashFrames;
+        float hitFlash;
 
-        /// <summary>受击闪白保持的帧数（制作人定 2 帧）。</summary>
-        public int hitFlashFrameCount = 2;
+        [Tooltip("闪白淡出时长（秒）。0.25s ≈ 60fps 下 15 帧")]
+        public float hitFlashFadeTime = 0.25f;
 
-        [Tooltip("闪白时 _BaseColor 的倍率：最终颜色 = 贴图 × 该值，靠过曝冲成纯白")]
+        [Tooltip("闪白峰值时 _BaseColor 的倍率：最终颜色 = 贴图 × 该值，靠过曝冲成纯白")]
         // 2026-12-08 制作人定 3。取 8 会过曝到细节全失、糊成一片白块；
         // 3 倍足够"瞬间全白"，还能留住轮廓和金色描边。
         public float hitFlashBoost = 3f;
@@ -513,8 +518,8 @@ namespace Duel
 
         public void OnHit(bool crit, char dir)
         {
-            // 受击闪白：纯白定格 N 帧
-            hitFlashFrames = Mathf.Max(1, hitFlashFrameCount);
+            // 受击闪白：置满，之后按 hitFlashFadeTime 线性淡出
+            hitFlash = 1f;
             // 受击形变：整条脊柱压扁再回弹
             TriggerSquash();
 
@@ -550,7 +555,7 @@ namespace Duel
         public void ResetPose()
         {
             staggerPose = weaponHeat = 0f;
-            hitFlashFrames = 0;
+            hitFlash = 0f;
             deathPlayed = false;
             // 清掉受击挂起状态，避免跨局残留
             hitAnimEndTime = 0f;
@@ -589,8 +594,9 @@ namespace Duel
 
             // 程序化的抬手/挥砍姿势已删除，动作全部由动画驱动
             staggerPose = Mathf.MoveTowards(staggerPose, 0f, dt * 1.1f);
-            // 受击闪白：逐帧倒计时，减到 0 就硬切回原色
-            if (hitFlashFrames > 0) hitFlashFrames--;
+            // 受击闪白：按 hitFlashFadeTime 线性淡出（默认 0.25s ≈ 15 帧 @60fps）
+            if (hitFlash > 0f)
+                hitFlash = Mathf.MoveTowards(hitFlash, 0f, dt / Mathf.Max(0.01f, hitFlashFadeTime));
             weaponHeat = Mathf.MoveTowards(weaponHeat, 0f, dt * 1.2f);
 
             UpdateModelAnimator();
@@ -979,26 +985,20 @@ namespace Duel
             if (mpb == null) mpb = new MaterialPropertyBlock();
 
             float gray = staggerPose * 0.75f;
-            bool flashing = hitFlashFrames > 0;
+            // ★ 倍率渐变：hitFlash 1→0 时 boost 从 hitFlashBoost 平滑回落到 1。
+            //   _BaseColor 是【乘算因子】，最终颜色 = 贴图 × _BaseColor；
+            //   材质本身的 _BaseColor 就是 (1,1,1)，设成 Color.white 等于没变 ——
+            //   所以必须用倍率把它乘到大于 1，靠过曝冲成白，这才是卡通材质下唯一有效的做法。
+            float boost = Mathf.Lerp(1f, hitFlashBoost, Mathf.Clamp01(hitFlash));
             for (int i = 0; i < bodyRenderers.Length; i++)
             {
                 Renderer r = bodyRenderers[i];
                 if (r == null) continue;
 
                 Color baseColor = (baseColors != null && i < baseColors.Length) ? baseColors[i] : Color.white;
-                Color final;
-                if (flashing)
-                {
-                    // ★ 关键点：_BaseColor 是【乘算因子】，最终颜色 = 贴图 × _BaseColor。
-                    //   材质的 _BaseColor 本来就是 (1,1,1)，再设成 Color.white 等于没变 —— 贴图颜色照样显示。
-                    //   要"整体变白"必须乘到远大于 1，让 贴图×倍率 过曝到白。
-                    final = new Color(hitFlashBoost, hitFlashBoost, hitFlashBoost, 1f);
-                }
-                else
-                {
-                    // 不在闪白期：用材质原本的基色，只保留 staggerPose 的灰化
-                    final = Color.Lerp(baseColor, new Color(0.36f, 0.38f, 0.42f), gray);
-                }
+                // 先按 staggerPose 灰化，再统一乘上闪白倍率
+                Color final = Color.Lerp(baseColor, new Color(0.36f, 0.38f, 0.42f), gray);
+                final = new Color(final.r * boost, final.g * boost, final.b * boost, 1f);
 
                 r.GetPropertyBlock(mpb);
                 // ★ 2026-12-08：颜色属性名两个管线的 shader 不一样 ——

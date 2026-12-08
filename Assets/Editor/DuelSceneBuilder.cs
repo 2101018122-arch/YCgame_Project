@@ -101,10 +101,13 @@ namespace Duel.EditorTools
             //   （见 EnemyRig.GetAttackContactTime）。
             enemyRig.contactLMs = 475f;
             enemyRig.contactRMs = 430f;
-            // ★ 2026-12-08 制作人定：受击整体变纯白、定格 2 帧后硬切。
-            //   必须在这里显式写 —— 字段默认值是 3/2，但场景里存的是之前调试留下的 8，
-            //   不写的话重建也会沿用旧值。
-            enemyRig.hitFlashFrameCount = 2;
+            // ★ 2026-12-08 受击闪白（制作人定的最终形态）：
+            //   最早是「0~1 线性衰减、封顶 85% 白」的渐变，但换卡通材质后完全失效
+            //   （baseColor 本身就是 (1,1,1)，Lerp 到白等于没变）。
+            //   中途改成「纯白定格 2 帧硬切」，制作人反馈"恢复太快，之前 15 帧带淡出的好"。
+            //   现在是「倍率渐变」：hitFlash 1→0，boost 在 hitFlashBoost→1 之间插值，
+            //   淡出时长 hitFlashFadeTime = 0.25s ≈ 60fps 下 15 帧。
+            enemyRig.hitFlashFadeTime = 0.25f;
             enemyRig.hitFlashBoost = 3f;
             // ★ 2026-12-08 受击形变强度（制作人逐步收敛的结果）：
             //   0.85/1.10 → 太明显 → 0.94/1.04 → 还是太明显
