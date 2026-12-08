@@ -641,25 +641,6 @@ namespace Duel
             body.localPosition = bodyHomeLocalPosition + offset;
         }
 
-        /// <summary>
-        /// 死亡期间按转身曲线重放朝向（不做回正/限位，倒地姿势定住就定住）。
-        /// 曲线是 closeLoop = false 烘焙的，末帧保留倒地时的朝向，不会自己弹回正前方。
-        /// </summary>
-        void ApplyDeathYaw(Transform body)
-        {
-            AnimationCurve yawCurve = GetRootYawCurve(currentState);
-            if (yawCurve == null || yawCurve.length == 0) return;
-
-            // currentState 与 Animator 实际状态不同步时按起点取（曲线首帧为 0）
-            AnimatorStateInfo cur = animator.GetCurrentAnimatorStateInfo(0);
-            bool stateMatches = cur.shortNameHash == Animator.StringToHash(currentState);
-            float t = stateMatches ? GetCurrentStateTime() : 0f;
-
-            float yaw = yawCurve.Evaluate(t) + GetStateYawRoll() + bodyBaseYaw;
-            Vector3 e = body.localEulerAngles;
-            body.localRotation = Quaternion.Euler(e.x, yaw, e.z);
-        }
-
         /// <summary>取某状态的"根旋转朝向曲线"；没有就返回 null。</summary>
         AnimationCurve GetRootYawCurve(string stateName)
         {
@@ -723,16 +704,8 @@ namespace Duel
             Transform body = animator != null ? animator.transform : null;
             if (body == null) return;
 
-            // ★ 死亡：仍然要重放位移和转身曲线（2026-12-08）
-            //   以前这里直接 return，注释写"死亡姿态交给动画自己"——但本工程 applyRootMotion = false，
-            //   动画自己的根位移根本不会作用到 Transform 上，结果尸体倒地点永远在原地。
-            //   现在死亡也只跳过"限位/回正"那些约束，位移和朝向照常按烘焙曲线重放，人就会真的向前扑倒。
-            if (dead)
-            {
-                ApplyRootMove(body);
-                ApplyDeathYaw(body);
-                return;
-            }
+            // 死亡姿态交给动画自己，不做限位（否则会把倒地动作顶回去）
+            if (dead) return;
 
             // ★ 钉死主角的轴：位置和朝向都不让根运动带走。
             //   摄像机挂在头骨上，身体一动镜头就跟着晃——钉住之后镜头只跟头部动画，不再被整体位移/转身拖走。

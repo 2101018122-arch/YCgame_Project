@@ -1165,19 +1165,6 @@ namespace Duel.EditorTools
             rig.stateRootMoveY = BuildRootMoveCurves(playerOrderedClips, "RootT.y");
             rig.stateRootMoveZ = BuildRootMoveCurves(playerOrderedClips, "RootT.z");
 
-            // ★ 死亡：转身和位移都**不闭合**（制作人 2026-12-08 定）
-            //   死亡动作播完就停在倒地姿势上，不需要首尾对齐——
-            //   否则末帧会把"倒地被推出去的位置"拉回原点，画面里尸体会滑回来。
-            //   上面 BuildRootYawCurve(deathClip, false) 已处理转身，这里补上位移三条。
-            int deathIdx = System.Array.IndexOf(rig.stateNames, "Death");
-            if (deathIdx >= 0 && deathClip != null
-                && rig.stateRootMoveX != null && deathIdx < rig.stateRootMoveX.Length)
-            {
-                rig.stateRootMoveX[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.x", false);
-                rig.stateRootMoveY[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.y", false);
-                rig.stateRootMoveZ[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.z", false);
-            }
-
             // ★ 每个片段自带的基准朝向（t=0 的 RootQ 偏航角）：
             //   动作是从不同朝向导出的（右攻击≈+37°、左向动作≈-37°），
             //   模型本体又被整体转了 45°，两者之差就是这个动作需要补的角度。
