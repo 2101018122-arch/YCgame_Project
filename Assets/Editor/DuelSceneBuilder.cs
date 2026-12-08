@@ -177,13 +177,36 @@ namespace Duel.EditorTools
         // ---------------- 环境 ----------------
         static void ConfigureEnvironment()
         {
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.16f, 0.19f, 0.27f);
+            // ★ 2026-12-08：加天空盒（ASP 包里的 Skybox Anime，基于 sky3.hdr 晴空全景图）。
+            //   相机原来用 SolidColor 纯色（近黑），换成 Skybox 之后才看得到天空。
+            //   曝光 0.59 是 AnimeScene 用的值，最亮，配卡通角色风格统一。
+            Material sky = AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/ASP/Demo/Materials/DemoMaterials/Skybox Anime.mat");
+            if (sky != null)
+            {
+                RenderSettings.skybox = sky;
+                RenderSettings.sun = null;   // 让 URP 用场景里的主光，不用天空盒里的太阳
+            }
+
+            // ★ 环境光改用天空盒采样（原来 Flat 的深蓝会把天空盖掉）：
+            //   AmbientMode.Skybox 让天空盒参与间接光，雪地会被天空染上淡淡的蓝。
+            if (sky != null)
+            {
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
+                RenderSettings.ambientIntensity = 1f;
+            }
+            else
+            {
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+                RenderSettings.ambientLight = new Color(0.16f, 0.19f, 0.27f);
+            }
+
+            // 雾：原来近黑的雾色会和明亮天空撞得很突兀，改成贴近天空的淡蓝白。
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.043f, 0.05f, 0.08f);
-            RenderSettings.fogStartDistance = 12f;
-            RenderSettings.fogEndDistance = 46f;
+            RenderSettings.fogColor = new Color(0.62f, 0.74f, 0.88f);
+            RenderSettings.fogStartDistance = 26f;
+            RenderSettings.fogEndDistance = 90f;
         }
 
         static Camera BuildCamera()
@@ -196,7 +219,8 @@ namespace Duel.EditorTools
             camera.fieldOfView = 70f;
             camera.nearClipPlane = 0.03f;
             camera.farClipPlane = 240f;
-            camera.clearFlags = CameraClearFlags.SolidColor;
+            // ★ 2026-12-08：SolidColor → Skybox，否则渲染设置里的天空盒不会显示
+            camera.clearFlags = CameraClearFlags.Skybox;
             camera.backgroundColor = new Color(0.04f, 0.05f, 0.08f);
             camera.allowHDR = true;
             camera.allowMSAA = true;
