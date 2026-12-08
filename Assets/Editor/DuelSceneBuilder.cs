@@ -452,6 +452,11 @@ namespace Duel.EditorTools
 
             AttachEnemyModel(root.transform, rig);
 
+            // ★ 2026-12-09 敌人闪避残影（必须放在 AttachEnemyModel 之后 ——
+            //   GhostEffect 靠 GetComponentsInChildren<SkinnedMeshRenderer>() 收集身体，
+            //   模型还没挂上时收集到的是空列表，残影就什么也画不出来）
+            rig.afterimage = AttachAfterimage(root, root.transform);
+
             return rig;
         }
 
@@ -1601,6 +1606,9 @@ namespace Duel.EditorTools
             PlayerAnimRig rig = item_AddAnimRig(playerRoot.gameObject);
             rig.animator = animator;
 
+            // ★ 2026-12-09 主角闪避残影（制作人要求：左右闪避都要有残影 + 状态机）
+            rig.afterimage = AttachAfterimage(playerRoot.gameObject, playerRoot);
+
             // 刀光驱动：在这一步把 rig 补上（刀光是在更早的步骤创建的，那时还没有 rig）
             var trailDriver = playerRoot.GetComponent<刀光驱动>();
             if (trailDriver != null) trailDriver.rig = rig;
@@ -1817,6 +1825,34 @@ namespace Duel.EditorTools
             PlayerAnimRig rig = player.GetComponent<PlayerAnimRig>();
             if (rig == null) rig = player.AddComponent<PlayerAnimRig>();
             return rig;
+        }
+
+        /// <summary>
+        /// 给角色挂「闪避残影」系统：GhostEffect（抓快照 + DrawMesh）+ DodgeAfterimageMachine（状态机）。
+        ///
+        /// ★ 2026-12-09 新增。制作人要求闪避残影，并且由一个状态机负责。
+        ///
+        /// 注意 GhostEffect 是第三方脚本（Assets/GhostEffect/Script/GhostEffect.cs），
+        /// 它内部用 gameObject.GetComponentsInChildren&lt;SkinnedMeshRenderer&gt;() 收集要画的身体，
+        /// 所以必须挂在【角色根节点】（Player / Enemy_Guard）上，
+        /// 不能挂在骨骼或武器上，否则只会捕获到一部分网格。
+        /// </summary>
+        static DodgeAfterimageMachine AttachAfterimage(GameObject charRoot, Transform logOwner)
+        {
+            if (charRoot == null) return null;
+
+            // GhostEffect 在全局命名空间（第三方脚本），不需要命名空间前缀
+            var ghost = charRoot.GetComponent<GhostEffect>();
+            if (ghost == null) ghost = charRoot.AddComponent<GhostEffect>();
+
+            var machine = charRoot.GetComponent<DodgeAfterimageMachine>();
+            if (machine == null) machine = charRoot.AddComponent<DodgeAfterimageMachine>();
+            machine.profile = AssetDatabase.LoadAssetAtPath<AfterimageProfile>(
+                "Assets/Afterimage/DefaultAfterimage.asset");
+
+            Debug.Log("[DuelSceneBuilder] 闪避残影已挂载于 " + charRoot.name +
+                      "（profile=" + (machine.profile != null ? machine.profile.name : "null") + "）");
+            return machine;
         }
 
         /// <summary>

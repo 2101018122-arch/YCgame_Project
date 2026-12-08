@@ -52,6 +52,9 @@ namespace Duel
         [Tooltip("剑身上的发光特效（左右劈砍期间打开）")]
         public SwordGlow swordGlow;
 
+        [Tooltip("闪避残影状态机（播 DodgeL/DodgeR 时触发）")]
+        public DodgeAfterimageMachine afterimage;
+
         [Tooltip("动作结束后回到待机时的淡入时间")]
         public float actionBlendTime = 0.12f;
 
@@ -355,6 +358,10 @@ namespace Duel
                     modelAnimator.CrossFadeInFixedTime(state, blendToHit, attackLayer, 0f);
                     currentModelState = state;
                     actionEndTime = Time.time + length;
+
+                    // ★ 2026-12-09 闪避残影：开始按节奏抓快照
+                    if (afterimage == null) afterimage = GetComponentInChildren<DodgeAfterimageMachine>(true);
+                    if (afterimage != null) afterimage.BeginDodge();
                 }
             }
         }
@@ -734,6 +741,8 @@ namespace Duel
                     }
 
                     // 动作自然播完：同样要完整归位（含朝向补偿角），否则待机还是歪的
+                    // ★ 2026-12-09 闪避动作播完 → 通知残影状态机停止采样、进入淡出
+                    if (afterimage != null && afterimage.IsActive) afterimage.EndDodge();
                     ResetToHome();
                     currentModelState = idleState;
                 }

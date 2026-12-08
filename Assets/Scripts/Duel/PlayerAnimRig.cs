@@ -163,6 +163,9 @@ namespace Duel
         [Tooltip("网格刀光驱动（同样吃连打节奏）")]
         public 刀光驱动 meshTrail;
 
+        [Tooltip("闪避残影状态机（播 DodgeL/DodgeR 时触发）")]
+        public DodgeAfterimageMachine afterimage;
+
         /// <summary>当前是否在播受击。</summary>
         bool IsHitState()
         {
@@ -255,6 +258,18 @@ namespace Duel
             // 新的网格刀光系统同样吃"连打节奏"
             if (meshTrail == null) meshTrail = GetComponentInChildren<刀光驱动>(true);
             if (meshTrail != null) meshTrail.NotifyCardPlayed();
+
+            // ★ 2026-12-09 闪避残影：只有 Dodge 才触发状态机
+            if (kind == CardKind.Dodge)
+            {
+                if (afterimage == null) afterimage = GetComponentInChildren<DodgeAfterimageMachine>(true);
+                if (afterimage != null) afterimage.BeginDodge();
+            }
+            else
+            {
+                // 出别的牌 = 闪避被打断，收掉残影生成
+                if (afterimage != null && afterimage.IsActive) afterimage.EndDodge();
+            }
         }
 
         /// <summary>
@@ -714,7 +729,12 @@ namespace Duel
             // 受击等动作播完 → 回待机
             if (currentState != idleState)
             {
-                if (actionEndTime > 0f && Time.time >= actionEndTime) PlayIdle(false);
+                if (actionEndTime > 0f && Time.time >= actionEndTime)
+                {
+                    // ★ 2026-12-09 闪避动作播完：通知残影状态机停止采样、进入淡出
+                    if (afterimage != null && afterimage.IsActive) afterimage.EndDodge();
+                    PlayIdle(false);
+                }
                 return;
             }
 
