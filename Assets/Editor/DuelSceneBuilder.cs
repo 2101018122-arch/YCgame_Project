@@ -12,15 +12,21 @@ namespace Duel.EditorTools
     public static class DuelSceneBuilder
     {
         /// <summary>
-        /// 敌人模型的朝向（本地 Y 轴角度）。父节点 Enemy_Guard 已经转了 180°。
-        /// 制作人确认：所有动画原生就多转 45°，所以统一用 45° 补掉。
-        /// 待机 / 左砍 / 受击 / 死亡 都由这个值决定。
+        /// 敌人模型的朝向基准（modelHolder 的本地 Y 轴角度）。
+        /// 待机 / 左砍 / 受击 / 死亡 都由这个值决定，转身曲线在它之上叠加。
+        ///
+        /// ★ 2026-12-08 制作人要求恢复 180° 补偿：
+        ///   敌人站在 (0, 0.02, 2.55)，玩家在原点，敌人→玩家方向是世界 180°（-Z）。
+        ///   原有基准 40°（与主角 bodyBaseYaw 一致），在它基础上再加 180° 转过来面对玩家，
+        ///   所以取 220°。转身曲线（SlashL 等）在这个基准之上叠加，和主角那边同一套口径。
+        ///   注意 Enemy_Guard 根节点本身是 identity（2026-12-07 去掉过 180°），
+        ///   补偿集中放在这里，不要再往根节点上加。
         /// </summary>
-        const float EnemyFacingYaw = 40f;   // 制作人 2026-12-07：敌人朝向基准 40°（与主角 bodyBaseYaw 一致）
+        const float EnemyFacingYaw = 220f;   // 40° 动画基准 + 180° 面向玩家
 
         /// <summary>敌人在父节点下的水平偏移。
-        /// 注意：父节点 Enemy_Guard 旋转了 180°，local X 会被翻转成 world -X。
-        /// 制作人要求敌人世界坐标 X = -0.216，所以这里填 +0.216。</summary>
+        /// Enemy_Guard 根节点是 identity（2026-12-07 去掉过 180° 补偿），
+        /// 所以 local 轴就是世界轴，这里的值直接对应世界坐标偏移。</summary>
         const float EnemyHolderX = 0f;     // 制作人 2026-12-07：归零，让敌人正对站位中心
         const float EnemyHolderZ = 0f;
 
