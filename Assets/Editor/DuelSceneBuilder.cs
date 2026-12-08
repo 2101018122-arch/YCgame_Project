@@ -41,11 +41,15 @@ namespace Duel.EditorTools
         /// 动画被打断时 EnemyRig.ResetToHome() 会把角度和位置一起归零。
         /// </summary>
         /// <summary>
-        /// 劈砍动画自带的朝向补偿角。
-        /// 制作人要求：所有动作（含右砍）容器 Y 统一保持 45°，不再单独做减法。
+        /// 劈砍动画自带的朝向补偿角（叠加在 baseYaw 之上，见 EnemyRig.ApplyFacing）。
+        ///
+        /// ★ 2026-12-08 制作人定：右砍单独补 140°。
+        ///   推导：最初是 40° 基准；整体转 180° 后（baseYaw 220）右砍表现出的方向是错的，
+        ///   说明这条动画在 180° 翻转后需要单独的修正量，取值 140°。
+        ///   左砍不需要额外补偿，保持 0。
         /// </summary>
         const float AttackYawOffsetL = 0f;
-        const float AttackYawOffsetR = 0f;
+        const float AttackYawOffsetR = 140f;
 
         const string ScenePath = "Assets/Scenes/Duel_Arena.unity";
         const string MaterialFolder = "Assets/Materials/Duel";
