@@ -648,7 +648,16 @@ namespace Duel.EditorTools
                       " 条 + 位移 " + rig.stateRootMoveX.Length + " 条");
 
             BuildAttackIndicator(enemyRoot);
-            BuildSwordGlow(instance, rig);
+
+            // ★ 2026-12-08 制作人要求：删掉剑光特效，不需要了。
+            //   原来这里会生成一个名为 SwordGlow 的对象，它做两件事：
+            //     1) 把剑的材质复制一份染成蓝色并发光（PlayerToon_Glow）
+            //     2) 在剑的位置挂一个蓝色 Point Light（range 1.1、intensity 2.2）
+            //   问题在 2)：点光源的范围覆盖到了身体、头盔、盾牌
+            //   （实测距离 0.82/0.91/1.07m，全在 1.1m 内），所以攻击时整个敌人都在冒蓝光。
+            //   现在整个特效不再生成。SwordGlow.cs 和 EnemyRig.swordGlow 都保留着，
+            //   以后想恢复只需把下面这行注释解开。
+            // BuildSwordGlow(instance, rig);
         }
 
         static void LogEnemyBakedCurves(EnemyRig rig)
