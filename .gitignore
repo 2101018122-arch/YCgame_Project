@@ -47,3 +47,8 @@ crashlytics-build.properties
 /Temp/
 /_import_*/
 
+# Anime Shading Plus 卡通着色器（第三方资源，约 150MB，只做效果查看，不入库）
+# 需要时从 E:\3d模型及动作库\Unity卡通动漫着色器\ 重新导入
+/Assets/ASP/
+/Assets/ASP.meta
+

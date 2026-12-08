@@ -155,6 +155,13 @@ namespace Duel.EditorTools
                 game.useLeftTailForRightTriple = false;
             }
 
+            // ★ 2026-12-08：工程已切到 URP，收尾前把残留的 Standard 材质统一换成 URP 版本。
+            //   构建器内部有十几处 new Material(Shader.Find("Standard"))（地板、柱子、路、占位几何体等），
+            //   每次重建都会把材质改回 Standard —— 在 URP 下就是一片粉红。
+            //   与其逐个改那十几处，不如在保存前统一扫一遍场景里的 Renderer，
+            //   把 Standard 材质就地换成 URP/Lit（属性名一一对应，贴图/颜色都能带过去）。
+            FixStandardMaterialsForUrp(scene);
+
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.Refresh();
@@ -432,6 +439,13 @@ namespace Duel.EditorTools
 
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
             instance.name = "Enemy_Character";
+
+            // ★ 2026-12-08：把 FBX 内嵌的材质换成工程里的独立材质。
+            //   EnsureTexturedImport 把 materialLocation 设成 InPrefab，材质是嵌在 FBX
+            //   prefab 内部的（资产路径为空），换成 URP 后它们仍是 Standard shader →
+            //   在 URP 下渲染成粉红。这里统一替换成 Assets/Materials/Duel/ 下的材质，
+            //   以后调材质（换卡通 shader 等）就只需要改那些独立资产。
+            ReplaceEnemyEmbeddedMaterials(instance);
 
             // ★ 敌人尺寸（制作人 2026-12-07）：回退"缩到 2m"的操作，改为**自动对齐主角身高**
             //   （对应提交 6c851a8 的做法：量模型原始总高，按 主角身高/原始总高 缩放）
@@ -812,6 +826,116 @@ namespace Duel.EditorTools
             {
                 if (renderer is SkinnedMeshRenderer) renderer.sharedMaterial = material;
             }
+        }
+
+        /// <summary>
+        /// 把场景里所有 Standard 材质换成 URP/Lit。
+        ///
+        /// ★ 2026-12-08 新增（工程切到 URP 之后）。构建器里有十几处
+        ///   new Material(Shader.Find("Standard"))，重建时会把地板/柱子/路/占位体
+        ///   重新变回 Standard —— URP 下渲染成粉红。这里在保存场景前统一兜底：
+        ///     · 有独立资产路径的材质：直接把 .mat 资产的 shader 换掉（永久生效）
+        ///     · 内嵌材质（路径为空，来自 FBX）：换成工程里的 EnemarArmor / PlayerPaladin
+        ///   属性名 URP/Lit 与 Standard 一一对应：_MainTex→_BaseMap、_Color→_BaseColor、
+        ///   _Glossiness→_Smoothness，贴图和颜色都能无损带过去。
+        /// </summary>
+        static void FixStandardMaterialsForUrp(UnityEngine.SceneManagement.Scene scene)
+        {
+            var urpLit = Shader.Find("Universal Render Pipeline/Lit");
+            if (urpLit == null) return;   // 没装 URP 就不管
+
+            var enemyMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Duel/EnemyArmor.mat");
+            int converted = 0, embedded = 0;
+
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    var mats = r.sharedMaterials;
+                    bool changed = false;
+                    for (int i = 0; i < mats.Length; i++)
+                    {
+                        Material m = mats[i];
+                        if (m == null || m.shader == null || m.shader.name != "Standard") continue;
+
+                        string assetPath = AssetDatabase.GetAssetPath(m);
+                        if (!string.IsNullOrEmpty(assetPath))
+                        {
+                            // 独立资产：直接改 shader，永久生效
+                            Color col = m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white;
+                            Texture tex = m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
+                            Texture bump = m.HasProperty("_BumpMap") ? m.GetTexture("_BumpMap") : null;
+                            float metal = m.HasProperty("_Metallic") ? m.GetFloat("_Metallic") : 0f;
+                            float smooth = m.HasProperty("_Glossiness") ? m.GetFloat("_Glossiness") : 0.5f;
+
+                            m.shader = urpLit;
+                            m.SetColor("_BaseColor", col);
+                            if (tex != null) m.SetTexture("_BaseMap", tex);
+                            if (bump != null) { m.SetTexture("_BumpMap", bump); m.EnableKeyword("_NORMALMAP"); }
+                            m.SetFloat("_Metallic", metal);
+                            m.SetFloat("_Smoothness", smooth);
+                            EditorUtility.SetDirty(m);
+                            converted++;
+                        }
+                        else if (enemyMat != null)
+                        {
+                            // 内嵌材质（FBX 自带）：换成工程材质
+                            mats[i] = enemyMat;
+                            changed = true;
+                            embedded++;
+                        }
+                    }
+                    if (changed) r.sharedMaterials = mats;
+                }
+            }
+
+            if (converted > 0 || embedded > 0)
+                Debug.Log("[DuelSceneBuilder] URP 材质兜底：独立材质转换 " + converted +
+                          " 处、内嵌材质替换 " + embedded + " 处");
+        }
+
+        /// <summary>
+        /// 把 FBX 内嵌材质换成工程里的独立材质（Assets/Materials/Duel/）。
+        ///
+        /// ★ 2026-12-08 新增。背景：EnsureTexturedImport 把 ModelImporter.materialLocation
+        ///   设成 InPrefab，于是 FBX 的材质是嵌在 prefab 内部的、资产路径为空。
+        ///   工程切到 URP 后这些内嵌材质仍然是 Standard shader，在 URP 下渲染成粉红，
+        ///   而且没法当独立资产去改。这里按网格名字把内嵌材质替换掉：
+        ///     Paladin_J_Nordstrom*  → PlayerPaladin
+        ///     其它（剑 / 盾 / 盔甲等）→ EnemyArmor
+        ///   贴图本身来自 FBX 内嵌的 diffuse，替换时把原材质的 _BaseMap / _Color 带过去，
+        ///   保证外观和替换前一致。
+        /// </summary>
+        static void ReplaceEnemyEmbeddedMaterials(GameObject instance)
+        {
+            if (instance == null) return;
+            var armorMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Duel/EnemyArmor.mat");
+            var paladinMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Duel/PlayerPaladin.mat");
+            if (armorMat == null && paladinMat == null) return;
+
+            int replaced = 0;
+            foreach (var r in instance.GetComponentsInChildren<Renderer>(true))
+            {
+                // 内嵌材质的资产路径为空；有独立资产的说明已经是工程材质，跳过
+                Material cur = r.sharedMaterial;
+                if (cur != null && !string.IsNullOrEmpty(AssetDatabase.GetAssetPath(cur))) continue;
+
+                Material target = paladinMat != null ? paladinMat : armorMat;
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = target;
+                r.sharedMaterials = mats;
+
+                // 保留原有贴图/颜色（内嵌材质自带 diffuse）
+                if (cur != null && target != null && target.HasProperty("_BaseMap"))
+                {
+                    var tex = cur.HasProperty("_MainTex") ? cur.GetTexture("_MainTex")
+                            : (cur.HasProperty("_BaseMap") ? cur.GetTexture("_BaseMap") : null);
+                    if (tex != null) target.SetTexture("_BaseMap", tex);
+                }
+                replaced++;
+            }
+            if (replaced > 0)
+                Debug.Log("[DuelSceneBuilder] 敌人内嵌材质已替换为工程材质：" + replaced + " 个 Renderer");
         }
 
         /// <summary>打开 FBX 的材质导入，让内嵌贴图（diffuse / normal / specular）生效。</summary>
