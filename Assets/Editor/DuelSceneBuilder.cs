@@ -1153,8 +1153,8 @@ namespace Duel.EditorTools
             headCamera.cameraTransform = cameraTransform;
             headCamera.bodyRoot = player.transform;
             // ★ 2026-12-08：放开高度锁定后，高度重新由本偏移决定。
-            //   y = 0.05 保留了之前"在头骨基础上抬高 5cm"的结论。
-            headCamera.offset = new Vector3(0f, 0.05f, 0.20f);
+            //   制作人试过 5cm 觉得不够，改为抬高 7.5cm（0.075）。
+            headCamera.offset = new Vector3(0f, 0.075f, 0.20f);
             // ★ 2026-12-08 制作人定：第一人称下头部缩到最小。
             //   单个蒙皮网格没法单独关掉头部那一截，缩骨骼是通用做法（见 ApplyHeadHidden）。
             //   取 0.01（1%）而不是 0：骨骼零缩放会让子骨骼（眼睛、HeadTop_End）一起塌成零，
