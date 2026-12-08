@@ -1132,12 +1132,9 @@ namespace Duel.EditorTools
             headCamera.headBone = FindBone(player.transform, "Head");
             headCamera.cameraTransform = cameraTransform;
             headCamera.bodyRoot = player.transform;
-            // ★ 2026-12-08 制作人要求"相机高度调高一点"：offset.y 由 0.06 提到 0.25。
-            //   头骨世界高度约 1.78m，0.06 时相机落在 1.76m（约鼻梁），偏低；
-            //   0.25 后约 1.95m，接近人物头顶，符合第一人称习惯。
-            //   注意 pinCameraHeight 仍是 false —— 高度继续跟随头骨起伏（呼吸/挥砍会动），
-            //   这是"试偏移"方案；若要镜头纹丝不动，再打开 pinCameraHeight 走固定高度。
-            headCamera.offset = new Vector3(0f, 0.25f, 0.20f);
+            // ★ 2026-12-08：高度改由 pinCameraHeight + fixedCameraHeight 接管（见下方），
+            //   所以这里 offset.y 改回 0 —— 留着非零值会让人误以为它还在管高度。
+            headCamera.offset = new Vector3(0f, 0f, 0.20f);
             // ★ 2026-12-08 制作人定：第一人称下头部缩到最小。
             //   单个蒙皮网格没法单独关掉头部那一截，缩骨骼是通用做法（见 ApplyHeadHidden）。
             //   取 0.01（1%）而不是 0：骨骼零缩放会让子骨骼（眼睛、HeadTop_End）一起塌成零，
@@ -1149,10 +1146,15 @@ namespace Duel.EditorTools
             //   （PlayerHeadCamera.OnValidate 也会应用，但重建时不走 Inspector 流程）
             if (headCamera.headBone != null)
                 headCamera.headBone.localScale = Vector3.one * headCamera.hiddenHeadScale;
-            // 相机高度：制作人 2026-12-06 决定去掉高度限制，让镜头跟着头骨一起升降
-            //（之前的固定高度会在角色跃起/下蹲时把人"甩出画面"，也掩盖了动画本身的起伏）
-            headCamera.pinCameraHeight = false;
-            headCamera.fixedCameraHeight = 1.50f;
+            // ★ 2026-12-08 制作人定案：改用【固定高度】。
+            //   流程：先试 offset.y=0.25（相机 1.865m，抬高 10.5cm），制作人觉得多了，
+            //   改成抬高 5cm → 1.760 + 0.05 = 1.810m，并锁定高度、不再跟随头骨起伏。
+            //   pinCameraHeight = true 时 fixedCameraHeight 会直接覆盖高度计算，
+            //   offset.y 因此不再影响高度（只用它管 X/Z）。
+            //   注意这是【世界坐标绝对高度】：玩家一直站在 y=0 的地面上没问题，
+            //   以后若加入跳跃/平台位移，需要改成"玩家位置 + 相对高度"。
+            headCamera.pinCameraHeight = true;
+            headCamera.fixedCameraHeight = 1.810f;
             // 相机水平位置：false = 完全跟头骨（制作人 2026-12-06 选定：回到原来的手感）
             headCamera.pinCameraHorizontal = false;
             if (headCamera.headBone != null)
