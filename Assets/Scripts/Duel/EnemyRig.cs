@@ -664,7 +664,11 @@ namespace Duel
             return 0f;
         }
 
-        /// <summary>取某状态的朝向曲线；没有返回 null。</summary>
+        /// <summary>
+        /// 取某状态的朝向曲线；没有返回 null。
+        /// ★ 2026-12-08 起敌人不再重放转身曲线（见 ApplyRootYaw），此方法暂时保留备用：
+        ///   万一以后给敌人换回"幅度温和"的专属动作，可以重新接上。
+        /// </summary>
         AnimationCurve GetRootYawCurve(string stateName)
         {
             if (string.IsNullOrEmpty(stateName) || stateNames == null || stateRootYaw == null) return null;
@@ -708,21 +712,15 @@ namespace Duel
         void ApplyRootYaw()
         {
             if (modelAnimator == null || !modelHomeSaved) return;
-            var curve = GetRootYawCurve(currentModelState);
 
-            if (curve == null || curve.length == 0)
-            {
-                // ★ 没有曲线（Recover / Stagger 等过渡状态）：平滑回到基准朝向，
-                //   否则会停在动作最后一帧的偏转角度上，越打越歪。
-                Quaternion target = modelHomeLocalRot;
-                modelAnimator.transform.localRotation = Quaternion.RotateTowards(
-                    modelAnimator.transform.localRotation, target, 360f * Time.deltaTime);
-                return;
-            }
-
-            float yaw = curve.Evaluate(GetCurrentStateTime());
-            Vector3 baseEuler = modelHomeLocalRot.eulerAngles;
-            modelAnimator.transform.localRotation = Quaternion.Euler(baseEuler.x, baseEuler.y + yaw, baseEuler.z);
+            // ★ 2026-12-08（制作人定）：敌人**不重放转身曲线**。
+            //   敌人的 Idle/Slash/Hit/Dodge 换成了主角那套 z-40 新动作，
+            //   其中 SlashL/SlashR 是主角的「旋身斩」，转身曲线从 0 一路冲到 ±148 度。
+            //   主角那边有一整套朝向补偿（bodyBaseYaw、stateBaseYaw 等）能消化这个幅度，
+            //   敌人只有 baseYaw=40 一个基准，照搬曲线就会在抬手那一帧甩出去一百多度。
+            //   敌人维持固定朝向即可：localRotation 锁在 modelHomeLocalRot 上，朝向由
+            //   modelHolder 的 baseYaw 决定（见 ApplyFacing）。
+            modelAnimator.transform.localRotation = modelHomeLocalRot;
         }
 
         /// <summary>把动画原本的位移重放回模型（相对原位、首尾归零、不累积）。</summary>
