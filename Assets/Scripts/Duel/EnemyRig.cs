@@ -259,7 +259,11 @@ namespace Duel
             zeroModelYawOnNextFrame = false;
             // 开始新动作：清掉归位插值，避免和锁定逻辑打架
             homeBlending = false;
-            modelAnimator.CrossFadeInFixedTime(pendingAttackState, blendToAttack, attackLayer, 0f);
+            // ★ 2026-12-08 制作人定：待机被打断直接硬切，不要平滑过渡。
+            //   原来的 CrossFadeInFixedTime 有 0.12s 融合期，那段时间里 Animator
+            //   还在报旧状态（Idle）、姿势是两个动画的插值，看起来"游戏已经开始抬手、
+            //   动画还停在待机"。改成 Play 立即生效，动画状态和游戏状态同帧对齐。
+            modelAnimator.Play(pendingAttackState, attackLayer, 0f);
 
             currentModelState = pendingAttackState;
             actionEndTime = Time.time + length / speed;
