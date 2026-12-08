@@ -15,6 +15,6 @@ MonoBehaviour:
   displayName: "\u6807\u51C6\u5355\u624B\u5251"
   modelPrefab: {fileID: 919132149155446097, guid: f5190231f53dda840b6e71fbb5115190, type: 3}
   worldLength: 0.9
-  gripRotation: {x: -45, y: 270, z: 180}
-  gripOffset: {x: 0, y: 0, z: 0}
+  gripRotation: {x: -90, y: 45, z: 0}
+  gripOffset: {x: 0, y: 0.052, z: 0}
   gripAtFraction: 0
