@@ -220,10 +220,11 @@ namespace Duel
         public Transform[] squashBones;
 
         [Tooltip("横向压扁到的比例（越小压得越扁）")]
-        public float squashScaleX = 0.85f;
+        // 2026-12-08 制作人定 0.94：先试过 0.85 觉得太明显，改成很轻的一档
+        public float squashScaleX = 0.94f;
 
         [Tooltip("纵向拉长到的比例（越大拉得越长）")]
-        public float squashScaleY = 1.10f;
+        public float squashScaleY = 1.04f;
 
         [Tooltip("压到最扁用多久（秒）")]
         public float squashInTime = 0.06f;

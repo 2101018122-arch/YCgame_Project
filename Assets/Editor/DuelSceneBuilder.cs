@@ -105,6 +105,10 @@ namespace Duel.EditorTools
             //   不写的话重建也会沿用旧值。
             enemyRig.hitFlashFrameCount = 2;
             enemyRig.hitFlashBoost = 3f;
+            // ★ 2026-12-08 受击形变强度：制作人先看过 0.85/1.10 觉得太明显，
+            //   改成很轻的一档 0.94/1.04（幅度不到原来一半，只有细小的弹动）。
+            enemyRig.squashScaleX = 0.94f;
+            enemyRig.squashScaleY = 1.04f;
             armsRig.game = game;
             hud.game = game;
             cards.game = game;
