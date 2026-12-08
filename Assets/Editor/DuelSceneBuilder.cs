@@ -1161,21 +1161,13 @@ namespace Duel.EditorTools
                 guardLClip, guardRClip, guardHitLClip, guardHitRClip, deathClip,
                 dodgeLClip, dodgeRClip, comboLClip, comboRClip, tripleLClip, tripleRClip
             };
-            rig.stateRootMoveX = BuildRootMoveCurves(playerOrderedClips, "RootT.x");
-            rig.stateRootMoveY = BuildRootMoveCurves(playerOrderedClips, "RootT.y");
-            rig.stateRootMoveZ = BuildRootMoveCurves(playerOrderedClips, "RootT.z");
-
-            // ★ 死亡：转身和位移都**不闭合**（制作人 2026-12-08 定）
-            //   死亡播完就停在倒地姿势上，不需要首尾对齐。位移若闭合，末帧会被拉回原点，
-            //   尸体滑回去；转身若闭合，倒地朝向会弹回正前方。上面转身那行已传 false，这里补位移。
+            // ★ 2026-12-08 改：位移不再用 RootT 烘焙，改为直接采样骨骼世界位置。
+            //   RootT 和 Blender 里骨骼的真实世界位移对不上（死亡动画 dX 符号相反），
+            //   导致"人往前扑却一直往右横移"。详见 BuildWorldMoveCurvesFromBones 的注释。
             int deathIdx = System.Array.IndexOf(rig.stateNames, "Death");
-            if (deathIdx >= 0 && deathClip != null
-                && rig.stateRootMoveX != null && deathIdx < rig.stateRootMoveX.Length)
-            {
-                rig.stateRootMoveX[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.x", false);
-                rig.stateRootMoveY[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.y", false);
-                rig.stateRootMoveZ[deathIdx] = BuildRootMoveCurve(deathClip, "RootT.z", false);
-            }
+            BuildPlayerMoveCurvesFromBones(rig, playerOrderedClips, deathIdx);
+
+            if (false) { /* 旧的 RootT 烘焙路径已停用，保留说明便于回溯 */ }
 
             // ★ 每个片段自带的基准朝向（t=0 的 RootQ 偏航角）：
             //   动作是从不同朝向导出的（右攻击≈+37°、左向动作≈-37°），
@@ -1755,7 +1747,119 @@ namespace Duel.EditorTools
             return new AnimationCurve(keys);
         }
 
-        /// <summary>曲线上某状态的转身范围描述（日志用）。</summary>
+        /// <summary>
+        /// 直接采样骨骼世界位移，烘焙成三条曲线（X/Y/Z，米，相对首帧）。
+        ///
+        /// ★ 2026-12-08 新增，替代 BuildRootMoveCurve（RootT 版本）。
+        ///   原因：Unity 的 RootT 曲线和 Blender 里的骨骼世界位移对不上——
+        ///   死亡动画实测 dX=+0.1295，而 Blender 里 Hips 世界位移是 -0.2408（符号相反），
+        ///   Z 分量（+0.9426 vs +0.9322）却基本吻合。结果就是"人往前扑但一直往右横移"。
+        ///   RootT 是 root motion 专用的曲线，坐标系跟骨骼实际世界位置不是简单一一对应。
+        ///
+        ///   这里改成：临时建一个空场景 → 实例化带骨骼的模型 → 逐帧 SampleAnimation →
+        ///   记录根骨骼的世界坐标 → 相对首帧做差。这样拿到的是动画真实把角色带到的位置，
+        ///   直接从源头上绕开 RootT 的坐标转换问题。
+        /// </summary>
+        static AnimationCurve[] BuildWorldMoveCurvesFromBones(GameObject boneSource, AnimationClip clip,
+                                                              string rootBoneName, bool closeLoop,
+                                                              bool flattenLateral = false)
+        {
+            var result = new AnimationCurve[3];
+            if (clip == null || boneSource == null) return result;
+
+            float length = clip.length;
+            int frames = Mathf.Clamp(Mathf.CeilToInt(length * 60f), 8, 600);
+            var kx = new Keyframe[frames + 1];
+            var ky = new Keyframe[frames + 1];
+            var kz = new Keyframe[frames + 1];
+
+            // 找根骨骼
+            Transform root = null;
+            foreach (var t in boneSource.GetComponentsInChildren<Transform>(true))
+            {
+                if (rootBoneName == null || t.name == rootBoneName || t.name.EndsWith(":" + rootBoneName))
+                { root = t; break; }
+            }
+            if (root == null) return result;
+
+            // 记下采样前的状态，结束时恢复
+            var savePos = boneSource.transform.position;
+            var saveRot = boneSource.transform.rotation;
+
+            Vector3 basePos = Vector3.zero;
+            for (int i = 0; i <= frames; i++)
+            {
+                float t = length * i / frames;
+                clip.SampleAnimation(boneSource, Mathf.Min(t, length - 0.0001f));
+
+                Vector3 w = root.position;      // 骨骼世界坐标（boneSource 在原点时即为模型空间位移）
+                if (i == 0) { basePos = w; }
+
+                Vector3 d = w - basePos;
+                if (i == 0) d = Vector3.zero;
+                if (i == frames && closeLoop) d = Vector3.zero;
+
+                // ★ 横向归零（2026-12-08，制作人要求死亡动画完全正前方扑倒）
+                //   采样出来的位移带一点点横向分量（死亡是 +14.7°，即前方偏右），
+                //   扣掉之后只保留"沿 +Z 前进 + 沿 Y 下沉"，角色就是笔直往前扑。
+                if (flattenLateral) d.x = 0f;
+
+                kx[i] = new Keyframe(t, d.x);
+                ky[i] = new Keyframe(t, d.y);
+                kz[i] = new Keyframe(t, d.z);
+            }
+
+            boneSource.transform.position = savePos;
+            boneSource.transform.rotation = saveRot;
+
+            result[0] = new AnimationCurve(kx);
+            result[1] = new AnimationCurve(ky);
+            result[2] = new AnimationCurve(kz);
+            return result;
+        }
+
+        /// <summary>
+        /// 给主角的 16 个状态烘焙位移曲线：逐个片段实例化一份模型副本做采样，
+        /// 取根骨骼 Hips 的世界坐标相对首帧的差值。死亡状态不闭合（倒地位置要保留）。
+        /// </summary>
+        static void BuildPlayerMoveCurvesFromBones(Duel.PlayerAnimRig rig, AnimationClip[] clips, int deathIdx)
+        {
+            const string modelPath = "Assets/Characters/Player1/Model/Player1_Placeholder.fbx";
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+            if (model == null)
+            {
+                Debug.LogWarning("[DuelSceneBuilder] 位移采样找不到主角模型，回退到 RootT 烘焙");
+                rig.stateRootMoveX = BuildRootMoveCurves(clips, "RootT.x");
+                rig.stateRootMoveY = BuildRootMoveCurves(clips, "RootT.y");
+                rig.stateRootMoveZ = BuildRootMoveCurves(clips, "RootT.z");
+                return;
+            }
+
+            int n = clips.Length;
+            rig.stateRootMoveX = new AnimationCurve[n];
+            rig.stateRootMoveY = new AnimationCurve[n];
+            rig.stateRootMoveZ = new AnimationCurve[n];
+
+            // 建一个临时副本专门用来采样（放到很远的地方，不影响场景）
+            GameObject probe = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            probe.name = "PlayerMoveProbe";
+            probe.transform.position = new Vector3(0f, -1000f, 0f);
+            probe.transform.rotation = Quaternion.identity;
+
+            for (int i = 0; i < n; i++)
+            {
+                bool isDeath = (i == deathIdx);
+                bool closeLoop = !isDeath;          // 死亡不闭合：倒地位置要留住
+                // 死亡额外把横向分量归零：制作人要求完全正前方扑倒（原始采样偏右 14.7°）
+                var curves = BuildWorldMoveCurvesFromBones(probe, clips[i], "Hips", closeLoop, isDeath);
+                rig.stateRootMoveX[i] = curves[0];
+                rig.stateRootMoveY[i] = curves[1];
+                rig.stateRootMoveZ[i] = curves[2];
+            }
+
+            Object.DestroyImmediate(probe);
+        }
+
         /// <summary>取片段 t=0 时根节点朝向的偏航角（度）；没有 RootQ 返回 0。</summary>
         static float GetClipBaseYaw(AnimationClip clip)
         {
