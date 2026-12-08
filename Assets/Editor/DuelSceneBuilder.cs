@@ -100,6 +100,11 @@ namespace Duel.EditorTools
             //   （见 EnemyRig.GetAttackContactTime）。
             enemyRig.contactLMs = 475f;
             enemyRig.contactRMs = 430f;
+            // ★ 2026-12-08 制作人定：受击整体变纯白、定格 2 帧后硬切。
+            //   必须在这里显式写 —— 字段默认值是 3/2，但场景里存的是之前调试留下的 8，
+            //   不写的话重建也会沿用旧值。
+            enemyRig.hitFlashFrameCount = 2;
+            enemyRig.hitFlashBoost = 3f;
             armsRig.game = game;
             hud.game = game;
             cards.game = game;

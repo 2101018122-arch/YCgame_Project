@@ -190,16 +190,16 @@ namespace Duel
         Quaternion modelHomeLocalRot;
         bool modelHomeSaved;
 
-        float staggerPose, weaponHeat;   // hitFlash 已由 hitFlashFrames（帧计数）取代
+        float staggerPose, weaponHeat;
         MaterialPropertyBlock mpb;
         Color[] baseColors;
 
         /// <summary>
         /// 受击闪白还要保持几帧。
-        /// ★ 2026-12-08 制作人定：受击时整体变纯白、定格 2 帧后硬切回正常色。
-        ///   原来是 hitFlash 按每秒 4.0 的速度线性衰减（约 15 帧），
-        ///   且 Lerp 系数封顶 0.85（最高只到 85% 白），不够"脆"。
-        ///   现在改成帧计数：受击瞬间置 2，每帧减 1，减到 0 就直接恢复原色，中间不插值。
+        /// ★ 2026-12-08 制作人定：受击时整体变纯白、定格 N 帧后硬切回正常色。
+        ///   旧的渐变方案（hitFlash 0~1 线性衰减、封顶 85% 白）已按制作人要求删除，
+        ///   原因：换成卡通材质后它其实完全失效 —— baseColor 本来就是 (1,1,1)，
+        ///   Color.Lerp(baseColor, white, k) 恒等于白色，_BaseColor 从头到尾没变。
         /// </summary>
         int hitFlashFrames;
 
@@ -394,7 +394,7 @@ namespace Duel
 
         public void OnHit(bool crit, char dir)
         {
-            // ★ 2026-12-08：受击闪白改为"纯白定格 N 帧后硬切"，不再用 hitFlash 小数渐变。
+            // 受击闪白：纯白定格 N 帧
             hitFlashFrames = Mathf.Max(1, hitFlashFrameCount);
 
             if (modelAnimator == null) return;
@@ -461,7 +461,7 @@ namespace Duel
 
             // 程序化的抬手/挥砍姿势已删除，动作全部由动画驱动
             staggerPose = Mathf.MoveTowards(staggerPose, 0f, dt * 1.1f);
-            // 受击闪白：按帧倒计时，到 0 就硬切回原色（不做线性衰减）
+            // 受击闪白：逐帧倒计时，减到 0 就硬切回原色
             if (hitFlashFrames > 0) hitFlashFrames--;
             weaponHeat = Mathf.MoveTowards(weaponHeat, 0f, dt * 1.2f);
 
@@ -848,26 +848,24 @@ namespace Duel
             if (mpb == null) mpb = new MaterialPropertyBlock();
 
             float gray = staggerPose * 0.75f;
-            // 闪白期间直接给纯白（硬切），不在帧内做插值
             bool flashing = hitFlashFrames > 0;
             for (int i = 0; i < bodyRenderers.Length; i++)
             {
                 Renderer r = bodyRenderers[i];
                 if (r == null) continue;
 
+                Color baseColor = (baseColors != null && i < baseColors.Length) ? baseColors[i] : Color.white;
                 Color final;
                 if (flashing)
                 {
-                    // ★ 2026-12-08 关键点：_BaseColor 是【乘算因子】，最终颜色 = 贴图 × _BaseColor。
-                    //   材质的 _BaseColor 本来就是 (1,1,1)，再设成白等于没变 —— 贴图颜色照样显示出来。
-                    //   要"整体变白"必须把它乘到远大于 1，让 贴图×倍率 过曝到白。
-                    //   8 倍足够把所有贴图冲成纯白（实测最暗的贴图区域也超过 1.0）。
+                    // ★ 关键点：_BaseColor 是【乘算因子】，最终颜色 = 贴图 × _BaseColor。
+                    //   材质的 _BaseColor 本来就是 (1,1,1)，再设成 Color.white 等于没变 —— 贴图颜色照样显示。
+                    //   要"整体变白"必须乘到远大于 1，让 贴图×倍率 过曝到白。
                     final = new Color(hitFlashBoost, hitFlashBoost, hitFlashBoost, 1f);
                 }
                 else
                 {
                     // 不在闪白期：用材质原本的基色，只保留 staggerPose 的灰化
-                    Color baseColor = (baseColors != null && i < baseColors.Length) ? baseColors[i] : Color.white;
                     final = Color.Lerp(baseColor, new Color(0.36f, 0.38f, 0.42f), gray);
                 }
 
