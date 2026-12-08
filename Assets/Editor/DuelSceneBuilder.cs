@@ -354,7 +354,8 @@ namespace Duel.EditorTools
         static EnemyRig BuildEnemy()
         {
             GameObject root = new GameObject("Enemy_Guard");
-            root.transform.position = new Vector3(0f, 0.02f, 2.55f);
+            // ★ 2026-12-08 制作人定：敌人靠近主角，Z 由 2.55 改 1.75（拉近 0.8m）
+            root.transform.position = new Vector3(0f, 0.02f, 1.75f);
             // 制作人 2026-12-07：去掉 180° 补偿，根节点朝正前方
             root.transform.rotation = Quaternion.identity;
 
