@@ -3,19 +3,25 @@ using UnityEngine;
 namespace Duel
 {
     /// <summary>
-    /// Roll 轴倾斜系统 —— 攻击判定时绕相机前向轴把画面"甩"一下。
+    /// Roll 轴倾斜系统 —— 攻击判定时把画面朝一侧压一下，然后平滑回正。
     ///
-    /// ★ 2026-12-09 从原 CameraImpact 拆出来。制作人要求"抖动和倾斜分开，
-    ///   一个震动系统、一个 Roll 轴倾斜系统"。
-    ///   拆分后拥有完全独立的：角度、频率、时长、包络、方向策略，
-    ///   和 CameraShake 互不影响 —— 可以只留倾斜不要震动，反之亦然。
+    /// ★ 2026-12-09 按制作人要求重做形态：
+    ///   "倾斜一轮只向一边倾斜一次" —— 原来是 sin 整周期，会左右来回摆；
+    ///   现在改成【单次半波】：0 → 峰值 → 0，只朝一个方向倒一次就回正。
     ///
-    /// 两个只有倾斜才需要的参数：
-    ///   · ySink   —— 参考图里明确提示"要注意下沉相机（把 pos 的 y 轴下拉），
-    ///                否则画幅不对称"。相机一旦 Roll，地平线就斜了、视觉重心上移，
-    ///                所以倾斜期间同步把相机往下压一点，结束时归零。
-    ///   · direction —— 往哪边倒。原来随机；现在可固定顺时针/逆时针，
-    ///                  也可以固定符号让制作人先在编辑器里确认效果。
+    ///   曲线用的是 smoothstep 的上升段 + 下降段：
+    ///     t01 ≤ peak   上升：x = t01/peak
+    ///     t01 >  peak  回落：x = 1 - (t01-peak)/(1-peak)
+    ///     shape = smoothstep(x) = x²(3-2x)
+    ///   这样两端速度都是 0，起手不突兀、回收不顿挫。
+    ///
+    ///   触发时机由 DuelGame 控制（只在扣血 / 格挡成功 / 拼刀成功 时调），
+    ///   方向用 FollowHit：左边受击 → 向左边倒。
+    ///
+    /// 符号约定（实测过）：
+    ///   roll 正值 = 画面右低左高（顺时针倒）
+    ///   roll 负值 = 画面左低右高（逆时针倒，即"向左倾斜"）
+    ///   所以 dirSign = -1 时是向左倒。
     /// </summary>
     [System.Serializable]
     public sealed class CameraRollTilt
@@ -23,10 +29,10 @@ namespace Duel
         /// <summary>倾斜方向策略。</summary>
         public enum DirectionMode
         {
-            Random,          // 每次随机（左右各 50%）
+            FollowHit,       // 跟着受击方向（默认：左受击 → 向左倒）
+            Random,          // 每次随机
             Clockwise,       // 固定顺时针（画面右低）
-            CounterClockwise,// 固定逆时针（画面右高）
-            FollowHit        // 跟着命中方向走（由 Trigger 传入 +1/-1）
+            CounterClockwise // 固定逆时针（画面左低）
         }
 
         [Header("开关")]
@@ -34,41 +40,30 @@ namespace Duel
         public bool enabled = true;
 
         [Header("角度")]
-        [Tooltip("参考强度下的最大 Roll 角度（度）。正值 = 画面右低（顺时针）")]
-        // 2026-12-09 制作人反馈"倾斜不够明显"：1.2° → 2.6° → 4.0°（峰值约 3.9°）
+        [Tooltip("参考强度下的最大 Roll 角度（度）")]
         public float angleAmplitude = 4.0f;
 
         [Header("节奏")]
-        [Tooltip("Roll 摆动频率（Hz）。独立于震动频率 —— 建议比震动慢，更有厚重感")]
-        // 2026-12-09：8.8 → 7.0。慢一点更"看得见是倾斜"，
-        // 太快会读成抖动而不是倾斜。
-        public float frequency = 7.0f;
+        [Tooltip("一次倾斜从起手到完全回正用多久（秒）")]
+        public float duration = 0.32f;
 
-        [Tooltip("一次倾斜持续多久（秒）。可以和震动时长不同")]
-        // 2026-12-09：0.30 → 0.34，稍微留长一点让倾斜能被看清
-        public float duration = 0.34f;
-
-        [Tooltip("包络收敛速度：1 = 线性衰减，越大开头越猛")]
-        public float decayPower = 1.8f;
-
-        [Tooltip("起拍额外冲量")]
-        public float punchAmount = 0.6f;
-
-        [Tooltip("起始相位随机化（0 = 每次都从 0 相位起摆，>0 = 在该范围内随机）")]
-        [Range(0f, 6.283f)] public float randomPhaseRange = 6.283f;
+        [Tooltip("峰值出现在整个时长的哪个位置（0.3 = 30% 处开始回落）。越小越急")]
+        [Range(0.05f, 0.9f)] public float peakPosition = 0.28f;
 
         [Header("方向")]
-        [Tooltip("往哪边倒：随机 / 固定顺时针 / 固定逆时针 / 跟命中方向")]
-        public DirectionMode direction = DirectionMode.Random;
+        [Tooltip("往哪边倒。FollowHit = 跟着受击方向（左受击向左倒）")]
+        public DirectionMode direction = DirectionMode.FollowHit;
 
         [Header("下沉补偿")]
-        [Tooltip("倾斜期间相机向下压的位移（米）。抵消 Roll 造成的画幅偏上，结束时归零")]
-        // 2026-12-09：倾斜角度加大后画幅偏上更明显，下沉同步 0.012 → 0.020 → 0.030
+        [Tooltip("倾斜期间相机向下压的位移（米）。抵消 Roll 造成的画幅偏上，回正时归零")]
         public float ySink = 0.030f;
 
         [Header("强度基准")]
         [Tooltip("强度归一化基准：Trigger(该值) 时角度等于 angleAmplitude")]
         public float referenceStrength = 10f;
+
+        [Tooltip("已经在倾斜中时，新的一下要比当前强多少才允许打断重来（1.15 = 强 15%）")]
+        public float retriggerBoost = 1.15f;
 
         /// <summary>是否正在倾斜。</summary>
         public bool Active { get; private set; }
@@ -76,7 +71,6 @@ namespace Duel
         float time;
         float amplitudeScale;
         float dirSign;
-        float phaseOffset;
 
         public CameraRollTilt()
         {
@@ -84,47 +78,42 @@ namespace Duel
             Active = false;
             amplitudeScale = 1f;
             dirSign = 1f;
-            phaseOffset = 0f;
         }
 
         /// <summary>
         /// 触发一次倾斜。
-        /// hitSide：命中方向（+1 / -1），仅在 direction = FollowHit 时使用。
+        /// hitSide：受击方向。负数 = 左侧，正数 = 右侧（仅 FollowHit 时使用）。
         /// </summary>
         public void Trigger(float strength, float hitSide = 0f)
         {
             if (!enabled || strength <= 0f) return;
 
             float scale = referenceStrength > 0.01f ? strength / referenceStrength : 1f;
-            if (Active && scale < amplitudeScale) return;
+
+            // ★ 一轮只倾斜一次：正在倾斜中时，除非新的一下明显更强，否则不打断。
+            //   否则连续触发（比如"拼刀失败"既走了拼刀逻辑又走了扣血逻辑）
+            //   会把刚起手的倾斜顶掉重来，看起来像抖了一下。
+            if (Active && scale < amplitudeScale * Mathf.Max(1f, retriggerBoost)) return;
 
             amplitudeScale = Mathf.Clamp(scale, 0.15f, 2.5f);
             time = 0f;
 
             switch (direction)
             {
+                case DirectionMode.Random:
+                    dirSign = Random.value < 0.5f ? -1f : 1f;
+                    break;
                 case DirectionMode.Clockwise:
                     dirSign = 1f;
                     break;
                 case DirectionMode.CounterClockwise:
                     dirSign = -1f;
                     break;
-                case DirectionMode.FollowHit:
-                    dirSign = hitSide >= 0f ? 1f : -1f;
-                    break;
-                default:
-                    dirSign = Random.value < 0.5f ? -1f : 1f;
+                default: // FollowHit
+                    // hitSide < 0（左侧受击）→ dirSign = -1 → 画面左低 = 向左倒
+                    dirSign = hitSide < 0f ? -1f : 1f;
                     break;
             }
-
-            // ★ 固定方向时必须把起始相位钉成 0。
-            //   否则 sin(随机相位) 可能一开始就是负的，把 dirSign 的符号翻掉 ——
-            //   实测选了 Clockwise 却出现 -3.72° 的峰值，第一眼倒的方向是反的。
-            //   只有 Random 模式才随机相位（那种模式下左右本来就要变化）。
-            if (direction == DirectionMode.Random)
-                phaseOffset = randomPhaseRange > 0.0001f ? Random.value * randomPhaseRange : 0f;
-            else
-                phaseOffset = 0f;
 
             Active = true;
         }
@@ -150,7 +139,7 @@ namespace Duel
         /// <summary>
         /// 取本帧的倾斜。
         /// rollDeg：绕相机前向轴的角度（正 = 画面右低）。
-        /// sinkUp：下沉补偿带来的竖向偏移（负值 = 往下），相机局部空间。
+        /// sinkUp：下沉补偿的竖向偏移（负值 = 往下），相机局部空间。
         /// </summary>
         public void Evaluate(out float rollDeg, out float sinkUp)
         {
@@ -159,15 +148,17 @@ namespace Duel
             if (!enabled || !Active || duration <= 0.0001f) return;
 
             float t01 = Mathf.Clamp01(time / duration);
-            float envelope = Mathf.Pow(1f - t01, Mathf.Max(0.01f, decayPower));
-            float punch = 1f + punchAmount * Mathf.Exp(-t01 * 12f);
-            float amp = amplitudeScale * envelope * punch;
+            float peak = Mathf.Clamp(peakPosition, 0.05f, 0.9f);
 
-            float phase = time * frequency * Mathf.PI * 2f + phaseOffset;
-            rollDeg = angleAmplitude * amp * Mathf.Sin(phase) * dirSign;
+            // 单次半波：上升到峰值再回落到 0
+            float x = t01 <= peak
+                ? t01 / peak
+                : 1f - (t01 - peak) / (1f - peak);
+            x = Mathf.Clamp01(x);
+            float shape = x * x * (3f - 2f * x);   // smoothstep：两端速度为 0
 
-            // 下沉：跟着包络走，和倾斜正负无关（只要在倾斜就一直压着）
-            sinkUp = -ySink * amplitudeScale * envelope * Mathf.Max(0.2f, punch * 0.8f);
+            rollDeg = angleAmplitude * amplitudeScale * shape * dirSign;
+            sinkUp = -ySink * amplitudeScale * shape;
         }
     }
 }

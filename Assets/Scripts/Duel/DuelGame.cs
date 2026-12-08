@@ -157,10 +157,31 @@ namespace Duel
         ///     CameraShake（位移震动）+ CameraRollTilt（Roll 轴倾斜）。
         ///   两者各有开关，可以只留其中一个。
         /// </summary>
-        void Shake(float strength, float hitSide = 0f)
+        /// <summary>
+        /// 触发震动（只震，不倾斜）。
+        /// ★ 2026-12-09：倾斜有独立的触发时机（只有扣血/格挡成功/拼刀成功），
+        ///   所以这里必须只调 TriggerShake —— 之前调 TriggerImpact 会把倾斜一起带上，
+        ///   导致"打中敌人"也倾斜，不符合制作人要求。
+        /// </summary>
+        void Shake(float strength)
         {
             if (strength > ShakeAmount) ShakeAmount = strength;
-            if (headCamera != null) headCamera.TriggerImpact(strength, hitSide);
+            if (headCamera != null) headCamera.TriggerShake(strength);
+        }
+
+        /// <summary>
+        /// 只触发 Roll 倾斜（不叠加震动）。
+        /// ★ 2026-12-09 制作人定的触发时机，只有三种：
+        ///     · 主角扣血
+        ///     · 格挡成功（含完美格挡/普通格挡，破防不算）
+        ///     · 拼刀成功（同方向对拼且没被压制）
+        ///   打中敌人【不】倾斜。
+        /// dir 是受击方向：'L' → 向左倒，'R' → 向右倒。
+        /// </summary>
+        void TiltHit(float strength, char dir)
+        {
+            if (headCamera == null) return;
+            headCamera.TriggerRollTilt(strength, dir == 'L' ? -1f : 1f);
         }
 
         public int StatsPerfect { get; private set; }
@@ -908,6 +929,10 @@ namespace Duel
             }
             else
             {
+                // ★ 2026-12-09 格挡成功 → Roll 倾斜（方向跟敌人攻击侧）。
+                //   破防分支走 HurtPlayer，那里已经触发过一次，不重复。
+                TiltHit(9f, AttackDir);
+
                 // 挡住：玩家播防御受击，敌人被弹开（伤害 0）
                 if (armsRig != null) armsRig.PlayGuardImpact(AttackDir);
                 if (fx != null) fx.Parry(tip, AttackDir);
@@ -1153,6 +1178,14 @@ namespace Duel
             WhiteFlash = Mathf.Max(WhiteFlash, 0.16f);
             Shake(9f);
 
+            // ★ 2026-12-09 Roll 倾斜只在三种时机触发（制作人定）：
+            //     格挡成功（没被破防） / 拼刀成功（同方向对拼且没被压制）
+            //   "破防"和"拼刀失败"会走 HurtPlayer 扣血，那里已经触发过一次倾斜，
+            //   这里再触发就会互相打断 —— 所以只在没掉血的分支里加。
+            //   打中敌人不倾斜。
+            if (kind == "guard" && guardBlocked >= 0) TiltHit(9f, dir);
+            else if (kind == "clash" && clashDiff >= 0) TiltHit(9f, dir);
+
             // 拼刀：敌人上半身被磕开扭一下（纯视觉，每次重置不叠加）
             // 保持时长与这次拼刀的冻帧一样长
             if (kind == "clash" && enemyRig != null) enemyRig.OnClashDeflected(dir, stopSeconds);
@@ -1220,6 +1253,8 @@ namespace Duel
         {
             if (dmg <= 0) return;
             DamagePlayer(dmg);
+            // ★ 扣血 → Roll 倾斜（方向跟着受击侧：左受击向左倒）
+            TiltHit(10f, dir);
             stunUntilGameMs = GameTime + DuelData.PlayerHitStunMs;
             // 被砍中的那一边播对应受击动作
             if (armsRig != null) armsRig.PlayHit(dir);

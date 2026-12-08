@@ -1385,16 +1385,15 @@ namespace Duel.EditorTools
 
             if (headCamera.rollTilt == null) headCamera.rollTilt = new CameraRollTilt();
             headCamera.rollTilt.enabled = true;
-            // 2026-12-09 制作人"倾斜不够明显"：1.2° → 2.6° → 4.0°，7.0Hz，0.34s
+            // 2026-12-09 制作人要求：单次单向倾斜（0 → 峰值 → 0），只朝一边倒一次。
+            //   触发时机由 DuelGame 控制：扣血 / 格挡成功 / 拼刀成功，打中敌人不倾斜。
             headCamera.rollTilt.angleAmplitude = 4.0f;
-            headCamera.rollTilt.frequency = 7.0f;      // 独立频率（不再寄生在震动频率上）
-            headCamera.rollTilt.duration = 0.34f;
-            headCamera.rollTilt.decayPower = 1.8f;
-            headCamera.rollTilt.punchAmount = 0.6f;
-            headCamera.rollTilt.randomPhaseRange = 6.283f;
-            headCamera.rollTilt.direction = CameraRollTilt.DirectionMode.Random;
+            headCamera.rollTilt.duration = 0.32f;
+            headCamera.rollTilt.peakPosition = 0.28f;
+            headCamera.rollTilt.direction = CameraRollTilt.DirectionMode.FollowHit;
             headCamera.rollTilt.ySink = 0.030f;
             headCamera.rollTilt.referenceStrength = 10f;
+            headCamera.rollTilt.retriggerBoost = 1.15f;
             // ★ 2026-12-08 制作人定案：放开高度锁定，镜头重新跟随头骨起伏。
             //   高度 = 头骨高度 + offset.y，offset.y 取 0.05 —— 也就是保留之前
             //   "抬高 5cm" 的结论（1.76 → 1.81 那一档），只是不再硬锁死。
