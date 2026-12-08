@@ -935,6 +935,12 @@ namespace Duel.EditorTools
             headCamera.cameraTransform = cameraTransform;
             headCamera.bodyRoot = player.transform;
             headCamera.offset = new Vector3(0f, 0.06f, 0.20f);
+            // ★ 2026-12-08 制作人定：第一人称下头部缩到最小。
+            //   单个蒙皮网格没法单独关掉头部那一截，缩骨骼是通用做法（见 ApplyHeadHidden）。
+            //   取 0.01（1%）而不是 0：骨骼零缩放会让子骨骼（眼睛、HeadTop_End）一起塌成零，
+            //   1% 肉眼同样看不见，但不会破坏骨骼层级。
+            headCamera.hideHeadModel = true;
+            headCamera.hiddenHeadScale = 0.01f;
             // 相机高度：制作人 2026-12-06 决定去掉高度限制，让镜头跟着头骨一起升降
             //（之前的固定高度会在角色跃起/下蹲时把人"甩出画面"，也掩盖了动画本身的起伏）
             headCamera.pinCameraHeight = false;

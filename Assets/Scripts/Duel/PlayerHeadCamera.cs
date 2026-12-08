@@ -35,8 +35,8 @@ namespace Duel
         public Vector3 fixedHeadLocalOffset;
 
         [Tooltip("是否隐藏头部网格（把头部骨骼缩到很小）")]
-        // 制作人 2026-12-07：关掉，主角头部恢复正常大小
-        public bool hideHeadModel = false;
+        // 2026-12-08 制作人定：第一人称下把头部缩到最小（构建器里也会显式写入这两个值）
+        public bool hideHeadModel = true;
 
         [Tooltip("头部骨骼缩放值，越小隐藏得越彻底")]
         public float hiddenHeadScale = 0.01f;
