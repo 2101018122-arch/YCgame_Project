@@ -1155,6 +1155,9 @@ namespace Duel.EditorTools
             //   以后若加入跳跃/平台位移，需要改成"玩家位置 + 相对高度"。
             headCamera.pinCameraHeight = true;
             headCamera.fixedCameraHeight = 1.810f;
+            // ★ 2026-12-08 制作人要求低头 5 度：在"瞄准敌人胸口"的基础上再压 5°，
+            //   敌人在画面里上移一点。见 PlayerHeadCamera.aimPitchOffset（负数 = 低头）。
+            headCamera.aimPitchOffset = -5f;
             // 相机水平位置：false = 完全跟头骨（制作人 2026-12-06 选定：回到原来的手感）
             headCamera.pinCameraHorizontal = false;
             if (headCamera.headBone != null)

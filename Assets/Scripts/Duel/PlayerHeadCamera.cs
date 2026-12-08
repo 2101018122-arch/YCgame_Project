@@ -53,6 +53,11 @@ namespace Duel
         [Tooltip("胸口骨骼名字（按顺序找，取第一个存在的；骨骼带 mixamorig: 前缀也能匹配）")]
         public string[] chestBoneNames = new string[] { "Spine2", "Spine1", "Chest", "Spine" };
 
+        [Tooltip("瞄准敌人胸口后的俯仰偏移（度）：正数 = 抬头，负数 = 低头")]
+        // 2026-12-08 制作人定：低头 5 度（-5）—— 在"瞄准敌人胸口"的基础上再低 5°，
+        // 敌人在画面里会上移一点。和开发者面板的 CameraPitch 是两套独立的值，会叠加。
+        public float aimPitchOffset = -5f;
+
         [Header("受击镜头偏转（被打时镜头甩一下再慢慢回正）")]
         [Tooltip("名义基准朝向（度）：制作人按 45 描述")]
         public float hitYawBase = 45f;
@@ -290,9 +295,21 @@ namespace Duel
                     Vector3 dir = GetChestPosition() - position;
                     if (dir.sqrMagnitude > 0.0001f)
                     {
+                        // ★ 2026-12-08：俯仰偏移要在 LookRotation【之前】作用到方向向量上。
+                        //   原先写法 look *= Quaternion.Euler(...) 是"局部空间"旋转：
+                        //   LookRotation 已经带着 19° 左右的下压角，在那个倾斜坐标系里再转 5°，
+                        //   实际只挪了 0.3°（实测），而且方向还反了。
+                        //   改成先绕相机的 right 轴旋转 dir，再拿它算朝向，角度就是准确的。
+                        //   正数 = 抬头（dir.y 变大），负数 = 低头。
+                        Quaternion pitchFix = Quaternion.AngleAxis(-aimPitchOffset, Vector3.right);
+                        dir = pitchFix * dir;
+
                         Quaternion look = Quaternion.LookRotation(dir.normalized, Vector3.up);
-                        // 局内可调的俯仰微调（正数 = 抬头）
-                        look *= Quaternion.Euler(-DevCheats.CameraPitch, DevCheats.CameraYaw, 0f);
+                        // 局内可调的俯仰微调（正数 = 抬头）—— 同样改为作用在角度上
+                        if (Mathf.Abs(DevCheats.CameraPitch) > 0.0001f)
+                            look *= Quaternion.Euler(-DevCheats.CameraPitch, 0f, 0f);
+                        if (Mathf.Abs(DevCheats.CameraYaw) > 0.0001f)
+                            look *= Quaternion.Euler(0f, DevCheats.CameraYaw, 0f);
                         // 受击偏转：绕世界 Y 轴甩一下（正角度 = 画面往左转）
                         if (Mathf.Abs(hitYaw) > 0.0001f)
                             look = Quaternion.AngleAxis(hitYaw, Vector3.up) * look;
