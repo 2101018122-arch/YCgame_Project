@@ -108,10 +108,10 @@ namespace Duel
         public AnimationCurve[] stateRootMoveZ = new AnimationCurve[0];
 
         [Header("判定时机（毫秒，从攻击动画开头算）")]
-        [Tooltip("左攻击真正砍到玩家的时刻（敌人只有一刀）")]
-        public float contactLMs = 940f;
-        [Tooltip("右攻击真正砍到玩家的时刻（敌人只有一刀）")]
-        public float contactRMs = 1051f;
+        [Tooltip("左攻击真正砍到玩家的时刻（敌人只有一刀）。>0 时直接生效，不再走下面的 fraction 推算")]
+        public float contactLMs = 475f;
+        [Tooltip("右攻击真正砍到玩家的时刻（敌人只有一刀）。>0 时直接生效，不再走下面的 fraction 推算")]
+        public float contactRMs = 430f;
 
         [Header("命中时刻（占动画长度的比例，实测剑尖最近玩家的那一刻）")]
         [Range(0f, 1f)] public float attackContactFractionL = 0.400f;

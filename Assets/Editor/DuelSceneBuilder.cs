@@ -94,9 +94,12 @@ namespace Duel.EditorTools
             DuelGame game = BuildGameSystem(enemyRig, armsRig, hud, cards, fx, camera.transform);
 
             enemyRig.game = game;
-            // 敌人一刀的接触时刻（毫秒，从攻击动画开头算）——制作人 2026-12-06 定：左 940 / 右 1051
-            enemyRig.contactLMs = 940f;
-            enemyRig.contactRMs = 1051f;
+            // 敌人一刀的接触时刻（毫秒，从攻击动画开头算）。
+            // ★ 2026-12-08 制作人实测更新：左 475 / 右 430（原 940 / 1051）。
+            //   这个值大于 0 时会直接生效，不再走 attackContactFraction / AdvanceMs 那套推算
+            //   （见 EnemyRig.GetAttackContactTime）。
+            enemyRig.contactLMs = 475f;
+            enemyRig.contactRMs = 430f;
             armsRig.game = game;
             hud.game = game;
             cards.game = game;
