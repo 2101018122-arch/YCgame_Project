@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8f03d8b538c74fc40a601c95b0d12ebf, type: 3}
+  m_Name: Sword_OneHand
+  m_EditorClassIdentifier: 
+  displayName: "\u6807\u51C6\u5355\u624B\u5251"
+  modelPrefab: {fileID: 919132149155446097, guid: f5190231f53dda840b6e71fbb5115190, type: 3}
+  worldLength: 0.9
+  gripRotation: {x: -45, y: 270, z: 180}
+  gripOffset: {x: 0, y: 0, z: 0}
+  gripAtFraction: 0

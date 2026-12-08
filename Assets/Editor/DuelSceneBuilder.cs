@@ -641,19 +641,52 @@ namespace Duel.EditorTools
             //                                   → 其实是【剑】
             //   所以按名字找 "Shield" 会隐藏错东西（把头盔去掉）。
             // ★ 制作人要求：去掉敌人手上的盾（保留剑）。这里显式隐藏真正的盾。
+            //   同时把内嵌的【剑】也隐藏 —— 现在武器由 WeaponMount 系统接管，
+            //   见下面的 ReplaceEnemyWeapons。
+            //   "Paladin_J_Nordstrom" 是内嵌的剑（197 顶点、细长）。
             {
                 var kept = new System.Collections.Generic.List<Renderer>();
                 foreach (var r in enemyRoot.GetComponentsInChildren<Renderer>(true))
                 {
-                    if (r != null && r.gameObject.name == "Paladin_J_Nordstrom_Helmet")
+                    if (r == null) continue;
+                    string rn = r.gameObject.name;
+                    if (rn == "Paladin_J_Nordstrom_Helmet")
                     {
                         r.enabled = false;
-                        Debug.Log("[DuelSceneBuilder] 已隐藏敌人盾牌（网格名是 Helmet）：" + r.gameObject.name);
+                        Debug.Log("[DuelSceneBuilder] 已隐藏敌人盾牌（网格名是 Helmet）：" + rn);
+                        continue;
+                    }
+                    if (rn == "Paladin_J_Nordstrom")
+                    {
+                        r.enabled = false;
+                        Debug.Log("[DuelSceneBuilder] 已隐藏敌人内嵌剑（网格名是 Paladin_J_Nordstrom）：" + rn);
                         continue;
                     }
                     kept.Add(r);
                 }
                 rig.bodyRenderers = kept.ToArray();
+            }
+
+            // ★ 2026-12-08 制作人要求：可替换武器的系统。
+            //   内嵌的剑已在上一步隐藏，武器完全由 WeaponMount + WeaponDefinition 接管。
+            //   左右手各挂一把「标准单手剑」，换武器 = 换 WeaponDefinition 引用。
+            {
+                var mount = enemyRoot.GetComponent<Duel.WeaponMount>();
+                if (mount == null) mount = enemyRoot.gameObject.AddComponent<Duel.WeaponMount>();
+
+                Transform lh = FindBone(instance.transform, "LeftHand");
+                Transform rh = FindBone(instance.transform, "RightHand");
+                mount.leftHand = lh;
+                mount.rightHand = rh;
+
+                var swordDef = AssetDatabase.LoadAssetAtPath<Duel.WeaponDefinition>(
+                    "Assets/Weapons/Sword_OneHand.asset");
+                mount.leftWeapon = swordDef;
+                mount.rightWeapon = swordDef;
+
+                Debug.Log("[DuelSceneBuilder] 武器系统已配置：左手=" + (lh != null ? lh.name : "null") +
+                          " 右手=" + (rh != null ? rh.name : "null") +
+                          " 武器=" + (swordDef != null ? swordDef.displayName : "null"));
             }
 
             // ★ 敌人全程关根运动，转身/位移靠烘焙曲线重放（制作人 2026-12-07）。
