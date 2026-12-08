@@ -47,7 +47,7 @@ namespace Duel.EditorTools
         ///   左砍不需要额外补偿，保持 0。
         /// </summary>
         const float AttackYawOffsetL = 0f;
-        const float AttackYawOffsetR = 140f;
+        const float AttackYawOffsetR = 0f;    // 2026-12-08 归零：先回到无补偿状态，重新观察右砍朝向
 
         const string ScenePath = "Assets/Scenes/Duel_Arena.unity";
         const string MaterialFolder = "Assets/Materials/Duel";
