@@ -15,14 +15,12 @@ namespace Duel.EditorTools
         /// 敌人模型的朝向基准（modelHolder 的本地 Y 轴角度）。
         /// 待机 / 左砍 / 受击 / 死亡 都由这个值决定，转身曲线在它之上叠加。
         ///
-        /// ★ 2026-12-08 制作人要求恢复 180° 补偿：
-        ///   敌人站在 (0, 0.02, 2.55)，玩家在原点，敌人→玩家方向是世界 180°（-Z）。
-        ///   原有基准 40°（与主角 bodyBaseYaw 一致），在它基础上再加 180° 转过来面对玩家，
-        ///   所以取 220°。转身曲线（SlashL 等）在这个基准之上叠加，和主角那边同一套口径。
+        /// ★ 2026-12-08 制作人定：baseYaw 是固定基准，取值 40°（与主角 bodyBaseYaw 一致），
+        ///   不参与任何调节。需要修正的**单个动作**一律走 AttackYawOffsetL/R。
         ///   注意 Enemy_Guard 根节点本身是 identity（2026-12-07 去掉过 180°），
-        ///   补偿集中放在这里，不要再往根节点上加。
+        ///   补偿集中放在这里和 AttackYawOffset 上，不要往根节点上加。
         /// </summary>
-        const float EnemyFacingYaw = 220f;   // 40° 动画基准 + 180° 面向玩家
+        const float EnemyFacingYaw = 40f;   // 固定基准（与主角 bodyBaseYaw 一致）
 
         /// <summary>敌人在父节点下的水平偏移。
         /// Enemy_Guard 根节点是 identity（2026-12-07 去掉过 180° 补偿），
