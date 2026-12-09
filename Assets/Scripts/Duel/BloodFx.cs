@@ -32,6 +32,9 @@ namespace Duel
         [Tooltip("整体缩放")]
         [Range(0.05f, 5f)] public float scale = 1f;
 
+        [Tooltip("横向拉伸倍数（局部 X）。>1 时血雾被拉成横向喷射的形状 —— 制作人要的\"横向喷出\"")]
+        [Range(0.1f, 6f)] public float horizontalStretch = 1f;
+
         [Tooltip("缩放随机浮动（±该比例）")]
         [Range(0f, 0.5f)] public float scaleJitter = 0.12f;
 
@@ -116,7 +119,9 @@ namespace Duel
             GameObject go = Instantiate(prefab, worldPos, rot, transform);
             go.name = "Blood_" + prefab.name;
             float s = scale * (1f + Random.Range(-scaleJitter, scaleJitter));
-            go.transform.localScale = Vector3.one * Mathf.Max(0.01f, s);
+            float m = Mathf.Max(0.01f, horizontalStretch);
+            // 局部 X 拉长 → 面向相机时就表现为横向喷射的血带
+            go.transform.localScale = new Vector3(Mathf.Max(0.01f, s * m), Mathf.Max(0.01f, s), Mathf.Max(0.01f, s));
 
             active.Add(new Instance { go = go, bornAt = Time.unscaledTime });
         }
