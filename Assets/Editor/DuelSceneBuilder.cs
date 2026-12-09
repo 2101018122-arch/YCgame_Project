@@ -2998,10 +2998,11 @@ namespace Duel.EditorTools
                 animationSpeed = 2.5f,
                 useFixedPosition = true,
                 fixedPosition = new Vector3(0.04760f, 1.10596f, 1.07784f),
-                decalAutoGround = true,
-                decalLocalPos = new Vector3(-2.715f, -0.400f, 1.250f),
-                decalLocalEuler = new Vector3(0.0924f, 8.2183f, 355.5352f),
-                decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),
+                // 右攻击的 Decal 改回写死（制作人手调，自动落点不理想）
+                decalAutoGround = false,
+                decalLocalPos = new Vector3(-1.836f, 0.577f, 1.949f),
+                decalLocalEuler = new Vector3(33.9080f, 210.8988f, 21.3837f),
+                decalLocalScale = new Vector3(3.97859f, 1f, 0.68152f),
                 bloodLocalPos = new Vector3(-0.018f, 0.514f, 0.364f),
                 bloodLocalEuler = new Vector3(293.9860f, 136.3838f, 183.7350f),
             };
