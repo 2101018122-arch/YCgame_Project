@@ -57,8 +57,8 @@ namespace Duel
         [Tooltip("自动贴地时覆盖 BFX_DecalSettings.TimeOffsetMax。原包默认 (5,0,0) 会把血迹推到侧面很远，清零后落在血雾正下方")]
         public bool overrideDecalTimeOffset = true;
 
-        [Tooltip("覆盖后的 TimeOffsetMax")]
-        public Vector3 decalTimeOffsetMax = Vector3.zero;
+        [Tooltip("把预制体自带的 decal 底数（startOffset，约 2.8m）替换成这个值；高度插值(TimeOffsetMax)保持不变")]
+        public Vector3 decalBaseOffset = new Vector3(2.799f, -2f, -0.06f);
 
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
@@ -296,9 +296,14 @@ namespace Duel
                     //   按类型名反射，避免硬依赖 KriptoFX 类型。
                     if (set.overrideDecalTimeOffset)
                     {
+                        // 目标：把底数 startOffset 换成 decalBaseOffset，同时保留原来的高度插值。
+                        //   最终局部位置 = startOffset + lerp(Min, Max, diff)
+                        //   原式           = startOffset + lerp(0, origMax, diff)
+                        //   想要           = baseOffset  + lerp(0, origMax, diff)
+                        //   → 令 delta = baseOffset - startOffset
+                        //        Min = delta,  Max = delta + origMax
                         Vector3 start = child.localPosition;
-                        // 三个轴都要抵消：Y 上的残留在带俯仰/滚转的根节点下会投影到世界 x/z
-                        Vector3 cancel = -start + set.decalTimeOffsetMax;
+                        Vector3 delta = set.decalBaseOffset - start;
 
                         foreach (var mb in child.GetComponents<MonoBehaviour>())
                         {
@@ -306,10 +311,14 @@ namespace Duel
                             var t = mb.GetType();
 
                             var fMax = t.GetField("TimeOffsetMax");
-                            if (fMax != null) fMax.SetValue(mb, cancel);
-
                             var fMin = t.GetField("TimeOffsetMin");
-                            if (fMin != null) fMin.SetValue(mb, cancel);
+                            if (fMax == null) continue;
+
+                            // 先读出预制体原来的 TimeOffsetMax，保留高度插值幅度
+                            Vector3 origMax = (Vector3)fMax.GetValue(mb);
+
+                            fMax.SetValue(mb, delta + origMax);
+                            if (fMin != null) fMin.SetValue(mb, delta);
                         }
                     }
 

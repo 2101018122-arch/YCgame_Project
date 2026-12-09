@@ -2983,9 +2983,9 @@ namespace Duel.EditorTools
                 useFixedRootRotation = false,   // 左攻击暂时仍面朝相机，等微调后再一起写死
                 // Decal 交回 BFX_DecalSettings 自动贴地（不写死 transform）
                 decalAutoGround = true,
-                // ★ 2026-12-09 制作人："还是让 decal 先完全按照原设计喷溅，我看看原始问题"
-                //   → 不覆盖 TimeOffsetMin/Max，恢复包的原始溅射偏移
-                overrideDecalTimeOffset = false,
+                // ★ 2026-12-09 制作人："startOffset.x (2.8) 改成 0.5" → 只换底数，高度插值保留
+                overrideDecalTimeOffset = true,
+                decalBaseOffset = new Vector3(0.5f, -2f, -0.06f),
                 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f),
                 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f),
                 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),
@@ -3004,8 +3004,9 @@ namespace Duel.EditorTools
                 fixedPosition = new Vector3(0.04760f, 1.10596f, 1.07784f),
                 useFixedRootRotation = true,
                 fixedRootEuler = new Vector3(29.1419f, 351.3693f, 0f),
-                // 根已 = Blood（位置+朝向）；decal 走包的原设计喷溅（不覆盖偏移）
-                overrideDecalTimeOffset = false,
+                // ★ 2026-12-09 制作人："startOffset.x (2.8) 改成 0.5" → 只换底数，高度插值保留
+                overrideDecalTimeOffset = true,
+                decalBaseOffset = new Vector3(0.5f, -2f, -0.06f),
                 decalAutoGround = true,
                 decalLocalPos = new Vector3(-1.836f, 0.577f, 1.949f),
                 decalLocalEuler = new Vector3(33.9080f, 210.8988f, 21.3837f),
