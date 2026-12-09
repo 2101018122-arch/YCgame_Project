@@ -22,8 +22,11 @@ namespace Duel
     public sealed class BloodFx : MonoBehaviour
     {
         [Header("预制体")]
-        [Tooltip("血溅预制体池，每次随机取一个")]
+        [Tooltip("血溅预制体池，每次随机取一个（fixedPrefab 为空时才用）")]
         public GameObject[] prefabs;
+
+        [Tooltip("固定预制体。填了就只用它，不再随机（当前 = Blood3）")]
+        public GameObject fixedPrefab;
 
         [Header("表现")]
         [Tooltip("整体缩放")]
@@ -54,9 +57,13 @@ namespace Duel
         /// <summary>在世界坐标处喷一次血。fallbackForward 用于不朝向相机时定朝向。</summary>
         public void Spawn(Vector3 worldPos, Vector3 fallbackForward)
         {
-            if (prefabs == null || prefabs.Length == 0) return;
-
-            GameObject prefab = prefabs[Random.Range(0, prefabs.Length)];
+            // ★ 2026-12-09 制作人要求：由随机播放改为固定播放 Blood3
+            GameObject prefab = fixedPrefab;
+            if (prefab == null)
+            {
+                if (prefabs == null || prefabs.Length == 0) return;
+                prefab = prefabs[Random.Range(0, prefabs.Length)];
+            }
             if (prefab == null) return;
 
             PruneExpired();

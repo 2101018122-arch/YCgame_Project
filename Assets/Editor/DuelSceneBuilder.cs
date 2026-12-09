@@ -2977,6 +2977,9 @@ namespace Duel.EditorTools
             }
 
             fx.prefabs = list.ToArray();
+            // ★ 2026-12-09 制作人：由随机播放改为固定播放 Blood3
+            fx.fixedPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/KriptoFX/VolumetricBloodFX/Prefabs/Blood3.prefab");
             fx.scale = 1f;
             fx.scaleJitter = 0.12f;
             fx.lifeTime = 6f;
