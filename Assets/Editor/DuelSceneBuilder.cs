@@ -2982,7 +2982,9 @@ namespace Duel.EditorTools
                 // 固定生成位置（制作人调好那一刻的根位置，不再靠实时检测）
                 useFixedPosition = true,
                 fixedPosition = new Vector3(0.05653f, 1.10199f, 1.07968f),
-                useFixedRootRotation = false,   // 左攻击暂时仍面朝相机，等微调后再一起写死
+                // ★ 2026-12-09 左攻击改为固定根朝向（原来跟敌人朝向变，调好的姿态无法复现）
+                useFixedRootRotation = true,
+                fixedRootEuler = new Vector3(0f, 0f, 0f),
                 // Decal 交回 BFX_DecalSettings 自动贴地（不写死 transform）
                 decalAutoGround = true,
                 // ★ 2026-12-09 制作人："startOffset.x (2.8) 改成 0.5" → 只换底数，高度插值保留
@@ -2992,8 +2994,11 @@ namespace Duel.EditorTools
                 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f),
                 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f),
                 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),
-                bloodLocalPos = new Vector3(-0.012f, 0f, 0.281f),
-                bloodLocalEuler = new Vector3(0f, 156.513f, 335.2426f),
+                // ★ 2026-12-09 制作人在 Play 里调好的左攻击血雾世界姿态：
+                //   位置 (-0.13443, 0.73359, 1.42137)  朝向 (76.2692, 46.8593, 226.0304)
+                //   由 rebase 公式反解（误差 0.000000m / 0.0000°）
+                bloodLocalPos = new Vector3(-0.19096f, -0.36840f, 0.34169f),
+                bloodLocalEuler = new Vector3(76.2692f, 46.8593f, 226.0304f),
             };
 
             // 2) 右攻击（制作人单独调好并写死）
