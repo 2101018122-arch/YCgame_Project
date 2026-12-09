@@ -216,6 +216,49 @@ namespace Duel
         void Update()
         {
             PruneExpired();
+
+            // ★ 2026-12-09 应急：Play 里按 F9 把当前血液实例的子物体 transform 写到磁盘，
+            //   防止调好位置后因为关 Play / MCP 掉线而丢失。
+            if (Input.GetKeyDown(KeyCode.F9)) DumpTunedValues();
+        }
+
+        /// <summary>把当前所有血液实例的 transform 转储到项目根目录的 _blood_tuned.txt。</summary>
+        public void DumpTunedValues()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("=== BloodFx 调参快照  " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " ===");
+            sb.AppendLine();
+
+            for (int i = 0; i < active.Count; i++)
+            {
+                var go = active[i].go;
+                if (go == null) continue;
+                sb.AppendLine(go.name);
+                sb.AppendLine("  root pos=" + V(go.transform.position) + "  rot=" + V(go.transform.eulerAngles) + "  scale=" + V(go.transform.localScale));
+                foreach (Transform c in go.transform)
+                {
+                    sb.AppendLine("  " + c.name + "  localPos=" + V(c.localPosition)
+                        + "  localRot=" + V(c.localRotation.eulerAngles)
+                        + "  localScale=" + V(c.localScale));
+                }
+                sb.AppendLine();
+            }
+
+            string path = System.IO.Path.Combine(Application.dataPath, "..", "_blood_tuned.txt");
+            try
+            {
+                System.IO.File.WriteAllText(path, sb.ToString());
+                Debug.Log("[BloodFx] 已保存调参快照 → " + System.IO.Path.GetFullPath(path));
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[BloodFx] 保存失败：" + e.Message);
+            }
+        }
+
+        static string V(Vector3 v)
+        {
+            return "(" + v.x.ToString("F5") + ", " + v.y.ToString("F5") + ", " + v.z.ToString("F5") + ")";
         }
 
         /// <summary>清掉所有实例（重开一局时用）。</summary>

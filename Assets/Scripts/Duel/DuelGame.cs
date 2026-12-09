@@ -266,6 +266,9 @@ namespace Duel
         [Tooltip("血液系统（独立物体，挂在场景里）")]
         public BloodFx bloodFx;
 
+        [Tooltip("判定帧之后延迟多久才播血液（秒）。用于避开顿帧，默认 0.15 = 顿帧时长")]
+        public float bloodSpawnDelay = 0.15f;
+
         // 冻帧结束后才播的受击动画
         bool pendingEnemyHitAnim;
         float pendingEnemyHitAnimAtUnscaled;
@@ -290,6 +293,9 @@ namespace Duel
         {
             float dtReal = Time.deltaTime;
             bool frozen = Time.unscaledTime < hitstopEndUnscaled;
+
+            // ★ 2026-12-09 血液延迟播放：顿帧期间也照常按真实时间推进
+            TickPendingBlood();
 
             // ---- 相杀第二段：敌人的刀砍到主角的时刻，才让玩家吃伤害 + 再冻一次帧 ----
             if (pendingTradeHitActive && Time.unscaledTime >= pendingTradeHitAtUnscaled)
@@ -1304,6 +1310,55 @@ namespace Duel
             }
         }
 
+        // ── 血液延迟播放队列 ─────────────────────────────────────────
+        struct PendingBlood
+        {
+            public float AtUnscaled;
+            public Vector3 Pos;
+            public Vector3 Forward;
+            public char Dir;
+        }
+
+        readonly List<PendingBlood> pendingBlood = new List<PendingBlood>();
+
+        /// <summary>
+        /// 排一次血液播放。delay &lt;= 0 就立刻播。
+        /// ★ 2026-12-09 制作人要求：等顿帧结束再播，所以判定帧只排期，不立刻生成。
+        ///   用 unscaledTime 计时 —— 顿帧期间 timeScale 可能被压，但真实时间照走。
+        /// </summary>
+        void ScheduleBlood(Vector3 pos, Vector3 fwd, char dir, float delay)
+        {
+            if (bloodFx == null) return;
+
+            if (delay <= 0.0001f)
+            {
+                bloodFx.Spawn(pos, fwd, dir);
+                return;
+            }
+
+            pendingBlood.Add(new PendingBlood
+            {
+                AtUnscaled = Time.unscaledTime + delay,
+                Pos = pos,
+                Forward = fwd,
+                Dir = dir,
+            });
+        }
+
+        void TickPendingBlood()
+        {
+            if (pendingBlood.Count == 0) return;
+
+            float now = Time.unscaledTime;
+            for (int i = pendingBlood.Count - 1; i >= 0; i--)
+            {
+                var b = pendingBlood[i];
+                if (now < b.AtUnscaled) continue;
+                pendingBlood.RemoveAt(i);
+                if (bloodFx != null) bloodFx.Spawn(b.Pos, b.Forward, b.Dir);
+            }
+        }
+
         // ── 血液：主角模型离敌人最近点 ────────────────────────────────
         Renderer[] playerRenderersCache;
         Vector3 lastBloodPoint;
@@ -1394,14 +1449,15 @@ namespace Duel
             }
 
             // ★ 2026-12-09 血液特效：判定帧 + 敌人真扣血 → 在「主角模型离敌人最近的那一点」喷血
-            //   喷洒方向 = 敌人的左右轴：左攻击喷向敌人左侧，右攻击喷向敌人右侧
+            //   ★ 制作人要求：不要在判定帧立刻播，等顿帧结束后再延迟一点播。
+            //     推迟量 = bloodSpawnDelay（默认 0.15s，正好是顿帧时长）
             if (dmg > 0 && bloodFx != null)
             {
                 Vector3 hitPoint = GetPlayerClosestPointToEnemy();
                 Vector3 spray = enemyRig != null
                     ? enemyRig.transform.right * (dir == 'L' ? -1f : 1f)
                     : Vector3.right;
-                bloodFx.Spawn(hitPoint, spray, dir);
+                ScheduleBlood(hitPoint, spray, dir, bloodSpawnDelay);
             }
 
             // 受击动画可以延后播（延迟敌人反应时，等冻帧结束再播）

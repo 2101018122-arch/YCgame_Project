@@ -99,6 +99,8 @@ namespace Duel.EditorTools
             DuelGame game = BuildGameSystem(enemyRig, armsRig, hud, cards, fx, camera.transform);
             game.damageNumbers = damageNumbers;
             game.bloodFx = bloodFx;
+            // ★ 2026-12-09 制作人：血液等顿帧结束再播，延迟 = 顿帧时长 150ms
+            game.bloodSpawnDelay = 0.15f;
 
             enemyRig.game = game;
             // 敌人一刀的接触时刻（毫秒，从攻击动画开头算）。
