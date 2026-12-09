@@ -25,6 +25,13 @@ namespace Duel
         [Tooltip("横向拉伸倍数（局部 X）。>1 = 横向喷射的形状")]
         [Range(0.1f, 6f)] public float horizontalStretch = 1.5f;
 
+        [Header("生成位置")]
+        [Tooltip("true = 用下面写死的世界坐标生成；false = 用 DuelGame 实时算的「主角离敌人最近点」")]
+        public bool useFixedPosition = true;
+
+        [Tooltip("固定生成位置（世界坐标）。制作人按调好的那一次记录下来的值")]
+        public Vector3 fixedPosition = Vector3.zero;
+
         [Header("Decal 子物体（局部）")]
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
@@ -95,6 +102,9 @@ namespace Duel
         {
             BloodSet set = dir == 'L' ? leftSet : rightSet;
             if (set == null || set.prefab == null) return;
+
+            // ★ 2026-12-09 制作人："现在不靠检测生成" —— 用写死的世界坐标，不用实时最近点
+            if (set.useFixedPosition) worldPos = set.fixedPosition;
 
             PruneExpired();
             while (active.Count >= Mathf.Max(1, maxActive))

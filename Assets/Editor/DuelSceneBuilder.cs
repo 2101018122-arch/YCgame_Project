@@ -2974,6 +2974,9 @@ namespace Duel.EditorTools
                 prefab = blood3,
                 scale = 1f,
                 horizontalStretch = 1.5f,
+                // 固定生成位置（制作人调好那一刻的根位置，不再靠实时检测）
+                useFixedPosition = true,
+                fixedPosition = new Vector3(0.05653f, 1.10199f, 1.07968f),
                 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f),
                 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f),
                 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),
@@ -2987,6 +2990,8 @@ namespace Duel.EditorTools
                 prefab = blood3,
                 scale = 1f,
                 horizontalStretch = 1.5f,
+                useFixedPosition = true,
+                fixedPosition = new Vector3(0.04760f, 1.10596f, 1.07784f),
                 decalLocalPos = new Vector3(-2.715f, -0.400f, 1.250f),
                 decalLocalEuler = new Vector3(0.0924f, 8.2183f, 355.5352f),
                 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),
