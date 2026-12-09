@@ -37,6 +37,13 @@ namespace Duel
         public Vector3 fixedPosition = Vector3.zero;
 
         [Header("Decal 子物体（局部）")]
+        [Header("根节点朝向")]
+        [Tooltip("true = 用下面写死的固定朝向（结果稳定、不随相机变）；false = 面朝相机 / 沿喷洒方向")]
+        public bool useFixedRootRotation = true;
+
+        [Tooltip("固定根朝向（世界欧拉角）")]
+        public Vector3 fixedRootEuler = Vector3.zero;
+
         [Header("Decal 子物体")]
         [Tooltip("true = Decal 恢复自动贴地（保留 BFX_DecalSettings，让它自己找地面）；false = 用下面的写死值")]
         public bool decalAutoGround = true;
@@ -125,7 +132,14 @@ namespace Duel
 
             Quaternion rot;
             Camera cam = Camera.main;
-            if (useSprayDirection)
+            if (set.useFixedRootRotation)
+            {
+                // ★ 2026-12-09 固定根朝向：原来根节点"面朝相机"，相机的俯仰/位置稍有变化，
+                //   血雾的世界朝向就跟着变，decal 的自动落点也跟着漂。
+                //   改成写死朝向之后，每次生成的世界姿态完全一致。
+                rot = Quaternion.Euler(set.fixedRootEuler);
+            }
+            else if (useSprayDirection)
             {
                 Vector3 d = fallbackForward.sqrMagnitude > 0.0001f ? fallbackForward.normalized : Vector3.forward;
                 rot = Quaternion.LookRotation(d, Vector3.up);

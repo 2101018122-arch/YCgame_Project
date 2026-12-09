@@ -2980,6 +2980,7 @@ namespace Duel.EditorTools
                 // 固定生成位置（制作人调好那一刻的根位置，不再靠实时检测）
                 useFixedPosition = true,
                 fixedPosition = new Vector3(0.05653f, 1.10199f, 1.07968f),
+                useFixedRootRotation = false,   // 左攻击暂时仍面朝相机，等微调后再一起写死
                 // Decal 交回 BFX_DecalSettings 自动贴地（不写死 transform）
                 decalAutoGround = true,
                 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f),
@@ -2998,6 +2999,8 @@ namespace Duel.EditorTools
                 animationSpeed = 2.5f,
                 useFixedPosition = true,
                 fixedPosition = new Vector3(0.04760f, 1.10596f, 1.07784f),
+                useFixedRootRotation = true,
+                fixedRootEuler = new Vector3(29.1419f, 351.3693f, 0f),
                 // 右攻击的 Decal 改回写死（制作人手调，自动落点不理想）
                 decalAutoGround = false,
                 decalLocalPos = new Vector3(-1.836f, 0.577f, 1.949f),
