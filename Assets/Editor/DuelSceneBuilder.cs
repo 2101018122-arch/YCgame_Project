@@ -2978,6 +2978,8 @@ namespace Duel.EditorTools
                 // 固定生成位置（制作人调好那一刻的根位置，不再靠实时检测）
                 useFixedPosition = true,
                 fixedPosition = new Vector3(0.05653f, 1.10199f, 1.07968f),
+                // Decal 交回 BFX_DecalSettings 自动贴地（不写死 transform）
+                decalAutoGround = true,
                 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f),
                 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f),
                 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),
@@ -2994,10 +2996,11 @@ namespace Duel.EditorTools
                 animationSpeed = 2.5f,
                 useFixedPosition = true,
                 fixedPosition = new Vector3(0.04760f, 1.10596f, 1.07784f),
+                decalAutoGround = true,
                 decalLocalPos = new Vector3(-2.715f, -0.400f, 1.250f),
                 decalLocalEuler = new Vector3(0.0924f, 8.2183f, 355.5352f),
                 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),
-                bloodLocalPos = new Vector3(0.560f, -0.207f, 0.071f),
+                bloodLocalPos = new Vector3(0.144f, 0.084f, 0.424f),
                 bloodLocalEuler = new Vector3(294.3524f, 92.9312f, 189.1381f),
             };
 

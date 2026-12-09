@@ -37,6 +37,10 @@ namespace Duel
         public Vector3 fixedPosition = Vector3.zero;
 
         [Header("Decal 子物体（局部）")]
+        [Header("Decal 子物体")]
+        [Tooltip("true = Decal 恢复自动贴地（保留 BFX_DecalSettings，让它自己找地面）；false = 用下面的写死值")]
+        public bool decalAutoGround = true;
+
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
         public Vector3 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f);
@@ -176,6 +180,10 @@ namespace Duel
 
                 if (lower.Contains("decal"))
                 {
+                    // ★ 2026-12-09 制作人要求「Decal 恢复自动贴地」：
+                    //   保留 BFX_DecalSettings，让它自己把血迹贴到地面，不写死 transform。
+                    if (set.decalAutoGround) continue;
+
                     foreach (var mb in child.GetComponents<MonoBehaviour>())
                         if (mb != null) mb.enabled = false;
 
