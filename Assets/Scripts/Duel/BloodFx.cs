@@ -186,8 +186,13 @@ namespace Duel
 
             float s = set.scale * (1f + Random.Range(-scaleJitter, scaleJitter));
             float m = Mathf.Max(0.01f, set.horizontalStretch);
+
+            // ★ 2026-12-09 根节点必须保持【均匀缩放】。
+            //   父物体非均匀缩放 + 子物体带旋转 = 剪切（shear），
+            //   decal 的立方体网格会被拉成扭曲的盒子。
+            //   横向拉伸改由 Blood 子物体承担（世界缩放完全等价）。
             Vector3 scaleVec = new Vector3(
-                Mathf.Max(0.01f, s * m), Mathf.Max(0.01f, s), Mathf.Max(0.01f, s));
+                Mathf.Max(0.01f, s), Mathf.Max(0.01f, s), Mathf.Max(0.01f, s));
 
             // ★ 2026-12-09 制作人："可以把根节点向 blood 匹配起来吗？"
             //   把 Blood 的局部偏移（含缩放/旋转）折算成世界偏移，加到生成点上；
@@ -373,6 +378,13 @@ namespace Duel
                     child.localRotation = set.rebaseRootRotationToBlood
                         ? Quaternion.identity
                         : Quaternion.Euler(set.bloodLocalEuler);
+
+                    // ★ 横向拉伸落在 Blood 自己身上（根保持均匀缩放 → decal 不被剪切变形）
+                    if (!Mathf.Approximately(set.horizontalStretch, 1f))
+                    {
+                        Vector3 ls = child.localScale;
+                        child.localScale = new Vector3(ls.x * set.horizontalStretch, ls.y, ls.z);
+                    }
                 }
             }
         }
