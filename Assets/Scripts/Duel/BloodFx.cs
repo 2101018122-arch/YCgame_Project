@@ -63,6 +63,12 @@ namespace Duel
         [Tooltip("decal 的【世界坐标】额外偏移。相机朝 +Z 看时：左 = -X，上 = +Y，远 = +Z")]
         public Vector3 decalWorldOffset = Vector3.zero;
 
+        [Tooltip("覆盖 decal 的【局部】旋转（相对根节点）。预制体原始为 (0,180,0)")]
+        public bool overrideDecalLocalRotation = true;
+
+        [Tooltip("decal 的局部欧拉角 (X, Y, Z)")]
+        public Vector3 decalLocalRotationEuler = new Vector3(0f, -180f, -90f);
+
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
         public Vector3 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f);
@@ -336,6 +342,11 @@ namespace Duel
                             if (fMin != null) fMin.SetValue(mb, delta + localDelta);
                         }
                     }
+
+                    // ★ 2026-12-09 制作人指定：decal 的局部旋转 = (0, -180, -90)
+                    //   注意用【局部】旋转，不是世界朝向 —— 包的投影/UV 是按局部坐标系做的。
+                    if (set.overrideDecalLocalRotation)
+                        child.localRotation = Quaternion.Euler(set.decalLocalRotationEuler);
 
                     if (set.decalAutoGround) continue;
 
