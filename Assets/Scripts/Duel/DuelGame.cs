@@ -1394,11 +1394,14 @@ namespace Duel
             }
 
             // ★ 2026-12-09 血液特效：判定帧 + 敌人真扣血 → 在「主角模型离敌人最近的那一点」喷血
+            //   喷洒方向 = 敌人的左右轴：左攻击喷向敌人左侧，右攻击喷向敌人右侧
             if (dmg > 0 && bloodFx != null)
             {
                 Vector3 hitPoint = GetPlayerClosestPointToEnemy();
-                Vector3 fwd = enemyRig != null ? (enemyRig.transform.position - hitPoint) : transform.forward;
-                bloodFx.Spawn(hitPoint, fwd);
+                Vector3 spray = enemyRig != null
+                    ? enemyRig.transform.right * (dir == 'L' ? -1f : 1f)
+                    : Vector3.right;
+                bloodFx.Spawn(hitPoint, spray, dir);
             }
 
             // 受击动画可以延后播（延迟敌人反应时，等冻帧结束再播）

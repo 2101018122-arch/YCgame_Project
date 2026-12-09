@@ -38,8 +38,19 @@ namespace Duel
         [Tooltip("实例存活多久后销毁（秒）")]
         public float lifeTime = 6f;
 
-        [Tooltip("是否让血雾正面朝向镜头（Blood shader 是 Cull Back，背面看不见）")]
-        public bool faceCamera = true;
+        [Tooltip("是否让血雾正面朝向镜头（仅 useSprayDirection=false 时生效）")]
+        public bool faceCamera = false;
+
+        [Header("喷洒方向")]
+        [Tooltip("true = 沿传入的喷洒方向（敌人左右轴）；false = 面朝相机")]
+        public bool useSprayDirection = true;
+
+        [Header("左右攻击的朝向修正")]
+        [Tooltip("左攻击：在喷洒方向上额外叠加的欧拉角（默认 0）")]
+        public Vector3 leftHitEuler = Vector3.zero;
+
+        [Tooltip("右攻击：在喷洒方向上额外叠加的欧拉角（默认 0 —— 左右差异由敌人左右轴决定）")]
+        public Vector3 rightHitEuler = Vector3.zero;
 
         [Header("限制")]
         [Tooltip("同时存在的实例上限，超出销毁最旧的")]
@@ -54,8 +65,12 @@ namespace Duel
         readonly List<Instance> active = new List<Instance>();
         MaterialPropertyBlock mpb;
 
-        /// <summary>在世界坐标处喷一次血。fallbackForward 用于不朝向相机时定朝向。</summary>
-        public void Spawn(Vector3 worldPos, Vector3 fallbackForward)
+        /// <summary>
+        /// 在世界坐标处喷一次血。
+        /// dir 是攻击方向：'L' 左攻击 / 'R' 右攻击 —— 两者朝向不同。
+        /// 朝向 = 面朝相机的基准 × 该侧的修正角（leftHitEuler / rightHitEuler）。
+        /// </summary>
+        public void Spawn(Vector3 worldPos, Vector3 fallbackForward, char dir)
         {
             // ★ 2026-12-09 制作人要求：由随机播放改为固定播放 Blood3
             GameObject prefab = fixedPrefab;
@@ -76,17 +91,27 @@ namespace Duel
 
             Quaternion rot;
             Camera cam = Camera.main;
-            if (faceCamera && cam != null)
+            if (useSprayDirection)
             {
-                Vector3 dir = worldPos - cam.transform.position;
-                if (dir.sqrMagnitude < 0.0001f) dir = fallbackForward;
-                rot = Quaternion.LookRotation(dir.normalized, Vector3.up);
+                // ★ 2026-12-09 制作人："血雾不该往相机方向喷，而是往敌人的左和右喷。"
+                //   所以直接用调用方给的喷洒方向（敌人左右轴），不再朝相机。
+                Vector3 d = fallbackForward.sqrMagnitude > 0.0001f ? fallbackForward.normalized : Vector3.forward;
+                rot = Quaternion.LookRotation(d, Vector3.up);
+            }
+            else if (faceCamera && cam != null)
+            {
+                Vector3 d = worldPos - cam.transform.position;
+                if (d.sqrMagnitude < 0.0001f) d = fallbackForward;
+                rot = Quaternion.LookRotation(d.normalized, Vector3.up);
             }
             else
             {
                 rot = Quaternion.LookRotation(
                     fallbackForward.sqrMagnitude > 0.0001f ? fallbackForward : Vector3.forward, Vector3.up);
             }
+
+            // 左右两侧的额外修正（默认 0，留作微调）
+            rot = rot * Quaternion.Euler(dir == 'L' ? leftHitEuler : rightHitEuler);
 
             GameObject go = Instantiate(prefab, worldPos, rot, transform);
             go.name = "Blood_" + prefab.name;
