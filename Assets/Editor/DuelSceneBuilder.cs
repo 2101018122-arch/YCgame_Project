@@ -3019,6 +3019,8 @@ namespace Duel.EditorTools
             fx.faceCamera = true;
             fx.useSprayDirection = false;
             fx.maxActive = 16;
+            // ★ 2026-12-09 调试：打印 decal 落点 + 留青色标记球
+            fx.debugDecalMarker = true;
 
             Debug.Log("[DuelSceneBuilder] 血液系统已配置：左/右两套参数，预制体 = "
                 + (blood3 != null ? blood3.name : "✗ 未找到 Blood3"));

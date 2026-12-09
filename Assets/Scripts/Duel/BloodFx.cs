@@ -111,6 +111,10 @@ namespace Duel
         [Tooltip("同时存在的实例上限，超出销毁最旧的")]
         public int maxActive = 16;
 
+        [Header("调试")]
+        [Tooltip("开启后：每次生成都会在 Console 打印 Decal 落点，并在该位置留一个青色标记球（便于在 Scene 视图里定位）")]
+        public bool debugDecalMarker = false;
+
         [Tooltip("true = 沿传入的喷洒方向；false = 面朝相机")]
         public bool useSprayDirection = false;
 
@@ -212,6 +216,63 @@ namespace Duel
             }
 
             active.Add(new Instance { go = go, bornAt = Time.unscaledTime });
+
+            if (debugDecalMarker) StartCoroutine(DebugDecalAfterInit(go, set));
+        }
+
+        /// <summary>
+        /// 调试：等 BFX_DecalSettings 把 decal 摆好（它是在 Update 里初始化的），
+        /// 再把落点打进 Console 并在该世界位置留一个青色小球。
+        /// </summary>
+        System.Collections.IEnumerator DebugDecalAfterInit(GameObject go, BloodSet set)
+        {
+            // 等两帧，确保 InitializePosition 已经跑过
+            yield return null;
+            yield return null;
+
+            if (go == null) yield break;
+
+            Transform decal = null;
+            foreach (Transform c in go.transform)
+                if (c.name.ToLowerInvariant().Contains("decal")) { decal = c; break; }
+
+            if (decal == null)
+            {
+                Debug.LogWarning("[BloodFx] 没找到 Decal 子物体");
+                yield break;
+            }
+
+            Vector3 dp = decal.position;
+            Vector3 bp = go.transform.position;
+            Debug.Log("[BloodFx] Decal 落点 = " + V(dp)
+                + "   根/Blood = " + V(bp)
+                + "   水平偏移 = (" + (dp.x - bp.x).ToString("F2") + ", " + (dp.z - bp.z).ToString("F2") + ")"
+                + "   根朝向 = " + V(go.transform.eulerAngles));
+
+            var marker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            marker.name = "DecalMarker";
+            var col = marker.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            marker.transform.position = dp;
+            marker.transform.localScale = Vector3.one * 0.12f;
+            var r = marker.GetComponent<Renderer>();
+            if (r != null) r.sharedMaterial = DebugMarkerMaterial();
+            Destroy(marker, 20f);
+        }
+
+        Material debugMat;
+
+        Material DebugMarkerMaterial()
+        {
+            if (debugMat != null) return debugMat;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit");
+            if (sh == null) sh = Shader.Find("Unlit/Color");
+            debugMat = new Material(sh);
+            debugMat.name = "DecalDebugMarker";
+            Color c = new Color(0.1f, 0.9f, 1f);
+            if (debugMat.HasProperty("_BaseColor")) debugMat.SetColor("_BaseColor", c);
+            if (debugMat.HasProperty("_Color")) debugMat.SetColor("_Color", c);
+            return debugMat;
         }
 
         /// <summary>
