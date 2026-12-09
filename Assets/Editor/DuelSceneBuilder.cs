@@ -90,12 +90,15 @@ namespace Duel.EditorTools
             DuelHud hud = BuildHud();
             // ★ 2026-12-09 伤害飘字：独立系统 + 独立 Canvas（制作人要求单独一个系统）
             DamageNumbers damageNumbers = BuildDamageNumbers();
+            // ★ 2026-12-09 血液特效系统（KriptoFX 预制体池）
+            BloodFx bloodFx = BuildBloodFx();
             CardHandView cards = BuildCardHand(camera.transform);
             DuelFx fx = BuildFx(camera.transform);
             DuelAudio audio = BuildAudio();
 
             DuelGame game = BuildGameSystem(enemyRig, armsRig, hud, cards, fx, camera.transform);
             game.damageNumbers = damageNumbers;
+            game.bloodFx = bloodFx;
 
             enemyRig.game = game;
             // 敌人一刀的接触时刻（毫秒，从攻击动画开头算）。
@@ -2950,6 +2953,38 @@ namespace Duel.EditorTools
             dn.spawnJitterY = 0.18f;
             dn.maxLabels = 12;     // 同时存在上限（制作人定）
             return dn;
+        }
+
+        /// <summary>
+        /// 血液特效系统：独立物体，挂 BloodFx，自动收集 KriptoFX 包里的血溅预制体。
+        /// ★ 2026-12-09 新建（判定帧 + 敌人扣血时，在主角模型离敌人最近点喷血）。
+        /// </summary>
+        static BloodFx BuildBloodFx()
+        {
+            var go = new GameObject("BloodFx");
+            var fx = go.AddComponent<BloodFx>();
+
+            var list = new System.Collections.Generic.List<GameObject>();
+            foreach (var guid in AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/KriptoFX/VolumetricBloodFX/Prefabs" }))
+            {
+                string p = AssetDatabase.GUIDToAssetPath(guid);
+                string fileName = System.IO.Path.GetFileNameWithoutExtension(p);
+                // 跳过：Attached* 是附着式贴花；VR_Limited 是 VR 精简版（同名重复）
+                if (fileName.StartsWith("Attached")) continue;
+                if (p.Contains("/VR_Limited/")) continue;
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(p);
+                if (prefab != null) list.Add(prefab);
+            }
+
+            fx.prefabs = list.ToArray();
+            fx.scale = 1f;
+            fx.scaleJitter = 0.12f;
+            fx.lifeTime = 6f;
+            fx.faceCamera = true;
+            fx.maxActive = 16;
+
+            Debug.Log("[DuelSceneBuilder] 血液系统已配置：" + list.Count + " 个预制体");
+            return fx;
         }
 
         static DuelAudio BuildAudio()

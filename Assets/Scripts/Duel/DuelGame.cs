@@ -262,6 +262,10 @@ namespace Duel
         [Tooltip("伤害飘字系统（独立系统，自己的 Canvas）")]
         public DamageNumbers damageNumbers;
 
+        [Header("血液特效（命中敌人时触发）")]
+        [Tooltip("血液系统（独立物体，挂在场景里）")]
+        public BloodFx bloodFx;
+
         // 冻帧结束后才播的受击动画
         bool pendingEnemyHitAnim;
         float pendingEnemyHitAnimAtUnscaled;
@@ -1300,6 +1304,71 @@ namespace Duel
             }
         }
 
+        // ── 血液：主角模型离敌人最近点 ────────────────────────────────
+        Renderer[] playerRenderersCache;
+        Vector3 lastBloodPoint;
+
+        /// <summary>
+        /// 求「主角模型上离敌人最近的那一点」（世界坐标）。
+        ///
+        /// 做法：拿主角身上所有 Renderer 的世界包围盒，用 Bounds.ClosestPoint(敌人中心)
+        /// 得到各自最近的表面点，取距离最小的那个。
+        ///   · 蒙皮网格的 Bounds 是形变后的世界包围盒，会跟着挥砍动作变化
+        ///   · 剑、手臂、身体都参与比较，谁离敌人最近就用谁
+        /// 这样判定帧那一瞬间，血就喷在剑尖/手臂贴住敌人的位置。
+        /// </summary>
+        Vector3 GetPlayerClosestPointToEnemy()
+        {
+            Vector3 enemyCenter = enemyRig != null
+                ? enemyRig.transform.position + Vector3.up * 1.0f
+                : lastBloodPoint;
+
+            // 优先用敌人身体的包围盒中心，比固定高度准
+            if (enemyRig != null)
+            {
+                var er = enemyRig.GetComponentInChildren<Renderer>();
+                if (er != null) enemyCenter = er.bounds.center;
+            }
+
+            if (playerRenderersCache == null || playerRenderersCache.Length == 0)
+                playerRenderersCache = CollectPlayerRenderers();
+
+            Vector3 best = enemyCenter;
+            float bestSqr = float.MaxValue;
+            bool found = false;
+
+            if (playerRenderersCache != null)
+            {
+                for (int i = 0; i < playerRenderersCache.Length; i++)
+                {
+                    var r = playerRenderersCache[i];
+                    if (r == null || !r.enabled) continue;
+
+                    Vector3 cp = r.bounds.ClosestPoint(enemyCenter);
+                    float d = (cp - enemyCenter).sqrMagnitude;
+                    if (d < bestSqr) { bestSqr = d; best = cp; found = true; }
+                }
+            }
+
+            lastBloodPoint = found ? best : enemyCenter;
+            return lastBloodPoint;
+        }
+
+        Renderer[] CollectPlayerRenderers()
+        {
+            var list = new List<Renderer>();
+            var player = GameObject.Find("Player");
+            if (player != null)
+            {
+                foreach (var r in player.GetComponentsInChildren<Renderer>(true))
+                {
+                    // 排除纯特效类（刀光/残影等），只要模型本体和武器
+                    if (r is MeshRenderer || r is SkinnedMeshRenderer) list.Add(r);
+                }
+            }
+            return list.ToArray();
+        }
+
         void DamageEnemy(int dmg, bool crit, char dir, bool playHitAnim = true,
             DamageKind kind = DamageKind.Normal)
         {
@@ -1322,6 +1391,14 @@ namespace Duel
                     + Vector3.up * damageNumberHeight
                     + Vector3.right * (dir == 'L' ? -0.12f : 0.12f);
                 damageNumbers.Spawn(numberPos, dmg, kind);
+            }
+
+            // ★ 2026-12-09 血液特效：判定帧 + 敌人真扣血 → 在「主角模型离敌人最近的那一点」喷血
+            if (dmg > 0 && bloodFx != null)
+            {
+                Vector3 hitPoint = GetPlayerClosestPointToEnemy();
+                Vector3 fwd = enemyRig != null ? (enemyRig.transform.position - hitPoint) : transform.forward;
+                bloodFx.Spawn(hitPoint, fwd);
             }
 
             // 受击动画可以延后播（延迟敌人反应时，等冻帧结束再播）
