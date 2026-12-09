@@ -67,7 +67,7 @@ namespace Duel
         public bool overrideDecalLocalRotation = true;
 
         [Tooltip("decal 的局部欧拉角 (X, Y, Z)")]
-        public Vector3 decalLocalRotationEuler = new Vector3(0f, -180f, -70f);
+        public Vector3 decalLocalRotationEuler = new Vector3(0f, -180f, -90f);
 
         [Tooltip("在最终世界朝向上再绕【世界竖直轴】旋转的角度。地面血迹想转方向就调这个")]
         public float decalWorldYaw = 0f;
