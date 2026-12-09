@@ -29,6 +29,13 @@ namespace Duel
         [Tooltip("动画播放速度倍率（写入 BFX_BloodSettings.AnimationSpeed）。1 = 原速 2.3 秒，2.5 ≈ 0.9 秒")]
         [Range(0.2f, 8f)] public float animationSpeed = 1f;
 
+        [Header("分层时长（秒，除以 animationSpeed 得到实际时长）")]
+        [Tooltip("血雾时长（写入 BFX_ManualAnimationUpdate.TimeLimit）。调小 = 血雾消失更快")]
+        public float bloodTimeLimit = 2.3f;
+
+        [Tooltip("地面痕迹时长（写入 BFX_ShaderProperies.GraphTimeMultiplier）。调大 = 痕迹留更久")]
+        public float decalGraphTime = 15f;
+
         [Header("生成位置")]
         [Tooltip("true = 用下面写死的世界坐标生成；false = 用 DuelGame 实时算的「主角离敌人最近点」")]
         public bool useFixedPosition = true;
@@ -226,10 +233,26 @@ namespace Duel
             //   直接写类型会让没有该包的环境编译失败。
             foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
             {
-                if (mb == null || mb.GetType().Name != "BFX_BloodSettings") continue;
-                var field = mb.GetType().GetField("AnimationSpeed");
-                if (field != null)
-                    field.SetValue(mb, Mathf.Max(0.05f, set.animationSpeed));
+                if (mb == null) continue;
+                var ty = mb.GetType();
+
+                if (ty.Name == "BFX_BloodSettings")
+                {
+                    var field = ty.GetField("AnimationSpeed");
+                    if (field != null) field.SetValue(mb, Mathf.Max(0.05f, set.animationSpeed));
+                }
+                // ★ 2026-12-09 分层时长：血雾和地面痕迹各有自己的时长参数，
+                //   可以做到"血雾更快消失、痕迹留更久"。
+                else if (ty.Name == "BFX_ManualAnimationUpdate")
+                {
+                    var f = ty.GetField("TimeLimit");
+                    if (f != null) f.SetValue(mb, Mathf.Max(0.1f, set.bloodTimeLimit));
+                }
+                else if (ty.Name == "BFX_ShaderProperies")
+                {
+                    var f = ty.GetField("GraphTimeMultiplier");
+                    if (f != null) f.SetValue(mb, Mathf.Max(0.5f, set.decalGraphTime));
+                }
             }
 
             active.Add(new Instance { go = go, bornAt = Time.unscaledTime });

@@ -2977,6 +2977,8 @@ namespace Duel.EditorTools
                 scale = 1f,
                 horizontalStretch = 1.5f,
                 animationSpeed = 1.5f,
+                bloodTimeLimit = 1.35f,   // 1.35/1.5 = 0.90s（血雾更快消失）
+                decalGraphTime = 27f,     // 27/1.5 = 18s（地面痕迹留更久）
                 // 固定生成位置（制作人调好那一刻的根位置，不再靠实时检测）
                 useFixedPosition = true,
                 fixedPosition = new Vector3(0.05653f, 1.10199f, 1.07968f),
@@ -3001,6 +3003,8 @@ namespace Duel.EditorTools
                 scale = 1f,
                 horizontalStretch = 1.5f,
                 animationSpeed = 1.5f,
+                bloodTimeLimit = 1.35f,   // 1.35/1.5 = 0.90s（血雾更快消失）
+                decalGraphTime = 27f,     // 27/1.5 = 18s（地面痕迹留更久）
                 useFixedPosition = true,
                 fixedPosition = new Vector3(0.04760f, 1.10596f, 1.07784f),
                 useFixedRootRotation = true,
@@ -3018,7 +3022,7 @@ namespace Duel.EditorTools
             };
 
             fx.scaleJitter = 0.12f;
-            fx.lifeTime = 6f;
+            fx.lifeTime = 20f;   // 必须大于 decal 的有效时长，否则痕迹会被提前销毁
             fx.faceCamera = true;
             fx.useSprayDirection = false;
             fx.maxActive = 16;
