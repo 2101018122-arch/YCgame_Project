@@ -2956,40 +2956,43 @@ namespace Duel.EditorTools
         }
 
         /// <summary>
-        /// 血液特效系统：独立物体，挂 BloodFx，自动收集 KriptoFX 包里的血溅预制体。
-        /// ★ 2026-12-09 新建（判定帧 + 敌人扣血时，在主角模型离敌人最近点喷血）。
+        /// 血液特效系统：独立物体，挂 BloodFx。
+        /// ★ 2026-12-09：第一层（命中主特效）分左右两套参数，都用 Blood3。
         /// </summary>
         static BloodFx BuildBloodFx()
         {
             var go = new GameObject("BloodFx");
             var fx = go.AddComponent<BloodFx>();
 
-            var list = new System.Collections.Generic.List<GameObject>();
-            foreach (var guid in AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/KriptoFX/VolumetricBloodFX/Prefabs" }))
-            {
-                string p = AssetDatabase.GUIDToAssetPath(guid);
-                string fileName = System.IO.Path.GetFileNameWithoutExtension(p);
-                // 跳过：Attached* 是附着式贴花；VR_Limited 是 VR 精简版（同名重复）
-                if (fileName.StartsWith("Attached")) continue;
-                if (p.Contains("/VR_Limited/")) continue;
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(p);
-                if (prefab != null) list.Add(prefab);
-            }
-
-            fx.prefabs = list.ToArray();
-            // ★ 2026-12-09 制作人：由随机播放改为固定播放 Blood3
-            fx.fixedPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+            var blood3 = AssetDatabase.LoadAssetAtPath<GameObject>(
                 "Assets/KriptoFX/VolumetricBloodFX/Prefabs/Blood3.prefab");
-            fx.scale = 1f;
+
+            // ── 第一层：命中主特效 ──
+            // 1) 左攻击（制作人已在 Play 里调好并写死）
+            fx.leftSet = new BloodSet
+            {
+                prefab = blood3,
+                scale = 1f,
+                horizontalStretch = 1.5f,
+                decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f),
+                decalLocalEuler = new Vector3(0f, 185.28f, 1.63f),
+                decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),
+                bloodLocalPos = new Vector3(-0.012f, 0f, 0.281f),
+                bloodLocalEuler = new Vector3(0f, 156.513f, 335.2426f),
+            };
+
+            // 2) 右攻击（先与左攻击完全一致，等制作人在 Play 里单独调）
+            fx.rightSet = new BloodSet();
+            fx.rightSet.CopyFrom(fx.leftSet);
+
             fx.scaleJitter = 0.12f;
             fx.lifeTime = 6f;
-            // ★ 2026-12-09 制作人："血液要表现为横向喷出" → 面朝相机 + 局部 X 横向拉伸
             fx.faceCamera = true;
             fx.useSprayDirection = false;
-            fx.horizontalStretch = 1.5f;
             fx.maxActive = 16;
 
-            Debug.Log("[DuelSceneBuilder] 血液系统已配置：" + list.Count + " 个预制体");
+            Debug.Log("[DuelSceneBuilder] 血液系统已配置：左/右两套参数，预制体 = "
+                + (blood3 != null ? blood3.name : "✗ 未找到 Blood3"));
             return fx;
         }
 

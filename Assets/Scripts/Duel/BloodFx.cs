@@ -4,79 +4,83 @@ using UnityEngine;
 namespace Duel
 {
     /// <summary>
-    /// 血液特效系统（独立系统）。
+    /// 血液特效参数集：一套完整的"长什么样"。左右攻击各有一套。
     ///
-    /// ★ 2026-12-09 新建。制作人要求：
-    ///   "主角攻击判定时，且敌人扣血时触发特效。
-    ///    特效位置选判定帧，主角模型离敌人最近那一点。"
-    ///
-    /// 责任划分：
-    ///   · 本类只负责「在某个世界坐标喷一次血」+ 生命周期/上限管理
-    ///   · 「什么时候触发」「喷在哪」由 DuelGame 决定
-    ///     （触发点：DamageEnemy 里敌人真扣血；位置：GetPlayerClosestPointToEnemy）
-    ///
-    /// 预制体来自 KriptoFX Volumetric Blood FX（Assets/KriptoFX，按项目惯例不入库）。
-    /// 每个预制体是「一次性演出」：BFX_ManualAnimationUpdate 播 2.3 秒后自己关 Renderer，
-    /// 不会销毁 GameObject，所以这里到点 Destroy。
+    /// ★ 2026-12-09 新增。制作人定的结构：
+    ///   第一层 = 命中主特效
+    ///     ├─ 1. 左攻击特效
+    ///     └─ 2. 右攻击特效
+    ///   两层共用同一个预制体（Blood3），缩放/拉伸/子物体偏移可以各自不同。
     /// </summary>
-    public sealed class BloodFx : MonoBehaviour
+    [System.Serializable]
+    public sealed class BloodSet
     {
-        [Header("预制体")]
-        [Tooltip("血溅预制体池，每次随机取一个（fixedPrefab 为空时才用）")]
-        public GameObject[] prefabs;
+        [Header("预制体与整体")]
+        [Tooltip("血溅预制体")]
+        public GameObject prefab;
 
-        [Tooltip("固定预制体。填了就只用它，不再随机（当前 = Blood3）")]
-        public GameObject fixedPrefab;
-
-        [Header("表现")]
         [Tooltip("整体缩放")]
         [Range(0.05f, 5f)] public float scale = 1f;
 
-        [Tooltip("横向拉伸倍数（局部 X）。>1 时血雾被拉成横向喷射的形状 —— 制作人要的\"横向喷出\"")]
-        [Range(0.1f, 6f)] public float horizontalStretch = 1f;
+        [Tooltip("横向拉伸倍数（局部 X）。>1 = 横向喷射的形状")]
+        [Range(0.1f, 6f)] public float horizontalStretch = 1.5f;
 
-        [Header("子物体局部位置（制作人在 Play 里手工调好，写死）")]
-        [Tooltip("开启后，生成时把 Decal / Blood 两个子物体的局部 transform 强制成下面这组值")]
-        public bool overrideChildren = true;
-
-        [Tooltip("Decal 局部位置")]
+        [Header("Decal 子物体（局部）")]
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
-
-        [Tooltip("Decal 局部欧拉角")]
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
-
-        [Tooltip("Decal 局部缩放")]
         public Vector3 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f);
 
-        [Tooltip("Blood 局部位置")]
+        [Header("Blood 子物体（局部）")]
         public Vector3 bloodLocalPos = new Vector3(-0.012f, 0f, 0.281f);
-
-        [Tooltip("Blood 局部欧拉角（制作人微调过朝向）")]
         public Vector3 bloodLocalEuler = new Vector3(0f, 156.513f, 335.2426f);
 
+        /// <summary>把另一套的值整体复制过来（用于给右攻击做初值）。</summary>
+        public void CopyFrom(BloodSet src)
+        {
+            if (src == null) return;
+            prefab = src.prefab;
+            scale = src.scale;
+            horizontalStretch = src.horizontalStretch;
+            decalLocalPos = src.decalLocalPos;
+            decalLocalEuler = src.decalLocalEuler;
+            decalLocalScale = src.decalLocalScale;
+            bloodLocalPos = src.bloodLocalPos;
+            bloodLocalEuler = src.bloodLocalEuler;
+        }
+    }
+
+    /// <summary>
+    /// 血液特效系统（独立系统）。
+    ///
+    /// ★ 2026-12-09 新建。触发条件由 DuelGame 决定：
+    ///   主角攻击判定帧 + 敌人真扣血 → 在「主角模型离敌人最近的那一点」喷血。
+    ///
+    /// 左右攻击各用一套 BloodSet 参数（第一层：命中主特效）。
+    /// </summary>
+    public sealed class BloodFx : MonoBehaviour
+    {
+        [Header("第一层：命中主特效")]
+        [Tooltip("左攻击参数集")]
+        public BloodSet leftSet = new BloodSet();
+
+        [Tooltip("右攻击参数集")]
+        public BloodSet rightSet = new BloodSet();
+
+        [Header("公用")]
         [Tooltip("缩放随机浮动（±该比例）")]
         [Range(0f, 0.5f)] public float scaleJitter = 0.12f;
 
         [Tooltip("实例存活多久后销毁（秒）")]
         public float lifeTime = 6f;
 
-        [Tooltip("是否让血雾正面朝向镜头（仅 useSprayDirection=false 时生效）")]
-        public bool faceCamera = false;
-
-        [Header("喷洒方向")]
-        [Tooltip("true = 沿传入的喷洒方向（敌人左右轴）；false = 面朝相机")]
-        public bool useSprayDirection = true;
-
-        [Header("左右攻击的朝向修正")]
-        [Tooltip("左攻击：在喷洒方向上额外叠加的欧拉角（默认 0）")]
-        public Vector3 leftHitEuler = Vector3.zero;
-
-        [Tooltip("右攻击：在喷洒方向上额外叠加的欧拉角（默认 0 —— 左右差异由敌人左右轴决定）")]
-        public Vector3 rightHitEuler = Vector3.zero;
-
-        [Header("限制")]
         [Tooltip("同时存在的实例上限，超出销毁最旧的")]
         public int maxActive = 16;
+
+        [Tooltip("true = 沿传入的喷洒方向；false = 面朝相机")]
+        public bool useSprayDirection = false;
+
+        [Tooltip("useSprayDirection=false 时才生效：让血雾正面朝向镜头")]
+        public bool faceCamera = true;
 
         sealed class Instance
         {
@@ -85,23 +89,12 @@ namespace Duel
         }
 
         readonly List<Instance> active = new List<Instance>();
-        MaterialPropertyBlock mpb;
 
-        /// <summary>
-        /// 在世界坐标处喷一次血。
-        /// dir 是攻击方向：'L' 左攻击 / 'R' 右攻击 —— 两者朝向不同。
-        /// 朝向 = 面朝相机的基准 × 该侧的修正角（leftHitEuler / rightHitEuler）。
-        /// </summary>
+        /// <summary>在世界坐标处喷一次血。dir: 'L' 左攻击 / 'R' 右攻击，决定用哪套参数。</summary>
         public void Spawn(Vector3 worldPos, Vector3 fallbackForward, char dir)
         {
-            // ★ 2026-12-09 制作人要求：由随机播放改为固定播放 Blood3
-            GameObject prefab = fixedPrefab;
-            if (prefab == null)
-            {
-                if (prefabs == null || prefabs.Length == 0) return;
-                prefab = prefabs[Random.Range(0, prefabs.Length)];
-            }
-            if (prefab == null) return;
+            BloodSet set = dir == 'L' ? leftSet : rightSet;
+            if (set == null || set.prefab == null) return;
 
             PruneExpired();
             while (active.Count >= Mathf.Max(1, maxActive))
@@ -115,8 +108,6 @@ namespace Duel
             Camera cam = Camera.main;
             if (useSprayDirection)
             {
-                // ★ 2026-12-09 制作人："血雾不该往相机方向喷，而是往敌人的左和右喷。"
-                //   所以直接用调用方给的喷洒方向（敌人左右轴），不再朝相机。
                 Vector3 d = fallbackForward.sqrMagnitude > 0.0001f ? fallbackForward.normalized : Vector3.forward;
                 rot = Quaternion.LookRotation(d, Vector3.up);
             }
@@ -132,43 +123,45 @@ namespace Duel
                     fallbackForward.sqrMagnitude > 0.0001f ? fallbackForward : Vector3.forward, Vector3.up);
             }
 
-            // 左右两侧的额外修正（默认 0，留作微调）
-            rot = rot * Quaternion.Euler(dir == 'L' ? leftHitEuler : rightHitEuler);
+            GameObject go = Instantiate(set.prefab, worldPos, rot, transform);
+            go.name = "Blood_" + (dir == 'L' ? "L_" : "R_") + set.prefab.name;
 
-            GameObject go = Instantiate(prefab, worldPos, rot, transform);
-            go.name = "Blood_" + prefab.name;
-            float s = scale * (1f + Random.Range(-scaleJitter, scaleJitter));
-            float m = Mathf.Max(0.01f, horizontalStretch);
-            // 局部 X 拉长 → 面向相机时就表现为横向喷射的血带
-            go.transform.localScale = new Vector3(Mathf.Max(0.01f, s * m), Mathf.Max(0.01f, s), Mathf.Max(0.01f, s));
+            float s = set.scale * (1f + Random.Range(-scaleJitter, scaleJitter));
+            float m = Mathf.Max(0.01f, set.horizontalStretch);
+            go.transform.localScale = new Vector3(
+                Mathf.Max(0.01f, s * m), Mathf.Max(0.01f, s), Mathf.Max(0.01f, s));
 
-            // ★ 2026-12-09 制作人在 Play 里把 Decal / Blood 子物体挪到了合适位置，
-            //   要求以后生成都在这里 —— 这里把它们的局部 transform 强制成那组值。
-            //   Decal 身上的 BFX_DecalSettings 每帧会把 decal 拽回自己算的位置，
-            //   所以先停掉该子物体上的脚本，再写 transform。
-            if (overrideChildren)
-            {
-                foreach (Transform child in go.transform)
-                {
-                    string lower = child.name.ToLowerInvariant();
-                    if (lower.Contains("decal"))
-                    {
-                        foreach (var mb in child.GetComponents<MonoBehaviour>())
-                            if (mb != null) mb.enabled = false;
-
-                        child.localPosition = decalLocalPos;
-                        child.localRotation = Quaternion.Euler(decalLocalEuler);
-                        child.localScale = decalLocalScale;
-                    }
-                    else if (lower.Contains("blood"))
-                    {
-                        child.localPosition = bloodLocalPos;
-                        child.localRotation = Quaternion.Euler(bloodLocalEuler);
-                    }
-                }
-            }
+            ApplyChildren(go.transform, set);
 
             active.Add(new Instance { go = go, bornAt = Time.unscaledTime });
+        }
+
+        /// <summary>
+        /// 写死 Decal / Blood 两个子物体的局部 transform。
+        /// Decal 身上的 BFX_DecalSettings 每帧会把 decal 拽回自己算的位置，
+        /// 所以必须先停掉该子物体上的脚本，再写 transform。
+        /// </summary>
+        void ApplyChildren(Transform root, BloodSet set)
+        {
+            foreach (Transform child in root)
+            {
+                string lower = child.name.ToLowerInvariant();
+
+                if (lower.Contains("decal"))
+                {
+                    foreach (var mb in child.GetComponents<MonoBehaviour>())
+                        if (mb != null) mb.enabled = false;
+
+                    child.localPosition = set.decalLocalPos;
+                    child.localRotation = Quaternion.Euler(set.decalLocalEuler);
+                    child.localScale = set.decalLocalScale;
+                }
+                else if (lower.Contains("blood"))
+                {
+                    child.localPosition = set.bloodLocalPos;
+                    child.localRotation = Quaternion.Euler(set.bloodLocalEuler);
+                }
+            }
         }
 
         void PruneExpired()
