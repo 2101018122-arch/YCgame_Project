@@ -77,7 +77,17 @@ namespace Duel
         public Vector3 decalLocalRotationEuler = new Vector3(0f, -180f, -90f);
 
         [Tooltip("在最终世界朝向上再绕【世界竖直轴】旋转的角度。地面血迹想转方向就调这个")]
-        public float decalWorldYaw = -30f;
+        public float decalWorldYaw = -25f;
+
+        [Header("每次生成的随机")]
+        [Tooltip("yaw 是否每次在下面的区间内随机")]
+        public bool decalRandomYaw = true;
+
+        [Tooltip("yaw 随机区间（x=最小, y=最大）")]
+        public Vector2 decalYawRange = new Vector2(-35f, -20f);
+
+        [Tooltip("世界偏移的随机幅度（每个轴 ±该值）。z 分量 = 前后随机")]
+        public Vector3 decalWorldOffsetJitter = new Vector3(0f, 0f, 0.35f);
 
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
@@ -225,7 +235,18 @@ namespace Duel
             go.name = "Blood_" + (dir == 'L' ? "L_" : "R_") + set.prefab.name;
             go.transform.localScale = scaleVec;
 
-            ApplyChildren(go.transform, set);
+            // ★ 2026-12-09 每次生成随机：yaw 在区间内取，世界偏移每个轴 ±jitter
+            float yawThis = set.decalRandomYaw
+                ? Random.Range(Mathf.Min(set.decalYawRange.x, set.decalYawRange.y),
+                               Mathf.Max(set.decalYawRange.x, set.decalYawRange.y))
+                : set.decalWorldYaw;
+
+            Vector3 offsetThis = set.decalWorldOffset + new Vector3(
+                Random.Range(-set.decalWorldOffsetJitter.x, set.decalWorldOffsetJitter.x),
+                Random.Range(-set.decalWorldOffsetJitter.y, set.decalWorldOffsetJitter.y),
+                Random.Range(-set.decalWorldOffsetJitter.z, set.decalWorldOffsetJitter.z));
+
+            ApplyChildren(go.transform, set, yawThis, offsetThis);
 
             // ★ 2026-12-09 播放速度：BFX_ManualAnimationUpdate 每帧用
             //   BloodSettings.AnimationSpeed 乘 deltaTime，所以直接改它就能整体加速。
@@ -320,7 +341,7 @@ namespace Duel
         /// Decal 身上的 BFX_DecalSettings 每帧会把 decal 拽回自己算的位置，
         /// 所以必须先停掉该子物体上的脚本，再写 transform。
         /// </summary>
-        void ApplyChildren(Transform root, BloodSet set)
+        void ApplyChildren(Transform root, BloodSet set, float yawThis, Vector3 offsetThis)
         {
             foreach (Transform child in root)
             {
@@ -349,7 +370,7 @@ namespace Duel
                         Vector3 localDelta = Vector3.zero;
                         if (set.decalWorldOffset.sqrMagnitude > 0.000001f)
                         {
-                            Vector3 inRootSpace = Quaternion.Inverse(root.rotation) * set.decalWorldOffset;
+                            Vector3 inRootSpace = Quaternion.Inverse(root.rotation) * offsetThis;
                             Vector3 ls = root.lossyScale;
                             localDelta = new Vector3(
                                 Mathf.Abs(ls.x) < 0.0001f ? inRootSpace.x : inRootSpace.x / ls.x,
@@ -381,8 +402,8 @@ namespace Duel
 
                     // ★ 2026-12-09 世界竖直轴旋转：根朝向带 268° 滚转，改局部 Z 观感反直觉，
                     //   这里给一个"绕世界 Y 轴转 N 度"的直白旋钮（在地面上转血迹方向）。
-                    if (Mathf.Abs(set.decalWorldYaw) > 0.001f)
-                        child.rotation = Quaternion.AngleAxis(set.decalWorldYaw, Vector3.up) * child.rotation;
+                    if (Mathf.Abs(yawThis) > 0.001f)
+                        child.rotation = Quaternion.AngleAxis(yawThis, Vector3.up) * child.rotation;
 
                     if (set.decalAutoGround) continue;
 
