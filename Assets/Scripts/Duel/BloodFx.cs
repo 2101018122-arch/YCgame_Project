@@ -96,6 +96,13 @@ namespace Duel
         [Tooltip("decal 的世界欧拉角（仅 overrideDecalWorldRotation = true 时生效）")]
         public Vector3 decalWorldEulerOverride = Vector3.zero;
 
+        [Header("定死世界姿态（最省事的方式）")]
+        [Tooltip("开启后，decal 的世界位置/朝向每帧被强制写成下面这两个值，不再走任何计算")]
+        public bool pinDecalWorldPose = false;
+
+        public Vector3 decalPinWorldPos = Vector3.zero;
+        public Vector3 decalPinWorldEuler = Vector3.zero;
+
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
         public Vector3 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f);
@@ -356,6 +363,16 @@ namespace Duel
 
                 if (lower.Contains("decal"))
                 {
+                    // ★ 2026-12-10 最省事的方式：制作人转好的世界姿态直接钉死。
+                    //   BFX_DecalSettings 在 Update 里改位置，这里用 LateUpdate 强制覆盖。
+                    if (set.pinDecalWorldPose)
+                    {
+                        var pin = child.GetComponent<Duel.DecalPin>();
+                        if (pin == null) pin = child.gameObject.AddComponent<Duel.DecalPin>();
+                        pin.worldPos = set.decalPinWorldPos;
+                        pin.worldEuler = set.decalPinWorldEuler;
+                        continue;
+                    }
                     // ★ 2026-12-09 制作人要求「Decal 恢复自动贴地」：
                     //   保留 BFX_DecalSettings，让它自己把血迹贴到地面，不写死 transform。
                     // ★ 2026-12-09 让 decal 落在血雾正下方。
@@ -532,6 +549,26 @@ namespace Duel
             for (int i = 0; i < active.Count; i++)
                 if (active[i].go != null) Destroy(active[i].go);
             active.Clear();
+        }
+    }
+}
+
+namespace Duel
+{
+    /// <summary>
+    /// 把 decal 的世界位置/朝向钉死。BFX_DecalSettings 在 Update 里改位置，
+    /// 这里在 LateUpdate 里强制覆盖（LateUpdate 一定在其后执行）。
+    /// </summary>
+    [UnityEngine.DisallowMultipleComponent]
+    public class DecalPin : UnityEngine.MonoBehaviour
+    {
+        public UnityEngine.Vector3 worldPos;
+        public UnityEngine.Vector3 worldEuler;
+
+        void LateUpdate()
+        {
+            transform.position = worldPos;
+            transform.rotation = UnityEngine.Quaternion.Euler(worldEuler);
         }
     }
 }

@@ -2992,9 +2992,13 @@ namespace Duel.EditorTools
                 decalBaseOffset = new Vector3(0.5f, -2f, -0.06f),
                 // ★ 2026-12-09 左攻击：根朝向和右边相反，decal 原本偏左后 2.9m；
                 //   这里往世界 +X（右）推 2.8m 拉回来
-                decalWorldOffset = new Vector3(2.8f, 0f, 0f),
-                // ★ 2026-12-09 和右攻击一样，用 decalWorldYaw 调朝向
-                decalWorldYaw = -20f,
+                decalWorldOffset = new Vector3(2.880f, 0f, -0.170f),
+                // ★ 2026-12-10 制作人："直接将我转的定死就好了"
+                //   → decal 的世界位置/朝向每帧强制写成这组值，不再走任何计算
+                pinDecalWorldPose = true,
+                decalPinWorldPos = new Vector3(1.94259f, 0.05002f, 3.04443f),
+                decalPinWorldEuler = new Vector3(300.0588f, 124.4968f, 358.7074f),
+                decalWorldYaw = 0f,
                 decalRandomYaw = false,
                 decalWorldOffsetJitter = Vector3.zero,
                 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f),
