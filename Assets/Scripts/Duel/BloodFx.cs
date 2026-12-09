@@ -69,6 +69,9 @@ namespace Duel
         [Tooltip("decal 的局部欧拉角 (X, Y, Z)")]
         public Vector3 decalLocalRotationEuler = new Vector3(0f, -180f, -70f);
 
+        [Tooltip("在最终世界朝向上再绕【世界竖直轴】旋转的角度。地面血迹想转方向就调这个")]
+        public float decalWorldYaw = 0f;
+
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
         public Vector3 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f);
@@ -347,6 +350,11 @@ namespace Duel
                     //   注意用【局部】旋转，不是世界朝向 —— 包的投影/UV 是按局部坐标系做的。
                     if (set.overrideDecalLocalRotation)
                         child.localRotation = Quaternion.Euler(set.decalLocalRotationEuler);
+
+                    // ★ 2026-12-09 世界竖直轴旋转：根朝向带 268° 滚转，改局部 Z 观感反直觉，
+                    //   这里给一个"绕世界 Y 轴转 N 度"的直白旋钮（在地面上转血迹方向）。
+                    if (Mathf.Abs(set.decalWorldYaw) > 0.001f)
+                        child.rotation = Quaternion.AngleAxis(set.decalWorldYaw, Vector3.up) * child.rotation;
 
                     if (set.decalAutoGround) continue;
 
