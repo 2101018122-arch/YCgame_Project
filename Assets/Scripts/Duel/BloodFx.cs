@@ -451,9 +451,29 @@ namespace Duel
         {
             PruneExpired();
 
-            // ★ 2026-12-09 应急：Play 里按 F9 把当前血液实例的子物体 transform 写到磁盘，
-            //   防止调好位置后因为关 Play / MCP 掉线而丢失。
+            // ★ 2026-12-09 自动快照：每 2 秒把当前所有实例的 transform 写盘。
+            //   原因：F9 依赖 Game 视图有键盘焦点，焦点不在时收不到按键 → 调好的数据丢失。
+            //   改成自动保存后完全不依赖按键。
+            if (Time.unscaledTime - lastAutoDump > 2f && active.Count > 0)
+            {
+                lastAutoDump = Time.unscaledTime;
+                DumpTunedValues();
+            }
+
             if (Input.GetKeyDown(KeyCode.F9)) DumpTunedValues();
+        }
+
+        float lastAutoDump;
+
+        /// <summary>退出 Play 时再存一次，保住最后一次调整。</summary>
+        void OnApplicationQuit()
+        {
+            if (active.Count > 0) DumpTunedValues();
+        }
+
+        void OnDisable()
+        {
+            if (active.Count > 0) DumpTunedValues();
         }
 
         /// <summary>把当前所有血液实例的 transform 转储到项目根目录的 _blood_tuned.txt。</summary>
