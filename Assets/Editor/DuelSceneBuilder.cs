@@ -2997,8 +2997,8 @@ namespace Duel.EditorTools
                 // ★ 2026-12-09 制作人在 Play 里调好的左攻击血雾世界姿态：
                 //   位置 (-0.13443, 0.73359, 1.42137)  朝向 (76.2692, 46.8593, 226.0304)
                 //   由 rebase 公式反解（误差 0.000000m / 0.0000°）
-                bloodLocalPos = new Vector3(-0.19096f, -0.36840f, 0.34169f),
-                bloodLocalEuler = new Vector3(76.2692f, 46.8593f, 226.0304f),
+                bloodLocalPos = new Vector3(-0.20012f, 0.04084f, 0.31048f),
+                bloodLocalEuler = new Vector3(77.1094f, 132.4079f, 310.0268f),
             };
 
             // 2) 右攻击（制作人单独调好并写死）
