@@ -44,6 +44,9 @@ namespace Duel
         [Tooltip("固定根朝向（世界欧拉角）")]
         public Vector3 fixedRootEuler = Vector3.zero;
 
+        [Tooltip("true = 把根节点搬到 Blood 子物体的位置上（blood 局部偏移折算进根位置，child 归零）。视觉不变，但根 = blood")]
+        public bool rebaseRootToBlood = true;
+
         [Header("Decal 子物体")]
         [Tooltip("true = Decal 恢复自动贴地（保留 BFX_DecalSettings，让它自己找地面）；false = 用下面的写死值")]
         public bool decalAutoGround = true;
@@ -156,13 +159,26 @@ namespace Duel
                     fallbackForward.sqrMagnitude > 0.0001f ? fallbackForward : Vector3.forward, Vector3.up);
             }
 
-            GameObject go = Instantiate(set.prefab, worldPos, rot, transform);
-            go.name = "Blood_" + (dir == 'L' ? "L_" : "R_") + set.prefab.name;
-
             float s = set.scale * (1f + Random.Range(-scaleJitter, scaleJitter));
             float m = Mathf.Max(0.01f, set.horizontalStretch);
-            go.transform.localScale = new Vector3(
+            Vector3 scaleVec = new Vector3(
                 Mathf.Max(0.01f, s * m), Mathf.Max(0.01f, s), Mathf.Max(0.01f, s));
+
+            // ★ 2026-12-09 制作人："可以把根节点向 blood 匹配起来吗？"
+            //   把 Blood 的局部偏移（含缩放/旋转）折算成世界偏移，加到生成点上；
+            //   随后 ApplyChildren 里把 Blood 的局部位置归零 —— 视觉完全不变，但根 = Blood。
+            //   好处：decal 的自动落点是以「父物体位置/高度」算的，根对上 blood 之后
+            //         落点才不会偏。
+            if (set.rebaseRootToBlood)
+            {
+                Vector3 localOff = set.bloodLocalPos;
+                Vector3 worldOff = rot * Vector3.Scale(scaleVec, localOff);
+                worldPos += worldOff;
+            }
+
+            GameObject go = Instantiate(set.prefab, worldPos, rot, transform);
+            go.name = "Blood_" + (dir == 'L' ? "L_" : "R_") + set.prefab.name;
+            go.transform.localScale = scaleVec;
 
             ApplyChildren(go.transform, set);
 
@@ -207,7 +223,8 @@ namespace Duel
                 }
                 else if (lower.Contains("blood"))
                 {
-                    child.localPosition = set.bloodLocalPos;
+                    // rebase 模式下根已经搬到 blood 上，这里必须归零，否则会二次位移
+                    child.localPosition = set.rebaseRootToBlood ? Vector3.zero : set.bloodLocalPos;
                     child.localRotation = Quaternion.Euler(set.bloodLocalEuler);
                 }
             }

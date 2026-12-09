@@ -3001,8 +3001,8 @@ namespace Duel.EditorTools
                 fixedPosition = new Vector3(0.04760f, 1.10596f, 1.07784f),
                 useFixedRootRotation = true,
                 fixedRootEuler = new Vector3(29.1419f, 351.3693f, 0f),
-                // 右攻击的 Decal 改回写死（制作人手调，自动落点不理想）
-                decalAutoGround = false,
+                // ★ 2026-12-09 根节点已 rebase 到 Blood 上，decal 的自动落点现在以 Blood 为基准 → 恢复自动贴地
+                decalAutoGround = true,
                 decalLocalPos = new Vector3(-1.836f, 0.577f, 1.949f),
                 decalLocalEuler = new Vector3(33.9080f, 210.8988f, 21.3837f),
                 decalLocalScale = new Vector3(3.97859f, 1f, 0.68152f),
