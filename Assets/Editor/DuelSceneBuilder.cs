@@ -2986,7 +2986,7 @@ namespace Duel.EditorTools
             // ★ 2026-12-09 制作人："血液要表现为横向喷出" → 面朝相机 + 局部 X 横向拉伸
             fx.faceCamera = true;
             fx.useSprayDirection = false;
-            fx.horizontalStretch = 2.5f;
+            fx.horizontalStretch = 1.5f;
             fx.maxActive = 16;
 
             Debug.Log("[DuelSceneBuilder] 血液系统已配置：" + list.Count + " 个预制体");
