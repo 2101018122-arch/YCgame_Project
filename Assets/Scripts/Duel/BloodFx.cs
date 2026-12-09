@@ -67,7 +67,7 @@ namespace Duel
         public bool overrideDecalLocalRotation = true;
 
         [Tooltip("decal 的局部欧拉角 (X, Y, Z)")]
-        public Vector3 decalLocalRotationEuler = new Vector3(0f, -180f, -90f);
+        public Vector3 decalLocalRotationEuler = new Vector3(0f, -180f, -70f);
 
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
