@@ -40,8 +40,8 @@ namespace Duel
         public float maxEnemyReactionDelayMs = 0f;
 
         [Header("主角攻击判定时机")]
-        [Tooltip("左斩：从出招到剑尖接近敌人（结算伤害）的延迟秒数。制作人 2026-12-06 定为 420ms")]
-        public float playerContactTimeL = 0.425f;
+        [Tooltip("左斩：从出招到剑尖接近敌人（结算伤害）的延迟秒数。2026-12-09 定为 430ms")]
+        public float playerContactTimeL = 0.430f;
         [Tooltip("右斩：从出招到剑尖接近敌人（结算伤害）的延迟秒数。制作人 2026-12-06 定为 470ms")]
         public float playerContactTimeR = 0.465f;
         [Tooltip("主角攻击命中时，主角自己的挥砍动画是否也顿帧（命中瞬间双方一起定住）")]

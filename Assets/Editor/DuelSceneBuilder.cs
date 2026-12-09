@@ -147,8 +147,8 @@ namespace Duel.EditorTools
                 game.lowDamageCap = 8f;
                 game.highDamageMin = 20f;
                 game.maxEnemyReactionDelayMs = 0f;
-                // 主角攻击判定时机（制作人 2026-12-08 更新：左斩 440ms / 右斩 470ms）
-                game.playerContactTimeL = 0.440f;
+                // 主角攻击判定时机（2026-12-09 更新：左斩 430ms / 右斩 470ms）
+                game.playerContactTimeL = 0.430f;
                 game.playerContactTimeR = 0.470f;
                 // 主角攻击命中时，主角自己的挥砍也顿帧（命中瞬间双方一起定住）
                 game.playerAttackFreezesSelf = true;
