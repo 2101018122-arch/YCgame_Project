@@ -2981,9 +2981,18 @@ namespace Duel.EditorTools
                 bloodLocalEuler = new Vector3(0f, 156.513f, 335.2426f),
             };
 
-            // 2) 右攻击（先与左攻击完全一致，等制作人在 Play 里单独调）
-            fx.rightSet = new BloodSet();
-            fx.rightSet.CopyFrom(fx.leftSet);
+            // 2) 右攻击（制作人单独调好并写死）
+            fx.rightSet = new BloodSet
+            {
+                prefab = blood3,
+                scale = 1f,
+                horizontalStretch = 1.5f,
+                decalLocalPos = new Vector3(-2.715f, -0.400f, 1.250f),
+                decalLocalEuler = new Vector3(0.0924f, 8.2183f, 355.5352f),
+                decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),
+                bloodLocalPos = new Vector3(0.212f, 0.402f, 0.313f),
+                bloodLocalEuler = new Vector3(349.6355f, 17.8694f, 351.0025f),
+            };
 
             fx.scaleJitter = 0.12f;
             fx.lifeTime = 6f;
