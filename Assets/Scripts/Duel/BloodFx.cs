@@ -51,6 +51,9 @@ namespace Duel
         [Tooltip("Blood 局部位置")]
         public Vector3 bloodLocalPos = new Vector3(-0.012f, 0f, 0.281f);
 
+        [Tooltip("Blood 局部欧拉角（制作人微调过朝向）")]
+        public Vector3 bloodLocalEuler = new Vector3(0f, 156.513f, 335.2426f);
+
         [Tooltip("缩放随机浮动（±该比例）")]
         [Range(0f, 0.5f)] public float scaleJitter = 0.12f;
 
@@ -160,6 +163,7 @@ namespace Duel
                     else if (lower.Contains("blood"))
                     {
                         child.localPosition = bloodLocalPos;
+                        child.localRotation = Quaternion.Euler(bloodLocalEuler);
                     }
                 }
             }
