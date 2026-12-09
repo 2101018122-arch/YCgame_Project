@@ -2976,7 +2976,7 @@ namespace Duel.EditorTools
                 prefab = blood3,
                 scale = 1f,
                 horizontalStretch = 1.5f,
-                animationSpeed = 2.5f,
+                animationSpeed = 1.5f,
                 // 固定生成位置（制作人调好那一刻的根位置，不再靠实时检测）
                 useFixedPosition = true,
                 fixedPosition = new Vector3(0.05653f, 1.10199f, 1.07968f),
@@ -3000,7 +3000,7 @@ namespace Duel.EditorTools
                 prefab = blood3,
                 scale = 1f,
                 horizontalStretch = 1.5f,
-                animationSpeed = 2.5f,
+                animationSpeed = 1.5f,
                 useFixedPosition = true,
                 fixedPosition = new Vector3(0.04760f, 1.10596f, 1.07784f),
                 useFixedRootRotation = true,
