@@ -51,6 +51,12 @@ namespace Duel
         [Tooltip("true = Decal 恢复自动贴地（保留 BFX_DecalSettings，让它自己找地面）；false = 用下面的写死值")]
         public bool decalAutoGround = true;
 
+        [Tooltip("自动贴地时覆盖 BFX_DecalSettings.TimeOffsetMax。原包默认 (5,0,0) 会把血迹推到侧面很远，清零后落在血雾正下方")]
+        public bool overrideDecalTimeOffset = true;
+
+        [Tooltip("覆盖后的 TimeOffsetMax")]
+        public Vector3 decalTimeOffsetMax = Vector3.zero;
+
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
         public Vector3 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f);
@@ -212,6 +218,28 @@ namespace Duel
                 {
                     // ★ 2026-12-09 制作人要求「Decal 恢复自动贴地」：
                     //   保留 BFX_DecalSettings，让它自己把血迹贴到地面，不写死 transform。
+                    // ★ 2026-12-09 让 decal 落在血雾正下方。
+                    //   包的最终位置 = 预制体初始局部位置(startOffset) + lerp(TimeOffsetMin, TimeOffsetMax, 高度比)
+                    //   所以把 Min/Max 都设成 -startOffset(x,z)，两项正好抵消 → decal 对齐到根节点(=Blood)。
+                    //   按类型名反射，避免硬依赖 KriptoFX 类型。
+                    if (set.overrideDecalTimeOffset)
+                    {
+                        Vector3 start = child.localPosition;
+                        Vector3 cancel = new Vector3(-start.x + set.decalTimeOffsetMax.x, 0f, -start.z + set.decalTimeOffsetMax.z);
+
+                        foreach (var mb in child.GetComponents<MonoBehaviour>())
+                        {
+                            if (mb == null || mb.GetType().Name != "BFX_DecalSettings") continue;
+                            var t = mb.GetType();
+
+                            var fMax = t.GetField("TimeOffsetMax");
+                            if (fMax != null) fMax.SetValue(mb, cancel);
+
+                            var fMin = t.GetField("TimeOffsetMin");
+                            if (fMin != null) fMin.SetValue(mb, cancel);
+                        }
+                    }
+
                     if (set.decalAutoGround) continue;
 
                     foreach (var mb in child.GetComponents<MonoBehaviour>())
