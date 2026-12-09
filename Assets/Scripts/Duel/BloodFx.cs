@@ -70,7 +70,7 @@ namespace Duel
         public Vector3 decalLocalRotationEuler = new Vector3(0f, -180f, -90f);
 
         [Tooltip("在最终世界朝向上再绕【世界竖直轴】旋转的角度。地面血迹想转方向就调这个")]
-        public float decalWorldYaw = -25f;
+        public float decalWorldYaw = -30f;
 
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
