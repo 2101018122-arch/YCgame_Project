@@ -2995,8 +2995,8 @@ namespace Duel.EditorTools
                 decalLocalPos = new Vector3(-2.715f, -0.400f, 1.250f),
                 decalLocalEuler = new Vector3(0.0924f, 8.2183f, 355.5352f),
                 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),
-                bloodLocalPos = new Vector3(0.212f, 0.402f, 0.313f),
-                bloodLocalEuler = new Vector3(349.6355f, 17.8694f, 351.0025f),
+                bloodLocalPos = new Vector3(0.238f, 0.442f, 0.281f),
+                bloodLocalEuler = new Vector3(344.0249f, 352.4134f, 331.2751f),
             };
 
             fx.scaleJitter = 0.12f;
