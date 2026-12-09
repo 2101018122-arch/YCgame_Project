@@ -47,6 +47,9 @@ namespace Duel
         [Tooltip("true = 把根节点搬到 Blood 子物体的位置上（blood 局部偏移折算进根位置，child 归零）。视觉不变，但根 = blood")]
         public bool rebaseRootToBlood = true;
 
+        [Tooltip("true = 根节点的朝向也取 Blood 的世界朝向，Blood 的局部旋转归零。根坐标系 == Blood 坐标系")]
+        public bool rebaseRootRotationToBlood = true;
+
         [Header("Decal 子物体")]
         [Tooltip("true = Decal 恢复自动贴地（保留 BFX_DecalSettings，让它自己找地面）；false = 用下面的写死值")]
         public bool decalAutoGround = true;
@@ -182,6 +185,14 @@ namespace Duel
                 worldPos += worldOff;
             }
 
+            // ★ 2026-12-09 根节点朝向也对齐到 Blood：
+            //   根的世界朝向 = 原朝向 × Blood 的局部旋转；Blood 的局部旋转随后归零。
+            //   这样「根坐标系 == Blood 坐标系」，视觉完全不变，
+            //   但 decal 的偏移轴（局部 X）就变成 Blood 自己的方向了。
+            Quaternion bloodLocalRot = Quaternion.Euler(set.bloodLocalEuler);
+            if (set.rebaseRootRotationToBlood)
+                rot = rot * bloodLocalRot;
+
             GameObject go = Instantiate(set.prefab, worldPos, rot, transform);
             go.name = "Blood_" + (dir == 'L' ? "L_" : "R_") + set.prefab.name;
             go.transform.localScale = scaleVec;
@@ -225,7 +236,8 @@ namespace Duel
                     if (set.overrideDecalTimeOffset)
                     {
                         Vector3 start = child.localPosition;
-                        Vector3 cancel = new Vector3(-start.x + set.decalTimeOffsetMax.x, 0f, -start.z + set.decalTimeOffsetMax.z);
+                        // 三个轴都要抵消：Y 上的残留在带俯仰/滚转的根节点下会投影到世界 x/z
+                        Vector3 cancel = -start + set.decalTimeOffsetMax;
 
                         foreach (var mb in child.GetComponents<MonoBehaviour>())
                         {
@@ -253,7 +265,10 @@ namespace Duel
                 {
                     // rebase 模式下根已经搬到 blood 上，这里必须归零，否则会二次位移
                     child.localPosition = set.rebaseRootToBlood ? Vector3.zero : set.bloodLocalPos;
-                    child.localRotation = Quaternion.Euler(set.bloodLocalEuler);
+                    // 根朝向已吸收 blood 的局部旋转 → 局部旋转归零
+                    child.localRotation = set.rebaseRootRotationToBlood
+                        ? Quaternion.identity
+                        : Quaternion.Euler(set.bloodLocalEuler);
                 }
             }
         }
