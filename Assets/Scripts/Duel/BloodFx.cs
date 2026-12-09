@@ -35,6 +35,22 @@ namespace Duel
         [Tooltip("横向拉伸倍数（局部 X）。>1 时血雾被拉成横向喷射的形状 —— 制作人要的\"横向喷出\"")]
         [Range(0.1f, 6f)] public float horizontalStretch = 1f;
 
+        [Header("子物体局部位置（制作人在 Play 里手工调好，写死）")]
+        [Tooltip("开启后，生成时把 Decal / Blood 两个子物体的局部 transform 强制成下面这组值")]
+        public bool overrideChildren = true;
+
+        [Tooltip("Decal 局部位置")]
+        public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
+
+        [Tooltip("Decal 局部欧拉角")]
+        public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
+
+        [Tooltip("Decal 局部缩放")]
+        public Vector3 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f);
+
+        [Tooltip("Blood 局部位置")]
+        public Vector3 bloodLocalPos = new Vector3(-0.012f, 0f, 0.281f);
+
         [Tooltip("缩放随机浮动（±该比例）")]
         [Range(0f, 0.5f)] public float scaleJitter = 0.12f;
 
@@ -122,6 +138,31 @@ namespace Duel
             float m = Mathf.Max(0.01f, horizontalStretch);
             // 局部 X 拉长 → 面向相机时就表现为横向喷射的血带
             go.transform.localScale = new Vector3(Mathf.Max(0.01f, s * m), Mathf.Max(0.01f, s), Mathf.Max(0.01f, s));
+
+            // ★ 2026-12-09 制作人在 Play 里把 Decal / Blood 子物体挪到了合适位置，
+            //   要求以后生成都在这里 —— 这里把它们的局部 transform 强制成那组值。
+            //   Decal 身上的 BFX_DecalSettings 每帧会把 decal 拽回自己算的位置，
+            //   所以先停掉该子物体上的脚本，再写 transform。
+            if (overrideChildren)
+            {
+                foreach (Transform child in go.transform)
+                {
+                    string lower = child.name.ToLowerInvariant();
+                    if (lower.Contains("decal"))
+                    {
+                        foreach (var mb in child.GetComponents<MonoBehaviour>())
+                            if (mb != null) mb.enabled = false;
+
+                        child.localPosition = decalLocalPos;
+                        child.localRotation = Quaternion.Euler(decalLocalEuler);
+                        child.localScale = decalLocalScale;
+                    }
+                    else if (lower.Contains("blood"))
+                    {
+                        child.localPosition = bloodLocalPos;
+                    }
+                }
+            }
 
             active.Add(new Instance { go = go, bornAt = Time.unscaledTime });
         }
