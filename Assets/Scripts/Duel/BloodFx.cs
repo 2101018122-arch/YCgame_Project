@@ -25,6 +25,10 @@ namespace Duel
         [Tooltip("横向拉伸倍数（局部 X）。>1 = 横向喷射的形状")]
         [Range(0.1f, 6f)] public float horizontalStretch = 1.5f;
 
+        [Header("播放速度")]
+        [Tooltip("动画播放速度倍率（写入 BFX_BloodSettings.AnimationSpeed）。1 = 原速 2.3 秒，2.5 ≈ 0.9 秒")]
+        [Range(0.2f, 8f)] public float animationSpeed = 1f;
+
         [Header("生成位置")]
         [Tooltip("true = 用下面写死的世界坐标生成；false = 用 DuelGame 实时算的「主角离敌人最近点」")]
         public bool useFixedPosition = true;
@@ -48,6 +52,7 @@ namespace Duel
             prefab = src.prefab;
             scale = src.scale;
             horizontalStretch = src.horizontalStretch;
+            animationSpeed = src.animationSpeed;
             decalLocalPos = src.decalLocalPos;
             decalLocalEuler = src.decalLocalEuler;
             decalLocalScale = src.decalLocalScale;
@@ -142,6 +147,18 @@ namespace Duel
                 Mathf.Max(0.01f, s * m), Mathf.Max(0.01f, s), Mathf.Max(0.01f, s));
 
             ApplyChildren(go.transform, set);
+
+            // ★ 2026-12-09 播放速度：BFX_ManualAnimationUpdate 每帧用
+            //   BloodSettings.AnimationSpeed 乘 deltaTime，所以直接改它就能整体加速。
+            //   这里用「按类型名反射」而不是直接引用类型 —— KriptoFX 是 gitignore 的第三方包，
+            //   直接写类型会让没有该包的环境编译失败。
+            foreach (var mb in go.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (mb == null || mb.GetType().Name != "BFX_BloodSettings") continue;
+                var field = mb.GetType().GetField("AnimationSpeed");
+                if (field != null)
+                    field.SetValue(mb, Mathf.Max(0.05f, set.animationSpeed));
+            }
 
             active.Add(new Instance { go = go, bornAt = Time.unscaledTime });
         }
