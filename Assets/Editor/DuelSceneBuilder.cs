@@ -2990,7 +2990,9 @@ namespace Duel.EditorTools
                 // ★ 2026-12-09 制作人："startOffset.x (2.8) 改成 0.5" → 只换底数，高度插值保留
                 overrideDecalTimeOffset = true,
                 decalBaseOffset = new Vector3(0.5f, -2f, -0.06f),
-                decalWorldOffset = new Vector3(-0.5f, 0f, 0f),   // 屏幕左 0.5m
+                // ★ 2026-12-09 左攻击：根朝向和右边相反，decal 原本偏左后 2.9m；
+                //   这里往世界 +X（右）推 2.8m 拉回来
+                decalWorldOffset = new Vector3(2.8f, 0f, 0f),
                 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f),
                 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f),
                 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),
