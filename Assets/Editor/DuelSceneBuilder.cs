@@ -2993,6 +2993,10 @@ namespace Duel.EditorTools
                 // ★ 2026-12-09 左攻击：根朝向和右边相反，decal 原本偏左后 2.9m；
                 //   这里往世界 +X（右）推 2.8m 拉回来
                 decalWorldOffset = new Vector3(2.8f, 0f, 0f),
+                // ★ 2026-12-09 和右攻击一样，用 decalWorldYaw 调朝向
+                decalWorldYaw = -20f,
+                decalRandomYaw = false,
+                decalWorldOffsetJitter = Vector3.zero,
                 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f),
                 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f),
                 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),

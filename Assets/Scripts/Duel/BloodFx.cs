@@ -89,6 +89,13 @@ namespace Duel
         [Tooltip("世界偏移的随机幅度（每个轴 ±该值）。z 分量 = 前后随机")]
         public Vector3 decalWorldOffsetJitter = new Vector3(0f, 0f, 0.35f);
 
+        [Header("直接写死世界朝向")]
+        [Tooltip("开启后，decal 的最终世界朝向直接等于 decalWorldEulerOverride（忽略局部旋转和 yaw）")]
+        public bool overrideDecalWorldRotation = false;
+
+        [Tooltip("decal 的世界欧拉角（仅 overrideDecalWorldRotation = true 时生效）")]
+        public Vector3 decalWorldEulerOverride = Vector3.zero;
+
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
         public Vector3 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f);
@@ -404,6 +411,10 @@ namespace Duel
                     //   这里给一个"绕世界 Y 轴转 N 度"的直白旋钮（在地面上转血迹方向）。
                     if (Mathf.Abs(yawThis) > 0.001f)
                         child.rotation = Quaternion.AngleAxis(yawThis, Vector3.up) * child.rotation;
+
+                    // ★ 2026-12-09 直接写死世界朝向（制作人"就要现在这个样子"时用）
+                    if (set.overrideDecalWorldRotation)
+                        child.rotation = Quaternion.Euler(set.decalWorldEulerOverride);
 
                     if (set.decalAutoGround) continue;
 
