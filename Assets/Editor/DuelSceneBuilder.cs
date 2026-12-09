@@ -2986,6 +2986,7 @@ namespace Duel.EditorTools
                 // ★ 2026-12-09 制作人："startOffset.x (2.8) 改成 0.5" → 只换底数，高度插值保留
                 overrideDecalTimeOffset = true,
                 decalBaseOffset = new Vector3(0.5f, -2f, -0.06f),
+                decalWorldOffset = new Vector3(-0.5f, 0f, 0f),   // 屏幕左 0.5m
                 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f),
                 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f),
                 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f),
@@ -3007,6 +3008,7 @@ namespace Duel.EditorTools
                 // ★ 2026-12-09 制作人："startOffset.x (2.8) 改成 0.5" → 只换底数，高度插值保留
                 overrideDecalTimeOffset = true,
                 decalBaseOffset = new Vector3(0.5f, -2f, -0.06f),
+                decalWorldOffset = new Vector3(-0.5f, 0f, 0f),   // 屏幕左 0.5m
                 decalAutoGround = true,
                 decalLocalPos = new Vector3(-1.836f, 0.577f, 1.949f),
                 decalLocalEuler = new Vector3(33.9080f, 210.8988f, 21.3837f),

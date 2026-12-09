@@ -60,6 +60,9 @@ namespace Duel
         [Tooltip("把预制体自带的 decal 底数（startOffset，约 2.8m）替换成这个值；高度插值(TimeOffsetMax)保持不变")]
         public Vector3 decalBaseOffset = new Vector3(2.799f, -2f, -0.06f);
 
+        [Tooltip("decal 的【世界坐标】额外偏移。相机朝 +Z 看时：左 = -X，上 = +Y，远 = +Z")]
+        public Vector3 decalWorldOffset = Vector3.zero;
+
         public Vector3 decalLocalPos = new Vector3(2.010f, -0.951f, 0.647f);
         public Vector3 decalLocalEuler = new Vector3(0f, 185.28f, 1.63f);
         public Vector3 decalLocalScale = new Vector3(3.8709f, 1f, 0.67179f);
@@ -305,6 +308,18 @@ namespace Duel
                         Vector3 start = child.localPosition;
                         Vector3 delta = set.decalBaseOffset - start;
 
+                        // ★ 世界偏移 → 局部偏移（dec 的局部位置是被根的旋转和缩放变换过的）
+                        Vector3 localDelta = Vector3.zero;
+                        if (set.decalWorldOffset.sqrMagnitude > 0.000001f)
+                        {
+                            Vector3 inRootSpace = Quaternion.Inverse(root.rotation) * set.decalWorldOffset;
+                            Vector3 ls = root.lossyScale;
+                            localDelta = new Vector3(
+                                Mathf.Abs(ls.x) < 0.0001f ? inRootSpace.x : inRootSpace.x / ls.x,
+                                Mathf.Abs(ls.y) < 0.0001f ? inRootSpace.y : inRootSpace.y / ls.y,
+                                Mathf.Abs(ls.z) < 0.0001f ? inRootSpace.z : inRootSpace.z / ls.z);
+                        }
+
                         foreach (var mb in child.GetComponents<MonoBehaviour>())
                         {
                             if (mb == null || mb.GetType().Name != "BFX_DecalSettings") continue;
@@ -317,8 +332,8 @@ namespace Duel
                             // 先读出预制体原来的 TimeOffsetMax，保留高度插值幅度
                             Vector3 origMax = (Vector3)fMax.GetValue(mb);
 
-                            fMax.SetValue(mb, delta + origMax);
-                            if (fMin != null) fMin.SetValue(mb, delta);
+                            fMax.SetValue(mb, delta + origMax + localDelta);
+                            if (fMin != null) fMin.SetValue(mb, delta + localDelta);
                         }
                     }
 
